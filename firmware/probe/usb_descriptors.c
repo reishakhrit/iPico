@@ -1,0 +1,137 @@
+// USB descriptors "iPod" for probe
+// Values are taken from ipod-gadget (gadget/ipod.h, gadget/ipod_gadget.c) and from a dump of a real
+// Apple doc/ipod-usb-interface-real.txt (Andrew Onyshchuk, MIT):
+// https://github.com/oandrew/ipod-gadget
+// Field description: docs/iap-interface.md, sections 1–5.
+#include <string.h>
+
+#include "log.h"
+#include "tusb.h"
+#include "usb_descriptors.h"
+
+// ---------------------------------------------------------------- Device
+
+static const tusb_desc_device_t device_desc = {
+    .bLength = sizeof(tusb_desc_device_t),
+    .bDescriptorType = TUSB_DESC_DEVICE,
+    .bcdUSB = 0x0200,
+    .bDeviceClass = 0x00,
+    .bDeviceSubClass = 0x00,
+    .bDeviceProtocol = 0x00,
+    .bMaxPacketSize0 = CFG_TUD_ENDPOINT0_SIZE,
+    .idVendor = 0x05AC,   // Apple
+    .idProduct = 0x1297,  // iPhone 4 (default in ipod-gadget)
+    .bcdDevice = 0x0310,
+    .iManufacturer = STR_MANUFACTURER,
+    .iProduct = STR_PRODUCT,
+    .iSerialNumber = 0x00,  // as in ipod-gadget: there is no serial number
+    .bNumConfigurations = 2,
+};
+
+const uint8_t *tud_descriptor_device_cb(void) {
+    log_line("USB GET_DESCRIPTOR device");
+    return (const uint8_t *)&device_desc;
+}
+
+// ---------------------------------------------------------------- HID reports (Full Speed)
+
+const uint8_t ipod_hid_report_desc[IPOD_HID_REPORT_DESC_LEN] = {
+    0x06, 0x00, 0xff, 0x09, 0x01, 0xa1, 0x01, 0x75, 0x08, 0x26, 0x80, 0x00,
+    0x15, 0x00, 0x09, 0x01, 0x85, 0x01, 0x95, 0x0c, 0x82, 0x02, 0x01, 0x09,
+    0x01, 0x85, 0x02, 0x95, 0x0e, 0x82, 0x02, 0x01, 0x09, 0x01, 0x85, 0x03,
+    0x95, 0x14, 0x82, 0x02, 0x01, 0x09, 0x01, 0x85, 0x04, 0x95, 0x3f, 0x82,
+    0x02, 0x01, 0x09, 0x01, 0x85, 0x05, 0x95, 0x08, 0x92, 0x02, 0x01, 0x09,
+    0x01, 0x85, 0x06, 0x95, 0x0a, 0x92, 0x02, 0x01, 0x09, 0x01, 0x85, 0x07,
+    0x95, 0x0e, 0x92, 0x02, 0x01, 0x09, 0x01, 0x85, 0x08, 0x95, 0x14, 0x92,
+    0x02, 0x01, 0x09, 0x01, 0x85, 0x09, 0x95, 0x3f, 0x92, 0x02, 0x01, 0xc0,
+};
+
+// ---------------------------------------------------------------- Configuration 1: stub “PTP”
+
+#define CFG1_LEN (9 + 9)
+static const uint8_t cfg1_desc[CFG1_LEN] = {
+    // configuration: 1 interface, number 1, string “PTP”, own power, 500 milliamps
+    9, TUSB_DESC_CONFIGURATION, U16_TO_U8S_LE(CFG1_LEN), 1, 1, STR_CFG_PTP, 0xC0, 250,
+    // interface 0: Imaging / Still Image / PTP, without endpoints
+    9, TUSB_DESC_INTERFACE, 0, 0, 0, 0x06, 0x01, 0x01, 0,
+};
+
+// ---------------------------------------------------------------- Configuration 2: “iPod USB Interface”
+
+#define CFG2_LEN (9 + 9 + 9 + 12 + 9 + 9 + 9 + 7 + 35 + 9 + 7 + 9 + 9 + 7)
+static const uint8_t cfg2_desc[CFG2_LEN] = {
+    // configuration: 3 interfaces, number 2, own power, 500 milliamps
+    9, TUSB_DESC_CONFIGURATION, U16_TO_U8S_LE(CFG2_LEN), 3, 2, STR_CFG_IPOD, 0xC0, 250,
+
+    // interface 0: Audio Control
+    9, TUSB_DESC_INTERFACE, 0, 0, 0, 0x01, 0x01, 0x00, 0,
+    // UAC 1.00 header, total length 30, one collection: interface 1
+    9, 0x24, 0x01, U16_TO_U8S_LE(0x0100), U16_TO_U8S_LE(30), 1, 1,
+    // input terminal 1: type 0x0201, linked to 2, 2 channels (L, R)
+    12, 0x24, 0x02, 1, U16_TO_U8S_LE(0x0201), 2, 2, U16_TO_U8S_LE(0x0003), 0, 0,
+    // output terminal 2: USB Streaming 0x0101, linked to 1, source 1
+    9, 0x24, 0x03, 2, U16_TO_U8S_LE(0x0101), 1, 1, 0,
+
+    // interface 1, alt 0: Audio Streaming without endpoints
+    9, TUSB_DESC_INTERFACE, 1, 0, 0, 0x01, 0x02, 0x00, 0,
+    // interface 1, alt 1: Audio Streaming, one endpoint
+    9, TUSB_DESC_INTERFACE, 1, 1, 1, 0x01, 0x02, 0x00, 0,
+    // AS general: 2 terminal, 1 delay, PCM
+    7, 0x24, 0x01, 2, 1, U16_TO_U8S_LE(0x0001),
+    // Type I format: 2 channels, 2 bytes, 16 bits, 9 frequencies 8000…48000 Hz
+    35, 0x24, 0x02, 1, 2, 2, 16, 9,
+    0x40, 0x1F, 0x00, 0x11, 0x2B, 0x00, 0xE0, 0x2E, 0x00, 0x80, 0x3E, 0x00, 0x22, 0x56, 0x00,
+    0xC0, 0x5D, 0x00, 0x00, 0x7D, 0x00, 0x44, 0xAC, 0x00, 0x80, 0xBB, 0x00,
+    // 0x81 IN endpoint, isochronous, no synchronization, 192 bytes, interval 1 (Full Speed)
+    9, TUSB_DESC_ENDPOINT, IPOD_EP_AUDIO_IN, 0x01, U16_TO_U8S_LE(192), 1, 0, 0,
+    // Audio endpoint: frequency control
+    7, 0x25, 0x01, 0x01, 0, U16_TO_U8S_LE(0),
+
+    // interface 2: HID without subclass, one endpoint
+    9, TUSB_DESC_INTERFACE, 2, 0, 1, 0x03, 0x00, 0x00, 0,
+    // HID 1.11, one report descriptor
+    9, 0x21, U16_TO_U8S_LE(0x0111), 0, 1, 0x22, U16_TO_U8S_LE(IPOD_HID_REPORT_DESC_LEN),
+    // 0x83 IN endpoint, interrupts, 64 bytes, interval 1
+    7, TUSB_DESC_ENDPOINT, IPOD_EP_HID_IN, 0x03, U16_TO_U8S_LE(64), 1,
+};
+
+_Static_assert(CFG2_LEN == 149, "The length of configuration 2 must match the real device (149).");
+_Static_assert(sizeof(ipod_hid_report_desc) == 96, "ipod-gadget report descriptor — 96 bytes");
+
+const uint8_t *ipod_hid_class_desc(void) {
+    return cfg2_desc + CFG2_LEN - 7 - 9;  // HID- descriptor before the last point
+}
+
+const uint8_t *tud_descriptor_configuration_cb(uint8_t index) {
+    log_line("USB GET_DESCRIPTOR configuration index=%u", index);
+    if (index == 0) return cfg1_desc;
+    if (index == 1) return cfg2_desc;
+    return NULL;
+}
+
+// ---------------------------------------------------------------- Strings
+
+static const char *const strings[] = {
+    [STR_MANUFACTURER] = "Apple Inc.",
+    [STR_PRODUCT] = "iPod",
+    [STR_CFG_IPOD] = "iPod USB Interface",
+    [STR_CFG_PTP] = "PTP",
+};
+
+const uint16_t *tud_descriptor_string_cb(uint8_t index, uint16_t langid) {
+    static uint16_t out[1 + 32];
+    log_line("USB GET_DESCRIPTOR string index=%u lang=%04X", index, langid);
+    uint8_t n;
+    if (index == 0) {
+        out[1] = 0x0409;
+        n = 1;
+    } else {
+        if (index >= sizeof(strings) / sizeof(strings[0]) || strings[index] == NULL) return NULL;
+        const char *s = strings[index];
+        n = (uint8_t)strlen(s);
+        if (n > 32) n = 32;
+        for (uint8_t i = 0; i < n; i++) out[1 + i] = (uint16_t)s[i];
+    }
+    out[0] = (uint16_t)((TUSB_DESC_STRING << 8) | (2 * n + 2));
+    return out;
+}

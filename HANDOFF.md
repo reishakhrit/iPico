@@ -43,7 +43,7 @@ Environment and preparation without hardware. Raspberry Pi 4/5 is not used in th
 - **Environment** (outside the project, in `~/pico/`): Arm GNU toolchain 14.2.rel1 (`~/pico/toolchain/`, unpacked from tar.xz, without sudo), Pico SDK 2.3.1 with all submodules (`~/pico/pico-sdk`), picotool 2.3.1 (Homebrew; When installing brew, it upgraded cmake to 4.5.0). Variables are in `env.sh`.
 - **`firmware/hello/`** firmware: once per second writes to UART0 (GP0 TX, GP1 RX, 115200) the counter and the time since start; USB stdio is disabled. Builds without warnings; `picotool info` confirms RP2350, pico2_w, and UART0 on pins 0/1. Not yet checked on the board.
 - **Interface document** `docs/iap-interface.md`: USB descriptors, HID reports, iAP packet format, General lingo and authentication, with references to the ipod-gadget and ipod source code (both under MIT).
-- **Git**: local repository; personal data in `private/` (in `.gitignore`).
+- **Git**: GitHub repository (private until release); personal data in `private/` (in `.gitignore`).
 
 Build:
 ```bash
@@ -52,6 +52,29 @@ cmake -S firmware/hello -B firmware/hello/build
 make -C firmware/hello/build
 ```
 
-Still to check on the hardware: flash `hello.uf2` (BOOTSEL → copy the file), check the CH343 logic at 3,3 V, see the lines in the terminal at 115200.
+Still to check on the hardware: flash `hello.uf2` and see the lines in the terminal at 115200 (stage C).
 
-Next stage: plan the probe firmware (Plan Mode).
+## Stage B — done (13.11.2026): probe firmware without hardware
+- **`firmware/probe/`** — two firmware builds from the same code: `probe_silent.uf2` (only listens) and `probe_respond.uf2` (replies to General lingo as the ipod program). The Pico presents itself as an iPod: VID 05AC / PID 1297, configuration 1 — a "PTP" stub, configuration 2 "iPod USB Interface" (audio UAC1 + HID, 149 bytes, as in a real device). Log: UART0 (GP0), 115200 baud, through a 16 KB ring buffer without locking; TinyUSB debug level 2 goes to the same place; once every 5 s, the `alive` line with counters and log losses.
+- HID reports in the log use the trace format of the ipod program: `<` from the radio, `>` to the radio. Markers for analysis: `MARK CONFIG_2_IPOD_SELECTED`, `MARK IDENTIFY …`, `MARK AUTH_IPOD_INFO_REQUESTED`, `MARK AUTH_IPOD_SIGNATURE_REQUESTED`, `MARK APPLE_VENDOR_40`, `LOG OVERFLOW`.
+- The probe does not reply to request 0x1A (iPod authentication) — this is in fact how the ipod program behaves (its reply is not serialized; see `docs/iap-interface.md` §8). There is one difference from ipod: unknown FID tokens are confirmed with `00` instead of breaking the reply.
+- Checked without the board: both targets build without warnings; `picotool info` shows RP2350, pico2_w, SDK 2.3.1, "0: UART0 TX"; `iap.c` tests on the Mac pass; `tools/iap_decode.py` correctly parses the test log `tools/tests/sample_probe.log`.
+
+Build and checks:
+```bash
+source env.sh
+cmake -S firmware/probe -B firmware/probe/build
+make -C firmware/probe/build
+```
+```bash
+cc -std=c11 -Wall -Wextra -Wpedantic -I firmware/probe firmware/probe/iap.c firmware/probe/tests/test_iap.c -o /tmp/test_iap && /tmp/test_iap
+```
+```bash
+python3 tools/iap_decode.py tools/tests/sample_probe.log
+```
+
+## Draft of stage C (physical actions; to be planned after the message "board in hand")
+1. Log connection: CH343 jumper set to 3,3 V; two wires: GP0 (Pico pin 1) → adapter RX, GND (pin 3) → adapter GND. RX of the Pico is not connected, and the adapter's power is not connected to the Pico.
+2. On the bench: `hello.uf2` (BOOTSEL → copy the file) → lines in `picocom -b 115200 -g logs/<date>.log /dev/cu.<port>`.
+3. On the bench: `probe_silent.uf2`, Pico connected to the Mac → the enumeration appears in the log; macOS sees 05AC:1297.
+4. In the car (laptop on battery): `probe_silent`, then `probe_respond`; record what the display shows; Parse the logs with `iap_decode.py`; the result and the decision on G1 are in `docs/probe-results.md`.

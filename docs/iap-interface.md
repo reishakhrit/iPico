@@ -160,7 +160,7 @@ Source: [`lingo-general/general.go`](https://github.com/oandrew/ipod/blob/376213
 | IdentifyDeviceLingoes | 0x13 | ACK "success"; if DeviceID ≠ 0 — GetDevAuthenticationInfo 0x14 |
 | RetDevAuthenticationInfo | 0x15 | Gathers radio certificate; AckDevAuthenticationInfo 0x16; GetDevAuthenticationSignature 0x17 |
 | RetDevAuthenticationSignature | 0x18 | AckDevAuthenticationStatus 0x19 "passed" (signature not checked) |
-| **GetiPodAuthenticationInfo** | 0x1A | **RetiPodAuthenticationInfo 0x1B: version 1.1, empty certificate** |
+| **GetiPodAuthenticationInfo** | 0x1A | **According to the handler code, RetiPodAuthenticationInfo 0x1B (version 1.1, empty certificate), but in fact the reply is not sent:** the structure has no `MarshalBinary`, and the slice field `CertData []byte` is not serialized by `binary.Write` (an error); `Respond` silently ignores it. Result: the ipod program does not reply to 0x1A. |
 | AckiPodAuthenticationInfo | 0x1C | nothing |
 | **GetiPodAuthenticationSignature** | 0x1D | **RetiPodAuthenticationSignature 0x1E: returns the same challenge instead of a signature** |
 | AckiPodAuthenticationStatus | 0x1F | nothing |
