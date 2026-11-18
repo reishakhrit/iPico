@@ -52,7 +52,7 @@ cmake -S firmware/hello -B firmware/hello/build
 make -C firmware/hello/build
 ```
 
-Still to check on the hardware: flash `hello.uf2` and see the lines in the terminal at 115200 (stage C).
+Tested on hardware on 18.11.2026 (stage C1, see below).
 
 ## Stage B — done (13.11.2026): probe firmware without hardware
 - **`firmware/probe/`** — two firmware builds from the same code: `probe_silent.uf2` (only listens) and `probe_respond.uf2` (replies to General lingo as the ipod program). The Pico presents itself as an iPod: VID 05AC / PID 1297, configuration 1 — a "PTP" stub, configuration 2 "iPod USB Interface" (audio UAC1 + HID, 149 bytes, as in a real device). Log: UART0 (GP0), 115200 baud, through a 16 KB ring buffer without locking; TinyUSB debug level 2 goes to the same place; once every 5 s, the `alive` line with counters and log losses.
@@ -78,3 +78,11 @@ python3 tools/iap_decode.py tools/tests/sample_probe.log
 2. On the bench: `hello.uf2` (BOOTSEL → copy the file) → lines in `picocom -b 115200 -g logs/<date>.log /dev/cu.<port>`.
 3. On the bench: `probe_silent.uf2`, Pico connected to the Mac → the enumeration appears in the log; macOS sees 05AC:1297.
 4. In the car (laptop on battery): `probe_silent`, then `probe_respond`; record what the display shows; Parse the logs with `iap_decode.py`; the result and the decision on G1 are in `docs/probe-results.md`.
+
+## Stage C1 — done (18.11.2026): hello on the board, log over UART
+- Pico 2 W was flashed with `hello.uf2` by copying it to the `RP2350` drive (BOOTSEL mode).
+- Log connection: CH343 module (`1a86:55d3`, "USB Single Serial", 3,3 V jumper) — yellow `RXD` → `GP0` (pin 1), orange `TXD` → `GP1` (pin 2), black `GND` → `GND` (pin 3). Pico is powered by a separate cable.
+- macOS connected CH343 with a built-in driver: port `/dev/cu.usbmodem5ACC0548101`, the driver does not need to be installed.
+- `picocom -b 115200 -g logs/<file>.log /dev/cu.usbmodem5ACC0548101` — lines `hello iPod probe: n=… t=… us` once per second. The log works.
+- The micro-USB cable with the data is still one: checking probe with the host USB (Pico and CH343 simultaneously to the Mac or to car) requires the second.
+- `logs/` in `.gitignore`.
