@@ -86,3 +86,12 @@ python3 tools/iap_decode.py tools/tests/sample_probe.log
 - `picocom -b 115200 -g logs/<file>.log /dev/cu.usbmodem5ACC0548101` — lines `hello iPod probe: n=… t=… us` once per second. The log works.
 - The micro-USB cable with the data is still one: checking probe with the host USB (Pico and CH343 simultaneously to the Mac or to car) requires the second.
 - `logs/` in `.gitignore`.
+
+## Stage C2 — done (19.11.2026): probe on the bench, host — Mac
+- Pico (`probe_silent.uf2`) and CH343 — via the hub to the Mac, log with `picocom -b 115200 -g logs/2026-11-19-probe-silent-mac.log /dev/cu.usbmodem5ACC0548101` (the port is the same as in C1).
+- macOS sees the device: "iPod", Apple Inc., `05AC:1297`, version 3.10, Full Speed (12 Mbit/s), 2 configurations, available current 500 mA.
+- The log has the whole enumeration: bus reset, Set Address, device descriptor, BOS (STALL, as intended), both configurations in full (the second is 0x95 = 149 bytes), strings 0/1/2, Get Configuration.
+- **SET_CONFIGURATION macOS did not send** (`mounted=0`): macOS has no driver for such an "iPod", and it does not select the configuration. So HID and iAP cannot be checked on the Mac; this is expected, and the check will be done in the car.
+- Every 5 s macOS sends the Apple vendor request `C0 45 0000 0000 len=4` (IN); the probe replies with 4 zeros. It is not clear what the request is. `MARK APPLE_VENDOR_40` did not appear.
+- `alive` lines once every 5 s, `log_dropped=0`, no `LOG OVERFLOW`. `iap_decode.py`: 0 packets — as expected.
+- The next stage is the car: `probe_silent`, then `probe_respond`.
