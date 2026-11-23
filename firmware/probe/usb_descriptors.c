@@ -31,8 +31,7 @@ static tusb_desc_device_t device_desc = {  // changes from console (pid, bcd, se
     .bNumConfigurations = 2,
 };
 
-const uint8_t *tud_descriptor_device_cb(void) {
-    log_line("USB GET_DESCRIPTOR device");
+const uint8_t *ipod_desc_device(void) {
     return (const uint8_t *)&device_desc;
 }
 
@@ -139,8 +138,7 @@ const uint8_t *ipod_hid_class_desc(void) {
     return cfg2_desc + CFG2_LEN - 7 - 9;  // HID- descriptor before the last point
 }
 
-const uint8_t *tud_descriptor_configuration_cb(uint8_t index) {
-    log_line("USB GET_DESCRIPTOR configuration index=%u", index);
+const uint8_t *ipod_desc_config(uint8_t index) {
     if (only_ipod) return index == 0 ? cfg2_desc : NULL;
     if (index == 0) return profile_nano ? cfg1_nano_desc : cfg1_desc;
     if (index == 1) return cfg2_desc;
@@ -158,22 +156,9 @@ static char strings[STR_COUNT][STR_MAX + 1] = {
     [STR_SERIAL] = "",  // empty — no serial number (iSerialNumber = 0)
 };
 
-const uint16_t *tud_descriptor_string_cb(uint8_t index, uint16_t langid) {
-    static uint16_t out[1 + STR_MAX];
-    log_line("USB GET_DESCRIPTOR string index=%u lang=%04X", index, langid);
-    uint8_t n;
-    if (index == 0) {
-        out[1] = 0x0409;
-        n = 1;
-    } else {
-        if (index >= STR_COUNT || strings[index][0] == 0) return NULL;
-        const char *s = strings[index];
-        n = (uint8_t)strlen(s);
-        if (n > STR_MAX) n = STR_MAX;
-        for (uint8_t i = 0; i < n; i++) out[1 + i] = (uint16_t)s[i];
-    }
-    out[0] = (uint16_t)((TUSB_DESC_STRING << 8) | (2 * n + 2));
-    return out;
+const char *ipod_desc_string(uint8_t index) {
+    if (index == 0 || index >= STR_COUNT || strings[index][0] == 0) return NULL;
+    return strings[index];
 }
 
 // ---------------------------------------------------------------- changes from the console

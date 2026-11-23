@@ -18,39 +18,36 @@ set(PROBE_SOURCES
     console.c
     log.c
     iap.c
+    rules.c
+    bootcfg.c
+    bootcfg_flash.c
+    usbmode.c
     ipod_usb.c
     usb_descriptors.c
+    pl2303.c
 )
 
-# Two firmwares from the same code: listen only / reply to General lingo.
-foreach(MODE silent respond ident)
-    set(T probe_${MODE})
-    add_executable(${T} ${PROBE_SOURCES})
-    target_include_directories(${T} PRIVATE ${CMAKE_CURRENT_LIST_DIR})
-    if(MODE STREQUAL "ident")
-        target_compile_definitions(${T} PRIVATE PROBE_RESPOND=1 PROBE_POKE=1)
-    elseif(MODE STREQUAL "respond")
-        target_compile_definitions(${T} PRIVATE PROBE_RESPOND=1)
-    else()
-        target_compile_definitions(${T} PRIVATE PROBE_RESPOND=0)
-    endif()
-    target_compile_definitions(${T} PRIVATE PROBE_UART_BAUD=115200)
-    target_compile_options(${T} PRIVATE -Wall -Wextra)
-    target_link_libraries(${T} PRIVATE pico_stdlib hardware_uart tinyusb_device)
+# All targets are the same code; they differ only in the defaults at launch.
+# (they can be changed with console commands and the launch script in flash).
+#   probe_uni — universal: pl2303 mode, responds (main one for experiments)
+#   probe_silent — ipod, listen only; probe_respond — ipod, responds
+#   probe_ident — ipod, responds and sends RequestIdentify first; probe_pl2303 — pl2303, responds
+function(probe_target NAME MODE RESPOND POKE)
+    add_executable(${NAME} ${PROBE_SOURCES})
+    target_include_directories(${NAME} PRIVATE ${CMAKE_CURRENT_LIST_DIR})
+    target_compile_definitions(${NAME} PRIVATE PROBE_MODE=${MODE} PROBE_RESPOND=${RESPOND} PROBE_POKE=${POKE}
+        PROBE_NAME="${NAME}" PROBE_UART_BAUD=115200)
+    target_compile_options(${NAME} PRIVATE -Wall -Wextra)
+    target_link_libraries(${NAME} PRIVATE pico_stdlib hardware_uart hardware_flash tinyusb_device)
     # Stdio is not used at all: the log goes directly to UART0 from log.c.
-    pico_enable_stdio_uart(${T} 0)
-    pico_enable_stdio_usb(${T} 0)
-    pico_set_program_name(${T} "iPod probe (${MODE})")
-    pico_add_extra_outputs(${T})
-endforeach()
+    pico_enable_stdio_uart(${NAME} 0)
+    pico_enable_stdio_usb(${NAME} 0)
+    pico_set_program_name(${NAME} "iPod probe (${NAME})")
+    pico_add_extra_outputs(${NAME})
+endfunction()
 
-# Mode "Y-cable BMW": the Pico is a PL2303 bridge (067B:2303), the iPod over serial iAP.
-add_executable(probe_pl2303 main.c console.c log.c iap.c pl2303.c)
-target_include_directories(probe_pl2303 PRIVATE ${CMAKE_CURRENT_LIST_DIR})
-target_compile_definitions(probe_pl2303 PRIVATE PROBE_RESPOND=1 PROBE_PL2303=1 PROBE_UART_BAUD=115200)
-target_compile_options(probe_pl2303 PRIVATE -Wall -Wextra)
-target_link_libraries(probe_pl2303 PRIVATE pico_stdlib hardware_uart tinyusb_device)
-pico_enable_stdio_uart(probe_pl2303 0)
-pico_enable_stdio_usb(probe_pl2303 0)
-pico_set_program_name(probe_pl2303 "iPod probe (pl2303)")
-pico_add_extra_outputs(probe_pl2303)
+probe_target(probe_uni     1 1 0)
+probe_target(probe_silent  0 0 0)
+probe_target(probe_respond 0 1 0)
+probe_target(probe_ident   0 1 1)
+probe_target(probe_pl2303  1 1 0)

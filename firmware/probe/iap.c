@@ -359,8 +359,7 @@ static void handle_general(iap_ctx_t *ctx, uint8_t cmd, const uint8_t *body, siz
             send_general(ctx, 0x12, rt, out, 2);
             break;
         case 0x13: {  // IdentifyDeviceLingoes
-            if (ctx->ack13_status != 0xFF) ack(ctx, rt, ctx->ack13_status, 0x13);
-            if (ctx->extra13_len) iap_send_payload(ctx, ctx->extra13, ctx->extra13_len);
+            ack(ctx, rt, 0x00, 0x13);
             uint32_t dev = 0;
             if (dl >= 12)
                 dev = ((uint32_t)d[8] << 24) | ((uint32_t)d[9] << 16) | ((uint32_t)d[10] << 8) | d[11];
@@ -511,6 +510,13 @@ static void handle_packet(iap_ctx_t *ctx, const uint8_t *p, size_t n) {
         return;
     }
     uint8_t lingo = p[0];
+    if (ctx->hook && ctx->hook(p, n)) {
+        if (lingo == 0x00)
+            ctx->log("iap< 00:%02X %s len=%u (rule)", p[1], iap_general_cmd_name(p[1]), (unsigned)(n - 2));
+        else
+            ctx->log("iap< %02X:%02X len=%u (rule)", lingo, p[1], (unsigned)(n - 2));
+        return;
+    }
     if (lingo == 0x00) {
         handle_general(ctx, p[1], p + 2, n - 2);
         return;

@@ -123,3 +123,30 @@ Bluetooth sound first in SBC (it is in BTstack out of the box). AAC is an additi
 - No effect: the DCD/DSR/CTS/RI line signals (`lines 83`, `lines 8b` — the head unit picks them up), a 30 ms reply delay, RequestIdentify and GetDevAuthenticationInfo from the probe, sound on AUX.
 - Built, but **not flashed**: commands `ack13 <hex>` (ACK status for 0x13, FF — no ACK) and `extra13 <hex>` (a packet after the reply to 0x13), `delay <ms>`, `lines <hex>`. Next step: Pico into the hub → `bootsel` → flash `probe_pl2303.uf2` → Pico into the head unit → go through the replies in the log (we are looking for which reply makes the head unit send a command other than 0x13). The BOOTSEL button is no longer needed.
 - The agent's report on retrofitting a Combox: possible, but non-standard (MOST + K-CAN, coding, a used unit), officially only with Visual Boost/navigation; First, find out the car's options list by VIN.
+
+## Stage F (23.11.2026, night): universal firmware `probe_uni` — one flash, everything via the console
+All targets are now one code base (`firmware/probe/`): `usbmode.c` (two USB "personalities" in one firmware and all TinyUSB callbacks), `ipod_usb.c` + `usb_descriptors.c` (iPod over USB), `pl2303.c` (Y-cable), `rules.c` (reply rules), `bootcfg.c` + `bootcfg_flash.c` (launch script in flash), `console.c`. Targets differ only in their defaults: **`probe_uni`** — pl2303, responds (main); `probe_silent/respond/ident` are ipod; `probe_pl2303` is like uni. The size of `probe_uni.uf2` is 114 KB.
+
+Checked without the board (the UART module stayed in the car): all targets build without warnings; tests on the Mac under AddressSanitizer/UBSan — `tests/test_iap.c` and `tests/test_rules.c` (rule parsing and all input errors, prefix matching, order and delay of replies, `once`, `+std`, "silence", queue overflow, rules on top of iAP in the serial and HID-transports, scenario packing, CRC-32, broken/clean flash). **On the board, `probe_uni` has not been run yet.**
+
+### Console commands (`help` — the same on the board)
+| Group | Commands |
+|---|---|
+| general | `status`, `mode ipod\|pl2303`, `reconnect [ms]`, `bootsel`, `quiet on\|off`, `respond on\|off` |
+| iAP | `poke on\|off`, `id` (RequestIdentify), `send <hex lingo cmd …>` (in a 55 LEN … CHK frame), `raw <hex>` (as is; in ipod mode, a raw HID report) |
+| rules | `rule <prefix> => <packet> [\| <packet>…] [delay <ms>] [once] [+std]`, `rule list`, `rule del <n>`, `rule clear` |
+| descriptors | `pid\|bcd <hex>`, `serial on\|off\|<text>`, `str <n> <text>`; pl2303: `vid\|bcdusb <hex>` |
+| ipod | `profile gadget\|nano`, `onlyipod on\|off`, `hid fs\|hs` |
+| pl2303 | `lines <hex>` (DCD 01, DSR 02, RI 08, CTS 80), `delay <ms>` (reply delay, default 30), `vreg <wValue> <byte>` / `vreg clear` (replies to vendor register reads) |
+| launch | `boot add <command>`, `boot list`, `boot del <n>`, `boot clear`, `boot save` (to flash), `boot load`, `boot erase`, `boot run` |
+Descriptors and `mode` apply after `reconnect`. The launch script runs at power-on, before USB starts (the Pico remembers the mode and rules after the ignition is switched off). `boot save` stops interrupts for tens of ms; do not run it in the middle of an exchange.
+
+Rule examples: `rule 00 13 => 00 02 04 13` (ACK with status 04), `rule 00 13 => 00 02 00 13 | 00 14 delay 50` (ACK and GetDevAuthenticationInfo), `rule 00 13 =>` (stay silent).
+
+### Morning scenario (car)
+1. **Remind the owner: whether the audio cable is connected to the laptop** (and how many rings the AUX plug has: TRS — 3, TRRS — 4; The hypothesis about control via the mini-jack can only be checked physically).
+2. Log: `picocom -b 115200 -g logs/<date>-car-uni.log /dev/cu.usbmodem5ACC0548101`.
+3. Flash once: the Pico (it now runs the 18:50 build with `bootsel`) → into the hub → `printf 'bootsel\r' > /dev/cu.usbmodem5ACC0548101` → copy `firmware/probe/build/probe_uni.uf2` to `RP2350` → in the log `==== iPod probe probe_uni …` → `status`. Pico → into the head unit.
+4. Make sure the car sends `IdentifyDeviceLingoes` again (as in the evening).
+5. Automatic sweep without the owner: from a terminal tab `python3 tools/probe_sweep.py /dev/cu.usbmodem5ACC0548101 logs/<date>-car-uni.log 5` — ACK statuses (02, 04, 05, 06, 07, 10, 11), silence, ACK + 0x14, ACK + RequestIdentify, delays 5/150/500 ms, lines, `vreg`. It stops at the first variant, after which the head unit sends a new command, and prints it.
+6. The variant found is `boot add …` + `boot save`; we then analyze the next head unit command the same way (rules, without reflashing).
