@@ -6,6 +6,8 @@
 #include <string.h>
 
 #include "ipod_usb.h"
+#include "pico/bootrom.h"
+#include "pico/time.h"
 #include "log.h"
 #include "usb_descriptors.h"
 
@@ -45,7 +47,7 @@ static bool parse_onoff(const char *a, bool *v) {
 static void help(void) {
     log_line("CMD help: status | respond on|off | poke on|off | id | send <hex lingo cmd data>");
     log_line("CMD help: rep <hex report with ID> | pid <hex> | bcd <hex> | serial on|off|<text>");
-    log_line("CMD help: hid fs|hs | str <1..4> <text> | reconnect [ms]   (pid/bcd/serial/str — after reconnect)");
+    log_line("CMD help: profile gadget|nano | onlyipod on|off | hid fs|hs | str <1..5> <text> | reconnect [ms] | bootsel   (pid/bcd/serial/str/profile/hid — after reconnect)");
 }
 
 static void status(void) {
@@ -74,6 +76,13 @@ static void execute(char *cmd) {
     } else if (!strcmp(cmd, "respond") && parse_onoff(arg, &on)) {
         ipod_usb_set_respond(on);
         log_line("CMD ok respond=%d", on);
+    } else if (!strcmp(cmd, "profile") && (!strcmp(arg, "nano") || !strcmp(arg, "gadget"))) {
+        usbdesc_set_profile(arg[0] == 'n');
+        log_line("CMD ok profile=%s (effective after reconnect)", arg);
+        usbdesc_print();
+    } else if (!strcmp(cmd, "onlyipod") && parse_onoff(arg, &on)) {
+        usbdesc_set_only_ipod(on);
+        log_line("CMD ok onlyipod=%d (effective after reconnect)", on);
     } else if (!strcmp(cmd, "hid") && (!strcmp(arg, "fs") || !strcmp(arg, "hs"))) {
         ipod_usb_set_hid_hs(arg[0] == 'h');
         log_line("CMD ok hid=%s (effective after reconnect)", arg);
@@ -96,23 +105,28 @@ static void execute(char *cmd) {
             log_line("CMD error: %s <hex>", cmd);
             return;
         }
-        // we take the current values from status: we keep a copy here
-        static uint16_t pid = 0x1297, bcd = 0x0310;
+        uint16_t pid = usbdesc_get_pid(), bcd = usbdesc_get_bcd();
         if (cmd[0] == 'p') pid = (uint16_t)v; else bcd = (uint16_t)v;
         usbdesc_set_ids(pid, bcd);
         log_line("CMD ok pid=%04X bcd=%04X (will take effect after reconnect)", pid, bcd);
     } else if (!strcmp(cmd, "serial")) {
         const char *s = !strcmp(arg, "on") ? DEFAULT_SERIAL : !strcmp(arg, "off") ? "" : arg;
-        usbdesc_set_string(STR_SERIAL, s);
+        usbdesc_set_serial(s);
         log_line("CMD ok serial=\"%s\" (to come into force after reconnect)", s);
     } else if (!strcmp(cmd, "str")) {
         char *text = strchr(arg, ' ');
         int idx = atoi(arg);
-        if (!text || idx < 1 || idx > 4 || !usbdesc_set_string((uint8_t)idx, text + 1)) {
+        if (!text || idx < 1 || idx > 5 || !usbdesc_set_string((uint8_t)idx, text + 1)) {
             log_line("CMD error: str <1..4> <text>");
             return;
         }
         log_line("CMD ok str[%d]=\"%s\" (to come into force after reconnect)", idx, text + 1);
+    } else if (!strcmp(cmd, "bootsel")) {
+        // Reboot into BOOTSEL mode (RP2350 disk) — firmware without a button.
+        log_line("CMD ok bootsel: reboot in BOOTSEL");
+        uint64_t until = time_us_64() + 200000;
+        while (time_us_64() < until) log_flush();
+        reset_usb_boot(0, 0);
     } else if (!strcmp(cmd, "reconnect")) {
         unsigned long ms = *arg ? strtoul(arg, NULL, 10) : 1000;
         if (ms < 100) ms = 100;

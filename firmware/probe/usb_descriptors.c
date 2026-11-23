@@ -9,6 +9,9 @@
 #include "tusb.h"
 #include "usb_descriptors.h"
 
+static bool profile_nano;  // “nano” profile (see usbdesc_set_profile)
+static bool only_ipod;     // one configuration: “iPod USB Interface” with number 1
+
 // ---------------------------------------------------------------- Device
 
 static tusb_desc_device_t device_desc = {  // changes from console (pid, bcd, serial)
@@ -80,6 +83,16 @@ static const uint8_t cfg1_desc[CFG1_LEN] = {
     9, TUSB_DESC_INTERFACE, 0, 0, 0, 0x06, 0x01, 0x01, 0,
 };
 
+// nano profile: configuration 1 as in a real iPod nano 4G at Full Speed (lsusb -v,
+// https://pastebin.com/Frr3hjgr): Mass Storage 08/06/50, bulk 0x83 IN and 0x02 OUT of 64 bytes each, no string.
+#define CFG1_NANO_LEN (9 + 9 + 7 + 7)
+static const uint8_t cfg1_nano_desc[CFG1_NANO_LEN] = {
+    9, TUSB_DESC_CONFIGURATION, U16_TO_U8S_LE(CFG1_NANO_LEN), 1, 1, 0, 0xC0, 250,
+    9, TUSB_DESC_INTERFACE, 0, 0, 2, 0x08, 0x06, 0x50, 0,
+    7, TUSB_DESC_ENDPOINT, 0x83, 0x02, U16_TO_U8S_LE(64), 0,
+    7, TUSB_DESC_ENDPOINT, 0x02, 0x02, U16_TO_U8S_LE(64), 0,
+};
+
 // ---------------------------------------------------------------- Configuration 2: “iPod USB Interface”
 
 #define CFG2_LEN (9 + 9 + 9 + 12 + 9 + 9 + 9 + 7 + 35 + 9 + 7 + 9 + 9 + 7)
@@ -128,7 +141,8 @@ const uint8_t *ipod_hid_class_desc(void) {
 
 const uint8_t *tud_descriptor_configuration_cb(uint8_t index) {
     log_line("USB GET_DESCRIPTOR configuration index=%u", index);
-    if (index == 0) return cfg1_desc;
+    if (only_ipod) return index == 0 ? cfg2_desc : NULL;
+    if (index == 0) return profile_nano ? cfg1_nano_desc : cfg1_desc;
     if (index == 1) return cfg2_desc;
     return NULL;
 }
@@ -165,6 +179,7 @@ const uint16_t *tud_descriptor_string_cb(uint8_t index, uint16_t langid) {
 // ---------------------------------------------------------------- changes from the console
 
 static bool hid_hs;
+static uint8_t serial_idx = STR_SERIAL;  // gadget: string 5; nano: string 3, as in real iPod
 
 void usbdesc_set_ids(uint16_t pid, uint16_t bcd) {
     device_desc.idProduct = pid;
@@ -175,20 +190,73 @@ bool usbdesc_set_string(uint8_t index, const char *text) {
     if (index == 0 || index >= STR_COUNT) return false;
     strncpy(strings[index], text, STR_MAX);
     strings[index][STR_MAX] = 0;
-    if (index == STR_SERIAL) device_desc.iSerialNumber = strings[STR_SERIAL][0] ? STR_SERIAL : 0;
+    if (index == serial_idx) device_desc.iSerialNumber = strings[serial_idx][0] ? serial_idx : 0;
     return true;
 }
 
+void usbdesc_set_serial(const char *text) { usbdesc_set_string(serial_idx, text); }
+
+uint8_t usbdesc_serial_index(void) { return serial_idx; }
+
+// HID descriptor (0x21) inside configuration 2 and its string number.
+static uint8_t *cfg2_hid(void) { return cfg2_desc + CFG2_LEN - 7 - 9; }
+
+void usbdesc_set_profile(bool nano) {
+    profile_nano = nano;
+    for (uint8_t i = 1; i < STR_COUNT; i++) strings[i][0] = 0;
+    usbdesc_set_string(STR_MANUFACTURER, "Apple Inc.");
+    usbdesc_set_string(STR_PRODUCT, "iPod");
+    uint8_t *hid = cfg2_hid();
+    if (nano) {
+        // as iPod nano 4G at Full Speed: bcdDevice 0001, serial string 3 (16 hex, conditional),
+        // configuration 2 — string 4, bcdHID 1.01
+        serial_idx = 3;
+        usbdesc_set_string(4, "iPod USB Interface");
+        usbdesc_set_string(3, "000A270000C0FFEE");
+        device_desc.idProduct = 0x1263;
+        device_desc.bcdDevice = 0x0001;
+        cfg2_desc[6] = 4;
+        hid[2] = 0x01;
+        hid[3] = 0x01;
+    } else {
+        // as ipod-gadget
+        serial_idx = STR_SERIAL;
+        usbdesc_set_string(STR_CFG_IPOD, "iPod USB Interface");
+        usbdesc_set_string(STR_CFG_PTP, "PTP");
+        device_desc.iSerialNumber = 0;
+        device_desc.idProduct = 0x1297;
+        device_desc.bcdDevice = 0x0310;
+        cfg2_desc[6] = STR_CFG_IPOD;
+        hid[2] = 0x11;
+        hid[3] = 0x01;
+    }
+}
+
+bool usbdesc_get_profile_nano(void) { return profile_nano; }
+
+void usbdesc_set_only_ipod(bool on) {
+    only_ipod = on;
+    device_desc.bNumConfigurations = on ? 1 : 2;
+    cfg2_desc[5] = on ? 1 : 2;  // bConfigurationValue
+}
+
+bool usbdesc_get_only_ipod(void) { return only_ipod; }
+
+uint16_t usbdesc_get_pid(void) { return device_desc.idProduct; }
+uint16_t usbdesc_get_bcd(void) { return device_desc.bcdDevice; }
+
 void usbdesc_print(void) {
-    log_line("DESC VID %04X PID %04X bcdDevice %04X iSerialNumber=%u hid=%s", device_desc.idVendor,
-             device_desc.idProduct, device_desc.bcdDevice, device_desc.iSerialNumber, hid_hs ? "hs" : "fs");
+    uint8_t *hid = cfg2_hid();
+    log_line("DESC profile=%s only_ipod=%d VID %04X PID %04X bcdDevice %04X iSerialNumber=%u cfg2_str=%u bcdHID=%02X%02X hid=%s",
+             profile_nano ? "nano" : "gadget", only_ipod, device_desc.idVendor, device_desc.idProduct, device_desc.bcdDevice,
+             device_desc.iSerialNumber, cfg2_desc[6], hid[3], hid[2], hid_hs ? "hs" : "fs");
     for (uint8_t i = 1; i < STR_COUNT; i++) log_line("DESC str[%u] = \"%s\"", i, strings[i]);
 }
 
 void usbdesc_set_hid_hs(bool hs) {
     hid_hs = hs;
     uint16_t len = hs ? IPOD_HID_REPORT_DESC_HS_LEN : IPOD_HID_REPORT_DESC_LEN;
-    uint8_t *hid = cfg2_desc + CFG2_LEN - 7 - 9;  // HID- descriptor (0x21)
+    uint8_t *hid = cfg2_hid();
     hid[7] = (uint8_t)len;
     hid[8] = (uint8_t)(len >> 8);
 }
