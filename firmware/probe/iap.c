@@ -359,7 +359,8 @@ static void handle_general(iap_ctx_t *ctx, uint8_t cmd, const uint8_t *body, siz
             send_general(ctx, 0x12, rt, out, 2);
             break;
         case 0x13: {  // IdentifyDeviceLingoes
-            ack(ctx, rt, 0x00, 0x13);
+            if (ctx->ack13_status != 0xFF) ack(ctx, rt, ctx->ack13_status, 0x13);
+            if (ctx->extra13_len) iap_send_payload(ctx, ctx->extra13, ctx->extra13_len);
             uint32_t dev = 0;
             if (dl >= 12)
                 dev = ((uint32_t)d[8] << 24) | ((uint32_t)d[9] << 16) | ((uint32_t)d[10] << 8) | d[11];

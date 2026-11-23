@@ -121,12 +121,20 @@ static CFG_TUSB_MEM_ALIGN uint8_t tx_buf[BULK_SIZE];
 static CFG_TUSB_MEM_ALIGN uint8_t ctl_buf[64];
 static uint8_t line_coding[7] = {0x80, 0x25, 0x00, 0x00, 0x00, 0x00, 0x08};  // 9600 8N1
 static bool tx_busy;
+static CFG_TUSB_MEM_ALIGN uint8_t int_buf[10];
+static bool send_line_state(void);
+static uint8_t line_state;  // DCD 0x01, DSR 0x02, RI 0x08, CTS 0x80 (as in the pl2303 driver)
 
 #define TXF_SIZE 4096  // power of two
 static uint8_t txf[TXF_SIZE];
 static uint32_t txf_head, txf_tail;
 
 static uint32_t rx_bytes, tx_bytes, tx_dropped;
+
+// Response delay: a real iPod at 19200 baud cannot answer before the car's packet reaches it.
+// over the wire (~10 ms per 19 bytes) and it will process it. Changed by the command delay <ms>.
+static uint32_t reply_delay_us = 30000;
+static uint64_t tx_not_before;
 
 static void serial_send(const uint8_t *data, uint16_t len) {
     log_trace('}', data, len);  // "}" — bytes from the probe radio
@@ -135,6 +143,7 @@ static void serial_send(const uint8_t *data, uint16_t len) {
         log_line("SERIAL TX FIFO FULL, %u bytes dropped", len);
         return;
     }
+    if (txf_head == txf_tail) tx_not_before = time_us_64() + reply_delay_us;
     for (uint16_t i = 0; i < len; i++) txf[(txf_head + i) & (TXF_SIZE - 1)] = data[i];
     txf_head += len;
 }
@@ -147,6 +156,7 @@ static void arm_rx(void) {
 
 void ipod_usb_task(void) {
     if (tx_busy || txf_tail == txf_head || !eps_open || !tud_ready()) return;
+    if (time_us_64() < tx_not_before) return;
     uint32_t n = txf_head - txf_tail;
     if (n > BULK_SIZE) n = BULK_SIZE;
     for (uint32_t i = 0; i < n; i++) tx_buf[i] = txf[(txf_tail + i) & (TXF_SIZE - 1)];
@@ -193,6 +203,7 @@ static uint16_t drv_open(uint8_t rhport, const tusb_desc_interface_t *itf, uint1
     log_line("USB open itf=%u class=%02X len=%u eps=%u", itf->bInterfaceNumber, itf->bInterfaceClass, len, opened);
     log_line("MARK PL2303_CONFIGURED");
     arm_rx();
+    if (line_state) send_line_state();
     return len;
 }
 
@@ -251,6 +262,8 @@ static bool drv_xfer_cb(uint8_t rhport, uint8_t ep_addr, xfer_result_t result, u
         arm_rx();
     } else if (ep_addr == EP_BULK_IN) {
         tx_busy = false;
+    } else if (ep_addr == EP_INT_IN) {
+        log_line("MARK LINES delivered (car took the line states) result=%d", result);
     }
     return true;
 }
@@ -358,6 +371,41 @@ bool ipod_usb_get_poke(void) { return poke_enabled; }
 void ipod_usb_send_identify(void) { iap_send_request_identify(&iap); }
 bool ipod_usb_send_payload(const uint8_t *payload, uint16_t len) { return iap_send_payload(&iap, payload, len); }
 void ipod_usb_send_report(const uint8_t *report, uint16_t len) { serial_send(report, len); }  // raw bytes
+
+// Line state notification (CDC SERIAL_STATE, as in PL2303) to the 0x81 interrupt endpoint.
+static bool send_line_state(void) {
+    if (!eps_open || !usbd_edpt_claim(0, EP_INT_IN)) return false;
+    const uint8_t n[10] = {0xA1, 0x20, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, line_state, 0x00};
+    memcpy(int_buf, n, sizeof(n));
+    if (!usbd_edpt_xfer(0, EP_INT_IN, int_buf, sizeof(int_buf))) {
+        usbd_edpt_release(0, EP_INT_IN);
+        return false;
+    }
+    return true;
+}
+
+void ipod_usb_set_lines(uint8_t state) {
+    line_state = state;
+    log_line("MARK LINES state=%02X (DCD=%u DSR=%u RI=%u CTS=%u) queued=%d", state, state & 1, (state >> 1) & 1,
+             (state >> 3) & 1, (state >> 7) & 1, send_line_state());
+}
+
+void ipod_usb_set_ack13(uint8_t status) {
+    iap.ack13_status = status;
+    log_line("CMD ok ack13=%02X", status);
+}
+
+void ipod_usb_set_extra13(const uint8_t *p, uint8_t n) {
+    if (n > sizeof(iap.extra13)) n = sizeof(iap.extra13);
+    memcpy(iap.extra13, p, n);
+    iap.extra13_len = n;
+    log_line("CMD ok extra13 len=%u", n);
+}
+
+void ipod_usb_set_delay(uint32_t ms) {
+    reply_delay_us = ms * 1000;
+    log_line("CMD ok delay=%lu ms", (unsigned long)ms);
+}
 
 void ipod_usb_reconnect(uint32_t off_ms) {
     log_line("MARK USB DISCONNECT for %lu ms", (unsigned long)off_ms);

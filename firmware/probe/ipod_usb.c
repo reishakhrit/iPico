@@ -367,3 +367,12 @@ void ipod_usb_reconnect(uint32_t off_ms) {
     tud_disconnect();
     reconnect_at = time_us_64() + (uint64_t)off_ms * 1000;
 }
+
+void ipod_usb_set_lines(uint8_t state) { log_line("CMD note: lines %02X – PL2303 mode only", state); }
+void ipod_usb_set_delay(uint32_t ms) { log_line("CMD note: delay %lu - PL2303 mode only", (unsigned long)ms); }
+void ipod_usb_set_ack13(uint8_t status) { iap.ack13_status = status; }
+void ipod_usb_set_extra13(const uint8_t *p, uint8_t n) {
+    if (n > sizeof(iap.extra13)) n = sizeof(iap.extra13);
+    memcpy(iap.extra13, p, n);
+    iap.extra13_len = n;
+}
