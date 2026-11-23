@@ -20,6 +20,9 @@ typedef void (*iap_log_fn)(const char *fmt, ...);
 typedef struct {
     bool respond;            // False - only to listen (probe_silent)
     bool hid_hs;             // splitting by reports of variant “HS” (0x01–0x0C), otherwise FS (0x01–0x04)
+    uint8_t ack13_status;      // ACK status for IdentifyDeviceLingoes (default 0); 0xFF — do not send ACK
+    uint8_t extra13[64];       // packet (lingo, cmd, …) sent after the reply to 0x13; length 0 — none
+    uint8_t extra13_len;
     bool serial;             // transport — serial port (Y-cable BMW): send receives raw bytes FF 55 …
     iap_send_report_fn send;
     iap_log_fn log;

@@ -47,7 +47,7 @@ static bool parse_onoff(const char *a, bool *v) {
 static void help(void) {
     log_line("CMD help: status | respond on|off | poke on|off | id | send <hex lingo cmd data>");
     log_line("CMD help: rep <hex report with ID> | pid <hex> | bcd <hex> | serial on|off|<text>");
-    log_line("CMD help: profile gadget|nano | onlyipod on|off | hid fs|hs | str <1..5> <text> | reconnect [ms] | bootsel   (pid/bcd/serial/str/profile/hid — after reconnect)");
+    log_line("CMD help: profile gadget|nano | onlyipod on|off | hid fs|hs | str <1..5> <text> | lines <hex> | delay <ms> | ack13 <hex> | extra13 <hex> | reconnect [ms] | bootsel   (pid/bcd/serial/str/profile/hid — after reconnect)");
 }
 
 static void status(void) {
@@ -121,6 +121,19 @@ static void execute(char *cmd) {
             return;
         }
         log_line("CMD ok str[%d]=\"%s\" (to come into force after reconnect)", idx, text + 1);
+    } else if (!strcmp(cmd, "ack13")) {
+        ipod_usb_set_ack13((uint8_t)strtoul(arg, NULL, 16));
+    } else if (!strcmp(cmd, "extra13")) {
+        int n = parse_hex(arg, buf, 64);
+        if (n < 0) log_line("CMD error: extra13 <hex lingo cmd data> | extra13 (empty — off)");
+        else ipod_usb_set_extra13(buf, (uint8_t)n);
+    } else if (!strcmp(cmd, "delay")) {
+        ipod_usb_set_delay((uint32_t)strtoul(arg, NULL, 10));
+    } else if (!strcmp(cmd, "lines")) {
+        char *end;
+        unsigned long v = strtoul(arg, &end, 16);
+        if (end == arg || v > 0xFF) log_line("CMD error: lines <hex: DCD 01, DSR 02, RI 08, CTS 80>");
+        else ipod_usb_set_lines((uint8_t)v);
     } else if (!strcmp(cmd, "bootsel")) {
         // Reboot into BOOTSEL mode (RP2350 disk) — firmware without a button.
         log_line("CMD ok bootsel: reboot in BOOTSEL");
