@@ -15,6 +15,7 @@
 
 #define LOG_UART uart0
 #define LOG_TX_PIN 0     // GP0 = board pin 1
+#define LOG_RX_PIN 1     // GP1 = board pin 2 (console commands)
 #define LOG_BUF_SIZE 16384  // power of two
 
 static char buf[LOG_BUF_SIZE];
@@ -24,10 +25,11 @@ static volatile uint32_t dropped;
 static volatile uint32_t dropped_reported;
 
 void log_init(void) {
-    bi_decl(bi_1pin_with_func(LOG_TX_PIN, GPIO_FUNC_UART));
+    bi_decl(bi_2pins_with_func(LOG_TX_PIN, LOG_RX_PIN, GPIO_FUNC_UART));
     uart_init(LOG_UART, PROBE_UART_BAUD);
     gpio_set_function(LOG_TX_PIN, GPIO_FUNC_UART);
-    // RX (GP1) is not used: only TX and GND are connected to the adapter.
+    gpio_set_function(LOG_RX_PIN, GPIO_FUNC_UART);
+    gpio_pull_up(LOG_RX_PIN);  // without an adapter, the input does not “hum”
 }
 
 // Put bytes into the buffer; if there is not enough space, the whole line is discarded.
@@ -103,3 +105,5 @@ void log_flush(void) {
 }
 
 uint32_t log_dropped(void) { return dropped; }
+
+int log_getc(void) { return uart_is_readable(LOG_UART) ? (int)uart_getc(LOG_UART) : -1; }

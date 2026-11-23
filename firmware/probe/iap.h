@@ -46,6 +46,12 @@ void iap_on_report(iap_ctx_t *ctx, const uint8_t *data, uint16_t len);
 // Reset the state on USB disconnect / reconnect.
 void iap_reset(iap_ctx_t *ctx);
 
+// Send the radio General 0x00 RequestIdentify (a request to introduce itself), without a transaction number.
+void iap_send_request_identify(iap_ctx_t *ctx);
+
+// Send a 0x55 packet to the radio with an arbitrary payload (lingo, cmd, ...). For the console.
+bool iap_send_payload(iap_ctx_t *ctx, const uint8_t *payload, size_t len);
+
 // Auxiliary (used in tests)
 uint8_t iap_checksum(const uint8_t *data, size_t len);
 const char *iap_general_cmd_name(uint8_t cmd);

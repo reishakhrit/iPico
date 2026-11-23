@@ -15,6 +15,7 @@ pico_sdk_init()
 
 set(PROBE_SOURCES
     main.c
+    console.c
     log.c
     iap.c
     ipod_usb.c
@@ -22,11 +23,13 @@ set(PROBE_SOURCES
 )
 
 # Two firmwares from the same code: listen only / reply to General lingo.
-foreach(MODE silent respond)
+foreach(MODE silent respond ident)
     set(T probe_${MODE})
     add_executable(${T} ${PROBE_SOURCES})
     target_include_directories(${T} PRIVATE ${CMAKE_CURRENT_LIST_DIR})
-    if(MODE STREQUAL "respond")
+    if(MODE STREQUAL "ident")
+        target_compile_definitions(${T} PRIVATE PROBE_RESPOND=1 PROBE_POKE=1)
+    elseif(MODE STREQUAL "respond")
         target_compile_definitions(${T} PRIVATE PROBE_RESPOND=1)
     else()
         target_compile_definitions(${T} PRIVATE PROBE_RESPOND=0)

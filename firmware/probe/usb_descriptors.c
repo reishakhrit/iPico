@@ -11,7 +11,7 @@
 
 // ---------------------------------------------------------------- Device
 
-static const tusb_desc_device_t device_desc = {
+static tusb_desc_device_t device_desc = {  // changes from console (pid, bcd, serial)
     .bLength = sizeof(tusb_desc_device_t),
     .bDescriptorType = TUSB_DESC_DEVICE,
     .bcdUSB = 0x0200,
@@ -111,27 +111,50 @@ const uint8_t *tud_descriptor_configuration_cb(uint8_t index) {
 
 // ---------------------------------------------------------------- Strings
 
-static const char *const strings[] = {
+#define STR_MAX 48
+static char strings[STR_COUNT][STR_MAX + 1] = {
     [STR_MANUFACTURER] = "Apple Inc.",
     [STR_PRODUCT] = "iPod",
     [STR_CFG_IPOD] = "iPod USB Interface",
     [STR_CFG_PTP] = "PTP",
+    [STR_SERIAL] = "",  // empty — no serial number (iSerialNumber = 0)
 };
 
 const uint16_t *tud_descriptor_string_cb(uint8_t index, uint16_t langid) {
-    static uint16_t out[1 + 32];
+    static uint16_t out[1 + STR_MAX];
     log_line("USB GET_DESCRIPTOR string index=%u lang=%04X", index, langid);
     uint8_t n;
     if (index == 0) {
         out[1] = 0x0409;
         n = 1;
     } else {
-        if (index >= sizeof(strings) / sizeof(strings[0]) || strings[index] == NULL) return NULL;
+        if (index >= STR_COUNT || strings[index][0] == 0) return NULL;
         const char *s = strings[index];
         n = (uint8_t)strlen(s);
-        if (n > 32) n = 32;
+        if (n > STR_MAX) n = STR_MAX;
         for (uint8_t i = 0; i < n; i++) out[1 + i] = (uint16_t)s[i];
     }
     out[0] = (uint16_t)((TUSB_DESC_STRING << 8) | (2 * n + 2));
     return out;
+}
+
+// ---------------------------------------------------------------- changes from the console
+
+void usbdesc_set_ids(uint16_t pid, uint16_t bcd) {
+    device_desc.idProduct = pid;
+    device_desc.bcdDevice = bcd;
+}
+
+bool usbdesc_set_string(uint8_t index, const char *text) {
+    if (index == 0 || index >= STR_COUNT) return false;
+    strncpy(strings[index], text, STR_MAX);
+    strings[index][STR_MAX] = 0;
+    if (index == STR_SERIAL) device_desc.iSerialNumber = strings[STR_SERIAL][0] ? STR_SERIAL : 0;
+    return true;
+}
+
+void usbdesc_print(void) {
+    log_line("DESC VID %04X PID %04X bcdDevice %04X iSerialNumber=%u", device_desc.idVendor,
+             device_desc.idProduct, device_desc.bcdDevice, device_desc.iSerialNumber);
+    for (uint8_t i = 1; i < STR_COUNT; i++) log_line("DESC str[%u] = \"%s\"", i, strings[i]);
 }
