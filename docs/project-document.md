@@ -79,13 +79,14 @@ The box takes 5 V from the car's USB socket and outputs line-level sound to AUX 
 
 ## Acceptance stages and criteria
 
-Five stages, each with a gate: we move to the next stage only after the gate condition is met.
+Five main stages and a sixth optional one; the main stages have gates: we move to the next stage only when the gate condition is met.
 
 1. **Specification without hardware.** Gather from open sources how the radio talks to the iPod: which transport (USB-HID or UART) and which command groups are needed for names and buttons. Result: interface document. **Gate G0:** the R60 transport is confirmed by sources. If not, stage 2 is mandatory.
 2. **Radio probe on Pico 2 W (the first step with hardware; the DAC and Bluetooth come after it).** The only reliable way to learn what this radio expects is to see what it asks. Pico 2 W in USB device mode presents itself to the radio as an iPod and only records the requests. The phone is not needed, nothing changes in the car: it is the same USB socket as for any device. Result: a log of the radio's requests (output by UART to a laptop, because the board's USB is occupied by the radio). **Gate G1:** the radio starts the dialogue and does not reject the device. If the radio requires iPod authentication, the project stops and option C remains.
 3. **Board and software project.** Platform selection based on the G1 result; schematic, component list, software modules: iAP USB emulator, AVRCP Bluetooth bridge, audio path. **Gate G2:** the owner approves the project.
 4. **Prototype on the bench.** Bluetooth (A2DP and AVRCP) and the PCM5102 DAC are added to the prototype. The radio connects to the prototype: names, buttons, sound. **Gate G3:** the criteria below are met.
 5. **Installation in the car and operation.** Check the cold start at each ignition switch-on during normal trips.
+6. **AAC (optional, after stage 5).** Bluetooth sound with iPhone in the AAC codec instead of SBC. In BTstack there is parsing of AAC parameters during negotiation, but there is no decoder: you need to declare the AAC receive endpoint, unpack the stream (LATM), and connect an open decoder (for example, Helix AAC or faad2), and check that the Pico keeps up in real time. We do this only if the SBC quality in the car is not good enough.
 
 **Acceptance criteria (target values proposed by me, to be confirmed):**
 
