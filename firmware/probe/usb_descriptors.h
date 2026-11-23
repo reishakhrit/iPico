@@ -19,6 +19,8 @@ enum {
 #define IPOD_HID_REPORT_DESC_LEN 96
 
 extern const uint8_t ipod_hid_report_desc[IPOD_HID_REPORT_DESC_LEN];
+#define IPOD_HID_REPORT_DESC_HS_LEN 208
+extern const uint8_t ipod_hid_report_desc_hs[IPOD_HID_REPORT_DESC_HS_LEN];
 
 // HID descriptor (type 0x21, 9 bytes) from configuration 2, for GET_DESCRIPTOR(HID).
 const uint8_t *ipod_hid_class_desc(void);
@@ -27,5 +29,8 @@ const uint8_t *ipod_hid_class_desc(void);
 void usbdesc_set_ids(uint16_t pid, uint16_t bcd);
 bool usbdesc_set_string(uint8_t index, const char *text);  // "" for STR_SERIAL - no number
 void usbdesc_print(void);
+void usbdesc_set_hid_hs(bool hs);  // HID report descriptor variant: false — FS (96 bytes), true — “HS” (208 bytes)
+bool usbdesc_get_hid_hs(void);
+const uint8_t *usbdesc_hid_report(uint16_t *len);
 
 #endif

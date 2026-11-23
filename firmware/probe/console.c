@@ -45,7 +45,7 @@ static bool parse_onoff(const char *a, bool *v) {
 static void help(void) {
     log_line("CMD help: status | respond on|off | poke on|off | id | send <hex lingo cmd data>");
     log_line("CMD help: rep <hex report with ID> | pid <hex> | bcd <hex> | serial on|off|<text>");
-    log_line("CMD help: str <1..4> <text> | reconnect [ms]   (pid/bcd/serial/str — after reconnect)");
+    log_line("CMD help: hid fs|hs | str <1..4> <text> | reconnect [ms]   (pid/bcd/serial/str — after reconnect)");
 }
 
 static void status(void) {
@@ -74,6 +74,9 @@ static void execute(char *cmd) {
     } else if (!strcmp(cmd, "respond") && parse_onoff(arg, &on)) {
         ipod_usb_set_respond(on);
         log_line("CMD ok respond=%d", on);
+    } else if (!strcmp(cmd, "hid") && (!strcmp(arg, "fs") || !strcmp(arg, "hs"))) {
+        ipod_usb_set_hid_hs(arg[0] == 'h');
+        log_line("CMD ok hid=%s (effective after reconnect)", arg);
     } else if (!strcmp(cmd, "poke") && parse_onoff(arg, &on)) {
         ipod_usb_set_poke(on);
         log_line("CMD ok poke=%d", on);

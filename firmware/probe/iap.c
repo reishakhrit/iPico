@@ -172,13 +172,16 @@ static int general_fixed_size(uint8_t cmd) {
 
 static void send_frame(iap_ctx_t *ctx, const uint8_t *frame, size_t len) {
     // Splitting into Input reports 0x01–0x04 (12/14/20/63 bytes without ID; data = length − 1).
-    static const uint8_t ids[4] = {0x01, 0x02, 0x03, 0x04};
-    static const uint8_t lens[4] = {12, 14, 20, 63};
+    // Variant “HS”: 0x01–0x0C, 5…767 bytes without ID.
+    static const uint16_t lens_fs[4] = {12, 14, 20, 63};
+    static const uint16_t lens_hs[12] = {5, 9, 13, 17, 25, 49, 95, 193, 257, 385, 513, 767};
+    const uint16_t *lens = ctx->hid_hs ? lens_hs : lens_fs;
+    int count = ctx->hid_hs ? 12 : 4;
     size_t off = 0;
     while (off < len) {
         size_t left = len - off;
         int k = 0;
-        while (k < 3 && (size_t)(lens[k] - 1) < left) k++;
+        while (k < count - 1 && (size_t)(lens[k] - 1) < left) k++;
         size_t cap = (size_t)(lens[k] - 1);
         size_t n = left < cap ? left : cap;
         uint8_t lc;
@@ -188,7 +191,7 @@ static void send_frame(iap_ctx_t *ctx, const uint8_t *frame, size_t len) {
             lc = (off == 0) ? 0x00 : 0x01;  // one part / last
         uint8_t rep[IAP_REPORT_MAX];
         memset(rep, 0, sizeof(rep));
-        rep[0] = ids[k];
+        rep[0] = (uint8_t)(k + 1);
         rep[1] = lc;
         memcpy(rep + 2, frame + off, n);
         ctx->send(rep, (uint16_t)(1 + lens[k]));

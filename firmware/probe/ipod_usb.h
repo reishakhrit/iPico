@@ -19,6 +19,7 @@ void ipod_usb_stats(uint32_t *rx_reports, uint32_t *tx_reports, uint32_t *tx_dro
 
 // Console commands.
 void ipod_usb_set_respond(bool on);
+void ipod_usb_set_hid_hs(bool hs);  // HID descriptor and report slicing: FS or “HS”
 bool ipod_usb_get_respond(void);
 void ipod_usb_set_poke(bool on);
 bool ipod_usb_get_poke(void);
