@@ -98,3 +98,12 @@ python3 tools/iap_decode.py tools/tests/sample_probe.log
 
 ## Owner's decision (23.11.2026): AAC — stage 6, at the end
 Bluetooth sound first in SBC (it is in BTstack out of the box). AAC is an additional stage after installation in the car, if the SBC quality is not good enough; Details - in the project document, section "Stages".
+
+## Stage D (23.11.2026, in progress): probe in the car — first results
+- **Head unit accepts the Pico as an iPod at the USB level:** enumeration, `SET_CONFIGURATION 2` ("iPod USB Interface"), reading the HID report descriptor (96 bytes); In the MODE menu, the source "iPod" instead of "USB".
+- **No iAP dialogue:** in ~11 minutes (`probe_silent`) not a single SET_REPORT from the head unit. When the iPod is selected, the display shows: "The cable you are currently using is not supported. Please use the Apple iPod/iPhone audio adapter that has been approved by the vehicle manufacturer." — the same as the owner got with an iPhone 13 (Lightning) and an iPhone 17 Pro Max (USB-C).
+- No effect: AUX empty / with cable / with live sound; "cold start" (the head unit's USB was not de-energized, the Pico was not restarted).
+- `probe_ident` (new target): after connecting, sends General 0x00 RequestIdentify (1 s, then every 3 s, up to 10 times). Head unit collects all reports from endpoint 0x83, but does not respond.
+- **Console over UART (GP1, 115200), in all firmwares:** `help`, `status`, `respond on|off`, `poke on|off`, `id`, `send <hex>`, `rep <hex>`, `pid <hex>`, `bcd <hex>`, `serial on|off|<text>`, `str <1..4> <text>`, `reconnect [ms]` (software USB disconnect/reconnect). Checked on the Mac: `serial on` + `reconnect` — macOS sees the serial number. Commands are sent from a terminal tab: `printf 'status\r' > /dev/cu.usbmodem5ACC0548101` (writing to the port from the Claude sandbox is prohibited). Picocom writes the log in parallel.
+- Remaining hypotheses: serial number and other descriptor fields (we check them via the console), the HID report descriptor variant "for High Speed", Full Speed (cannot be checked on the RP2350).
+- Notes tied to the logs are in `logs/2026-11-23-car-notes.md` (not in git).

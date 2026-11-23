@@ -1,5 +1,6 @@
 // Radio probe: Pico 2 W presents itself as an iPod over USB and writes everything to UART0 (GP0, 115200).
 // The mode is set at build time: PROBE_RESPOND=0 — listen only, 1 — respond to General lingo.
+#include "console.h"
 #include "ipod_usb.h"
 #include "log.h"
 #include "pico/stdlib.h"
@@ -8,10 +9,13 @@
 #ifndef PROBE_RESPOND
 #define PROBE_RESPOND 0
 #endif
+#ifndef PROBE_POKE
+#define PROBE_POKE 0
+#endif
 
 int main(void) {
     log_init();
-    log_line("==== iPod probe %s | build %s %s | UART 115200 ====", PROBE_RESPOND ? "RESPOND" : "SILENT",
+    log_line("==== iPod probe %s | build %s %s | UART 115200 ====", PROBE_POKE ? "IDENT (RESPOND + RequestIdentify)" : (PROBE_RESPOND ? "RESPOND" : "SILENT"),
              __DATE__, __TIME__);
     log_line("USB: VID 05AC PID 1297, configs: 1=PTP stub, 2=iPod USB Interface");
 
@@ -22,6 +26,8 @@ int main(void) {
     while (true) {
         tud_task();
         ipod_usb_task();
+        ipod_usb_poke();
+        console_task();
         log_flush();
 
         if (time_us_64() >= next_alive) {

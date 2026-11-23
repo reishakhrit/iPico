@@ -219,6 +219,17 @@ static void send_general(iap_ctx_t *ctx, uint8_t cmd, int32_t trx, const uint8_t
     send_frame(ctx, frame, flen);
 }
 
+void iap_send_request_identify(iap_ctx_t *ctx) { send_general(ctx, 0x00, -1, NULL, 0); }
+
+bool iap_send_payload(iap_ctx_t *ctx, const uint8_t *payload, size_t len) {
+    uint8_t frame[IAP_FRAME_MAX];
+    size_t flen = iap_build_packet(payload, len, frame, sizeof(frame));
+    if (!flen) return false;
+    ctx->packets_tx++;
+    send_frame(ctx, frame, flen);
+    return true;
+}
+
 static void ack(iap_ctx_t *ctx, int32_t trx, uint8_t status, uint8_t cmd) {
     uint8_t d[2] = {status, cmd};
     send_general(ctx, 0x02, trx, d, 2);

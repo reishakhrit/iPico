@@ -18,6 +18,9 @@ int log_raw_printf(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 // Hand over what has accumulated to UART, as much as fits, without waiting. Call from the main loop.
 void log_flush(void);
 
+// Byte received over UART (GP1), or -1, without waiting.
+int log_getc(void);
+
 // How many bytes were lost due to buffer overflow.
 uint32_t log_dropped(void);
 

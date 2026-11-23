@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include "device/usbd_pvt.h"
+#include "pico/time.h"
 #include "iap.h"
 #include "log.h"
 #include "tusb.h"
@@ -301,4 +302,62 @@ void ipod_usb_stats(uint32_t *rx, uint32_t *tx, uint32_t *drop) {
     *rx = rx_reports;
     *tx = tx_reports;
     *drop = tx_dropped;
+}
+
+// ---------------------------------------------------------------- “push” and console commands
+
+#ifndef PROBE_POKE
+#define PROBE_POKE 0
+#endif
+
+static bool poke_enabled = PROBE_POKE;
+static uint64_t reconnect_at;  // 0 – no reconnection planned
+
+void ipod_usb_poke(void) {
+    static bool was_ready;
+    static uint64_t next;
+    static uint32_t count;
+    uint64_t now = time_us_64();
+
+    if (reconnect_at && now >= reconnect_at) {
+        reconnect_at = 0;
+        log_line("MARK USB CONNECT (after software shutdown)");
+        tud_connect();
+    }
+
+    bool ready = tud_mounted() && hid_ep_open;
+    if (!ready || !poke_enabled) {
+        was_ready = ready && was_ready;
+        if (!ready) count = 0;
+        return;
+    }
+    if (!was_ready) {
+        was_ready = true;
+        next = now + 1000000;
+    }
+    if (rx_reports || count >= 10 || now < next) return;
+    count++;
+    next = now + 3000000;
+    log_line("MARK POKE RequestIdentify #%lu", (unsigned long)count);
+    iap_send_request_identify(&iap);
+}
+
+void ipod_usb_set_respond(bool on) { iap.respond = on; }
+bool ipod_usb_get_respond(void) { return iap.respond; }
+void ipod_usb_set_poke(bool on) { poke_enabled = on; }
+bool ipod_usb_get_poke(void) { return poke_enabled; }
+
+void ipod_usb_send_identify(void) { iap_send_request_identify(&iap); }
+
+bool ipod_usb_send_payload(const uint8_t *payload, uint16_t len) { return iap_send_payload(&iap, payload, len); }
+
+void ipod_usb_send_report(const uint8_t *report, uint16_t len) {
+    if (len > IAP_REPORT_MAX) len = IAP_REPORT_MAX;
+    iap_send(report, len);
+}
+
+void ipod_usb_reconnect(uint32_t off_ms) {
+    log_line("MARK USB DISCONNECT for %lu ms", (unsigned long)off_ms);
+    tud_disconnect();
+    reconnect_at = time_us_64() + (uint64_t)off_ms * 1000;
 }
