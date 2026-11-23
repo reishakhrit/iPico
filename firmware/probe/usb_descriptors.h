@@ -29,6 +29,17 @@ const uint8_t *ipod_hid_class_desc(void);
 void usbdesc_set_ids(uint16_t pid, uint16_t bcd);
 bool usbdesc_set_string(uint8_t index, const char *text);  // "" for STR_SERIAL - no number
 void usbdesc_print(void);
+void usbdesc_set_serial(const char *text);  // "" - no serial number; line depends on profile
+uint8_t usbdesc_serial_index(void);
+// Descriptor profile: false — as ipod-gadget (default), true — as a real iPod nano 4G
+// on Full Speed (PID 1263, bcdDevice 0001, serial in string 3, configuration 1 — Mass Storage, bcdHID 1.01).
+void usbdesc_set_profile(bool nano);
+bool usbdesc_get_profile_nano(void);
+// One configuration “iPod USB Interface” (bConfigurationValue 1) instead of two.
+void usbdesc_set_only_ipod(bool on);
+bool usbdesc_get_only_ipod(void);
+uint16_t usbdesc_get_pid(void);
+uint16_t usbdesc_get_bcd(void);
 void usbdesc_set_hid_hs(bool hs);  // HID report descriptor variant: false — FS (96 bytes), true — “HS” (208 bytes)
 bool usbdesc_get_hid_hs(void);
 const uint8_t *usbdesc_hid_report(uint16_t *len);

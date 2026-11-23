@@ -116,7 +116,7 @@ static uint16_t drv_open(uint8_t rhport, const tusb_desc_interface_t *itf, uint1
             break;
         if (p[1] == TUSB_DESC_ENDPOINT) {
             const tusb_desc_endpoint_t *ep = (const tusb_desc_endpoint_t *)p;
-            if (ep->bEndpointAddress == IPOD_EP_HID_IN) {
+            if (ep->bEndpointAddress == IPOD_EP_HID_IN && itf->bInterfaceClass == 0x03) {
                 if (usbd_edpt_open(rhport, ep)) {
                     hid_ep_open = true;
                 } else {

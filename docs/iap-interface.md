@@ -30,7 +30,7 @@ Source: [`gadget/ipod.h`](https://github.com/oandrew/ipod-gadget/blob/ece6b7b0b2
 | bNumConfigurations | 2 | 4 |
 | Speed. | Full Speed (`max_speed = USB_SPEED_FULL`) | High Speed |
 
-List of other PID Apple: [`doc/apple-usb.ids`](https://github.com/oandrew/ipod-gadget/blob/ece6b7b0b29dacb7be0cf9f6436fc390892969e8/doc/apple-usb.ids). The RP2350 supports only Full Speed, and ipod-gadget also uses Full Speed. **[hypothesis]** The radio will accept this.
+List of other PID Apple: [`doc/apple-usb.ids`](https://github.com/oandrew/ipod-gadget/blob/ece6b7b0b29dacb7be0cf9f6436fc390892969e8/doc/apple-usb.ids). RP2350 supports only Full Speed, and ipod-gadget also uses Full Speed. **[verified 23.11.2026]** The MINI R60 head unit enumerates the Full Speed device and selects configuration 2, but does not start the iAP dialogue and writes "cable is not supported"; Whether the cause is related to speed is not proven (see `docs/probe-results.md`).
 
 ## 2. Configurations
 
