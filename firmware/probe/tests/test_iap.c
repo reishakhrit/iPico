@@ -240,6 +240,42 @@ static void test_auth_ipod_and_silent(void) {
     CHECK(strstr(logbuf, "iap< 00:07 RequestiPodName") != NULL, "silent: logged");
 }
 
+
+// Serial iAP (Y-cable mode, probe_pl2303): FF 55 ..., split arbitrarily.
+static void test_serial(void) {
+    static iap_ctx_t c;
+    iap_init(&c, true, cap_send, cap_log);
+    c.serial = true;
+    reset_capture();
+    // garbage, then RequestiPodName (FF 55 02 00 07 F7), split into pieces
+    const uint8_t part1[] = {0x12, 0xFF, 0x55, 0x02};
+    const uint8_t part2[] = {0x00, 0x07};
+    const uint8_t part3[] = {0xF7};
+    iap_on_serial(&c, part1, sizeof(part1));
+    iap_on_serial(&c, part2, sizeof(part2));
+    CHECK(sent_n == 0, "reply up to the end of the packet");
+    iap_on_serial(&c, part3, sizeof(part3));
+    const uint8_t want[] = {0xFF, 0x55, 0x0E, 0x00, 0x08, 'i', 'p', 'o', 'd', '-', 'g', 'a', 'd', 'g', 'e', 't', 0x00, 0xA5};
+    CHECK(sent_n == 1 && sent_len[0] == sizeof(want) && bytes_eq(sent[0], want, sizeof(want)),
+          "ReturniPodName by serial port: n=%d len=%u", sent_n, sent_n ? sent_len[0] : 0);
+    CHECK(c.packets_rx == 1, "packets_rx=%u", (unsigned)c.packets_rx);
+
+    // broken checksum, then two packets in a row in one chunk
+    reset_capture();
+    const uint8_t bad_then_two[] = {0xFF, 0x55, 0x02, 0x00, 0x07, 0x00,  // wrong checksum
+                                    0xFF, 0x55, 0x02, 0x00, 0x07, 0xF7, 0xFF, 0x55, 0x02, 0x00, 0x09, 0xF5};
+    iap_on_serial(&c, bad_then_two, sizeof(bad_then_two));
+    CHECK(c.packets_bad == 1, "packets_bad=%u", (unsigned)c.packets_bad);
+    CHECK(sent_n == 2, "after resync, two replies, n=%d", sent_n);
+    CHECK(sent_n >= 2 && sent[1][0] == 0xFF && sent[1][1] == 0x55 && sent[1][4] == 0x0A, "Second response: 0x0A");
+
+    // RequestIdentify in serial form
+    reset_capture();
+    iap_send_request_identify(&c);
+    const uint8_t ri[] = {0xFF, 0x55, 0x02, 0x00, 0x00, 0xFE};
+    CHECK(sent_n == 1 && sent_len[0] == sizeof(ri) && bytes_eq(sent[0], ri, sizeof(ri)), "RequestIdentify serial");
+}
+
 int main(void) {
     test_checksum();
     test_packets();
@@ -249,6 +285,7 @@ int main(void) {
     test_multi_report_input();
     test_long_output_split();
     test_auth_ipod_and_silent();
+    test_serial();
     if (failures == 0) printf("OK: all iap tests passed\n");
     return failures ? 1 : 0;
 }
