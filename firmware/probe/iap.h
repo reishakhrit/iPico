@@ -10,7 +10,7 @@
 #include <stdint.h>
 
 #define IAP_FRAME_MAX 1024  // assembled HID frame (as REPORT_LENGTH in ipod-gadget)
-#define IAP_REPORT_MAX 64   // longest report: ID + 63 bytes
+#define IAP_REPORT_MAX 768  // longest report: ID + 767 bytes (“HS” variant; in FS — ID + 63)
 
 // Send one HID report to the radio (report[0] = report ID, length including ID).
 typedef void (*iap_send_report_fn)(const uint8_t *report, uint16_t len);
@@ -19,6 +19,7 @@ typedef void (*iap_log_fn)(const char *fmt, ...);
 
 typedef struct {
     bool respond;            // False - only to listen (probe_silent)
+    bool hid_hs;             // splitting by reports of variant “HS” (0x01–0x0C), otherwise FS (0x01–0x04)
     iap_send_report_fn send;
     iap_log_fn log;
 

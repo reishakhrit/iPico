@@ -140,8 +140,10 @@ static bool hid_request(uint8_t rhport, uint8_t stage, const tusb_control_reques
         if (stage != CONTROL_STAGE_SETUP) return true;
         uint8_t dt = (uint8_t)(r->wValue >> 8);
         if (dt == 0x22) {
-            uint16_t n = r->wLength < IPOD_HID_REPORT_DESC_LEN ? r->wLength : IPOD_HID_REPORT_DESC_LEN;
-            return tud_control_xfer(rhport, r, (void *)(uintptr_t)ipod_hid_report_desc, n);
+            uint16_t dl;
+            const uint8_t *d = usbdesc_hid_report(&dl);
+            uint16_t n = r->wLength < dl ? r->wLength : dl;
+            return tud_control_xfer(rhport, r, (void *)(uintptr_t)d, n);
         }
         if (dt == 0x21) {
             uint16_t n = r->wLength < 9 ? r->wLength : 9;
@@ -343,6 +345,10 @@ void ipod_usb_poke(void) {
 }
 
 void ipod_usb_set_respond(bool on) { iap.respond = on; }
+void ipod_usb_set_hid_hs(bool hs) {
+    usbdesc_set_hid_hs(hs);
+    iap.hid_hs = hs;
+}
 bool ipod_usb_get_respond(void) { return iap.respond; }
 void ipod_usb_set_poke(bool on) { poke_enabled = on; }
 bool ipod_usb_get_poke(void) { return poke_enabled; }
