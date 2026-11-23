@@ -95,3 +95,6 @@ python3 tools/iap_decode.py tools/tests/sample_probe.log
 - Every 5 s macOS sends the Apple vendor request `C0 45 0000 0000 len=4` (IN); the probe replies with 4 zeros. It is not clear what the request is. `MARK APPLE_VENDOR_40` did not appear.
 - `alive` lines once every 5 s, `log_dropped=0`, no `LOG OVERFLOW`. `iap_decode.py`: 0 packets — as expected.
 - The next stage is the car: `probe_silent`, then `probe_respond`.
+
+## Owner's decision (21.11.2026): AAC — stage 6, at the end
+Bluetooth sound first in SBC (it is in BTstack out of the box). AAC is an additional stage after installation in the car, if the SBC quality is not good enough; Details - in the project document, section "Stages".
