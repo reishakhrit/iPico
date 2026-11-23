@@ -171,6 +171,15 @@ static int general_fixed_size(uint8_t cmd) {
 // ---------------------------------------------------------------- Sending
 
 static void send_frame(iap_ctx_t *ctx, const uint8_t *frame, size_t len) {
+    if (ctx->serial) {
+        // Sequential iAP: byte synchronization 0xFF before the 0x55 packet ...
+        uint8_t out[IAP_REPORT_MAX];
+        if (len + 1 > sizeof(out)) return;
+        out[0] = 0xFF;
+        memcpy(out + 1, frame, len);
+        ctx->send(out, (uint16_t)(len + 1));
+        return;
+    }
     // Splitting into Input reports 0x01–0x04 (12/14/20/63 bytes without ID; data = length − 1).
     // Variant “HS”: 0x01–0x0C, 5…767 bytes without ID.
     static const uint16_t lens_fs[4] = {12, 14, 20, 63};
@@ -562,6 +571,59 @@ void iap_on_report(iap_ctx_t *ctx, const uint8_t *data, uint16_t len) {
         if (ctx->frame_overflow) ctx->log("iap< frame overflow (> %u bytes)", IAP_FRAME_MAX);
         process_frame(ctx);
         ctx->frame_len = 0;
+    }
+}
+
+void iap_on_serial(iap_ctx_t *ctx, const uint8_t *data, uint16_t len) {
+    for (uint16_t i = 0; i < len; i++) {
+        if (ctx->frame_len >= IAP_FRAME_MAX) {
+            ctx->log("iap< serial buffer overflow, %u bytes dropped", (unsigned)ctx->frame_len);
+            ctx->frame_len = 0;
+        }
+        ctx->frame[ctx->frame_len++] = data[i];
+    }
+    for (;;) {
+        // skip everything up to 0x55 (including the sync byte 0xFF)
+        uint16_t skip = 0;
+        while (skip < ctx->frame_len && ctx->frame[skip] != 0x55) skip++;
+        if (skip) {
+            for (uint16_t k = 0; k < skip; k++)
+                if (ctx->frame[k] != 0xFF) {
+                    ctx->log("iap< serial: %u byte(s) before 0x55 skipped", (unsigned)skip);
+                    break;
+                }
+            memmove(ctx->frame, ctx->frame + skip, ctx->frame_len - skip);
+            ctx->frame_len = (uint16_t)(ctx->frame_len - skip);
+        }
+        if (ctx->frame_len < 2) return;
+        size_t hdr, n;
+        if (ctx->frame[1] == 0x00) {
+            if (ctx->frame_len < 4) return;
+            n = ((size_t)ctx->frame[2] << 8) | ctx->frame[3];
+            hdr = 4;
+        } else {
+            n = ctx->frame[1];
+            hdr = 2;
+        }
+        size_t total = hdr + n + 1;
+        if (total > IAP_FRAME_MAX) {  // garbage instead of length — skip a byte
+            memmove(ctx->frame, ctx->frame + 1, ctx->frame_len - 1);
+            ctx->frame_len--;
+            continue;
+        }
+        if (ctx->frame_len < total) return;
+        uint8_t sum = 0;
+        for (size_t k = 1; k < total; k++) sum = (uint8_t)(sum + ctx->frame[k]);
+        if (sum != 0) {
+            ctx->packets_bad++;
+            ctx->log("iap< serial: bad checksum, resync");
+            memmove(ctx->frame, ctx->frame + 1, ctx->frame_len - 1);
+            ctx->frame_len--;
+            continue;
+        }
+        handle_packet(ctx, ctx->frame + hdr, n);
+        memmove(ctx->frame, ctx->frame + total, ctx->frame_len - total);
+        ctx->frame_len = (uint16_t)(ctx->frame_len - total);
     }
 }
 

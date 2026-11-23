@@ -12,12 +12,18 @@
 #ifndef PROBE_POKE
 #define PROBE_POKE 0
 #endif
+#ifndef PROBE_PL2303
+#define PROBE_PL2303 0
+#endif
 
 int main(void) {
     log_init();
-    log_line("==== iPod probe %s | build %s %s | UART 115200 ====", PROBE_POKE ? "IDENT (RESPOND + RequestIdentify)" : (PROBE_RESPOND ? "RESPOND" : "SILENT"),
+    log_line("==== iPod probe %s | build %s %s | UART 115200 ====", PROBE_PL2303 ? "PL2303 (Y-cable, serial iAP)" : PROBE_POKE ? "IDENT (RESPOND + RequestIdentify)" : (PROBE_RESPOND ? "RESPOND" : "SILENT"),
              __DATE__, __TIME__);
-    log_line("USB: VID 05AC PID 1297, configs: 1=PTP stub, 2=iPod USB Interface");
+    if (PROBE_PL2303)
+        log_line("USB: VID 067B PID 2303 (Prolific PL2303), bulk 0x02/0x83, serial iAP");
+    else
+        log_line("USB: VID 05AC PID 1297, configs: 1=PTP stub, 2=iPod USB Interface");
 
     ipod_usb_init(PROBE_RESPOND != 0);
     tud_init(0);

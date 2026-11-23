@@ -20,6 +20,7 @@ typedef void (*iap_log_fn)(const char *fmt, ...);
 typedef struct {
     bool respond;            // False - only to listen (probe_silent)
     bool hid_hs;             // splitting by reports of variant “HS” (0x01–0x0C), otherwise FS (0x01–0x04)
+    bool serial;             // transport — serial port (Y-cable BMW): send receives raw bytes FF 55 …
     iap_send_report_fn send;
     iap_log_fn log;
 
@@ -43,6 +44,9 @@ void iap_init(iap_ctx_t *ctx, bool respond, iap_send_report_fn send, iap_log_fn 
 
 // Report received from the radio via SET_REPORT: data[0] = report ID, data[1] = link control.
 void iap_on_report(iap_ctx_t *ctx, const uint8_t *data, uint16_t len);
+
+// Serial iAP bytes (FF 55 LEN …) received from the radio; the stream is split into packets by itself.
+void iap_on_serial(iap_ctx_t *ctx, const uint8_t *data, uint16_t len);
 
 // Reset the state on USB disconnect / reconnect.
 void iap_reset(iap_ctx_t *ctx);

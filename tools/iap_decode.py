@@ -3,6 +3,8 @@
 
 Trace lines:  \"<us> < 09 00 55 ...\"  — HID report from the radio (SET_REPORT)
                 \"<us> > 01 00 55 ...\"  — HID report from the radio probe (endpoint 0x83)
+                \"<us> { FF 55 ...\"     — serial iAP bytes from the radio (probe_pl2303)
+                \"<us> } FF 55 ...\"     — serial iAP bytes from the radio probe
 The other lines (USB ..., MARK ..., iap< ...) are printed as is, with a mark.
 
 Usage: python3 tools/iap_decode.py logs/<file>.log [--trace-only]
@@ -39,7 +41,7 @@ LINGO = {0x00: "General", 0x02: "SimpleRemote", 0x03: "DisplayRemote", 0x04: "Ex
          0x0A: "DigitalAudio", 0x0C: "Storage"}
 AUTH_IPOD = {0x1A, 0x1B, 0x1C, 0x1D, 0x1E, 0x1F}
 
-TRACE_RE = re.compile(r"^\s*(\d+)\s+([<>])((?:\s+[0-9A-Fa-f]{2})+)\s*$")
+TRACE_RE = re.compile(r"^\s*(\d+)\s+([<>{}])((?:\s+[0-9A-Fa-f]{2})+)\s*$")
 
 
 def parse_packets(frame):
@@ -77,6 +79,39 @@ def describe(payload):
     return f"{lingo:02X}:{cmd:02X} {name}", payload[2:], lingo, cmd
 
 
+class SerialStream:
+    """Serial iAP stream: returns a list of payloads (None — broken packet)."""
+    def __init__(self):
+        self.buf = bytearray()
+
+    def add(self, data):
+        self.buf += data
+        out = []
+        while True:
+            i = self.buf.find(0x55)
+            if i < 0:
+                self.buf = bytearray()
+                return out
+            del self.buf[:i]
+            if len(self.buf) < 2:
+                return out
+            if self.buf[1] == 0x00:
+                if len(self.buf) < 4:
+                    return out
+                hdr, n = 4, (self.buf[2] << 8) | self.buf[3]
+            else:
+                hdr, n = 2, self.buf[1]
+            total = hdr + n + 1
+            if len(self.buf) < total:
+                return out
+            if sum(self.buf[1:total]) & 0xFF:
+                out.append(None)
+                del self.buf[:1]
+                continue
+            out.append(bytes(self.buf[hdr:hdr + n]))
+            del self.buf[:total]
+
+
 class Assembler:
     def __init__(self):
         self.buf = bytearray()
@@ -103,6 +138,7 @@ def main(argv):
         return 2
     trace_only = "--trace-only" in argv
     asm = {"<": Assembler(), ">": Assembler()}
+    ser = {"{": SerialStream(), "}": SerialStream()}
     stats = {"rx": 0, "tx": 0, "bad": 0}
     seen = []
     with open(argv[1], "r", errors="replace") as f:
@@ -114,12 +150,17 @@ def main(argv):
                     print(f"   | {line}")
                 continue
             t, d = int(m.group(1)), m.group(2)
-            report = bytes(int(x, 16) for x in m.group(3).split())
-            frame = asm[d].add(report)
-            if frame is None:
-                continue
+            data = bytes(int(x, 16) for x in m.group(3).split())
+            if d in "{}":
+                payloads = ser[d].add(data)
+                d = "<" if d == "{" else ">"
+            else:
+                frame = asm[d].add(data)
+                if frame is None:
+                    continue
+                payloads = parse_packets(frame)
             who = "Radio iPod" if d == "<" else "iPod → Radio"
-            for pl in parse_packets(frame):
+            for pl in payloads:
                 if pl is None:
                     stats["bad"] += 1
                     print(f"{t / 1e6:10.3f}s {who}  Error: broken or incomplete packet")
