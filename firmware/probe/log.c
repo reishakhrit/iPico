@@ -23,6 +23,10 @@ static volatile uint32_t head;  // record
 static volatile uint32_t tail;  // read
 static volatile uint32_t dropped;
 static volatile uint32_t dropped_reported;
+static bool quiet;  // do not write detailed TinyUSB debugging
+
+void log_set_quiet(bool on) { quiet = on; }
+bool log_get_quiet(void) { return quiet; }
 
 void log_init(void) {
     bi_decl(bi_2pins_with_func(LOG_TX_PIN, LOG_RX_PIN, GPIO_FUNC_UART));
@@ -81,6 +85,7 @@ void log_trace(char dir, const uint8_t *data, uint16_t len) {
 }
 
 int log_raw_printf(const char *fmt, ...) {
+    if (quiet) return 0;
     char text[192];
     va_list ap;
     va_start(ap, fmt);

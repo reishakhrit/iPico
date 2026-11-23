@@ -2,6 +2,7 @@
 #ifndef PROBE_LOG_H
 #define PROBE_LOG_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 void log_init(void);
@@ -20,6 +21,10 @@ void log_flush(void);
 
 // Byte received over UART (GP1), or -1, without waiting.
 int log_getc(void);
+
+// quiet: suppress detailed TinyUSB debugging (log_raw_printf); own probe lines are always written.
+void log_set_quiet(bool on);
+bool log_get_quiet(void);
 
 // How many bytes were lost due to buffer overflow.
 uint32_t log_dropped(void);

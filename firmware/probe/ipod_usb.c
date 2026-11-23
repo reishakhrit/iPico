@@ -12,6 +12,7 @@
 #include "pico/time.h"
 #include "iap.h"
 #include "log.h"
+#include "rules.h"
 #include "tusb.h"
 #include "usb_descriptors.h"
 
@@ -33,6 +34,7 @@ static CFG_TUSB_MEM_ALIGN uint8_t tx_buf[IAP_REPORT_MAX];
 static CFG_TUSB_MEM_ALIGN uint8_t ctl_buf[256];
 
 static uint32_t rx_reports, tx_reports, tx_dropped;
+static bool poke_enabled;
 
 static const char *rcpt_name(uint8_t r) {
     switch (r) {
@@ -106,6 +108,7 @@ static void drv_reset(uint8_t rhport) {
 
 // Take the interface together with all its alternatives and class descriptors.
 static uint16_t drv_open(uint8_t rhport, const tusb_desc_interface_t *itf, uint16_t max_len) {
+    if (itf->bInterfaceClass == 0xFF) return 0;  // vendor-interface - driver PL2303
     const uint8_t *p = (const uint8_t *)itf;
     const uint8_t *end = p + max_len;
     uint8_t num = itf->bInterfaceNumber;
@@ -248,7 +251,7 @@ static bool drv_xfer_cb(uint8_t rhport, uint8_t ep_addr, xfer_result_t result, u
     return true;
 }
 
-static const usbd_class_driver_t ipod_driver = {
+const usbd_class_driver_t ipod_driver = {
 #if CFG_TUSB_DEBUG >= 2
     .name = "IPOD",
 #endif
@@ -261,15 +264,11 @@ static const usbd_class_driver_t ipod_driver = {
     .sof = NULL,
 };
 
-usbd_class_driver_t const *usbd_app_driver_get_cb(uint8_t *driver_count) {
-    *driver_count = 1;
-    return &ipod_driver;
-}
 
 // Vendor requests and events
 
 // Vendor requests (0x40 etc.): we record and answer without refusal, as ipod-gadget does.
-bool tud_vendor_control_xfer_cb(uint8_t rhport, uint8_t stage, const tusb_control_request_t *r) {
+bool ipod_vendor_xfer(uint8_t rhport, uint8_t stage, const tusb_control_request_t *r) {
     uint16_t n = r->wLength < sizeof(ctl_buf) ? r->wLength : sizeof(ctl_buf);
     if (stage == CONTROL_STAGE_SETUP) {
         log_setup("vendor", r);
@@ -282,10 +281,6 @@ bool tud_vendor_control_xfer_cb(uint8_t rhport, uint8_t stage, const tusb_contro
     return true;
 }
 
-void tud_mount_cb(void) { log_line("USB MOUNTED (configured)"); }
-void tud_umount_cb(void) { log_line("USB UNMOUNTED"); }
-void tud_suspend_cb(bool remote_wakeup_en) { log_line("USB SUSPEND rwu=%d", remote_wakeup_en); }
-void tud_resume_cb(void) { log_line("USB RESUME"); }
 
 // Initialization
 
@@ -298,7 +293,11 @@ static void iap_log(const char *fmt, ...) {
     log_line("%s", line);
 }
 
-void ipod_usb_init(bool respond) { iap_init(&iap, respond, iap_send, iap_log); }
+void ipod_usb_init(bool respond, bool poke) {
+    iap_init(&iap, respond, iap_send, iap_log);
+    iap.hook = rules_on_packet;
+    poke_enabled = poke;
+}
 
 void ipod_usb_stats(uint32_t *rx, uint32_t *tx, uint32_t *drop) {
     *rx = rx_reports;
@@ -308,31 +307,20 @@ void ipod_usb_stats(uint32_t *rx, uint32_t *tx, uint32_t *drop) {
 
 // ---------------------------------------------------------------- “push” and console commands
 
-#ifndef PROBE_POKE
-#define PROBE_POKE 0
-#endif
 
-static bool poke_enabled = PROBE_POKE;
-static uint64_t reconnect_at;  // 0 – no reconnection planned
-
+// RequestIdentify, while the radio is silent: 1 s after connecting HID, then every 3 s, up to 10 times.
 void ipod_usb_poke(void) {
     static bool was_ready;
     static uint64_t next;
     static uint32_t count;
     uint64_t now = time_us_64();
-
-    if (reconnect_at && now >= reconnect_at) {
-        reconnect_at = 0;
-        log_line("MARK USB CONNECT (after software shutdown)");
-        tud_connect();
-    }
-
     bool ready = tud_mounted() && hid_ep_open;
-    if (!ready || !poke_enabled) {
-        was_ready = ready && was_ready;
-        if (!ready) count = 0;
+    if (!ready) {
+        was_ready = false;
+        count = 0;
         return;
     }
+    if (!poke_enabled) return;
     if (!was_ready) {
         was_ready = true;
         next = now + 1000000;
@@ -345,34 +333,17 @@ void ipod_usb_poke(void) {
 }
 
 void ipod_usb_set_respond(bool on) { iap.respond = on; }
+bool ipod_usb_get_respond(void) { return iap.respond; }
 void ipod_usb_set_hid_hs(bool hs) {
     usbdesc_set_hid_hs(hs);
     iap.hid_hs = hs;
 }
-bool ipod_usb_get_respond(void) { return iap.respond; }
 void ipod_usb_set_poke(bool on) { poke_enabled = on; }
 bool ipod_usb_get_poke(void) { return poke_enabled; }
-
 void ipod_usb_send_identify(void) { iap_send_request_identify(&iap); }
-
 bool ipod_usb_send_payload(const uint8_t *payload, uint16_t len) { return iap_send_payload(&iap, payload, len); }
 
 void ipod_usb_send_report(const uint8_t *report, uint16_t len) {
     if (len > IAP_REPORT_MAX) len = IAP_REPORT_MAX;
     iap_send(report, len);
-}
-
-void ipod_usb_reconnect(uint32_t off_ms) {
-    log_line("MARK USB DISCONNECT for %lu ms", (unsigned long)off_ms);
-    tud_disconnect();
-    reconnect_at = time_us_64() + (uint64_t)off_ms * 1000;
-}
-
-void ipod_usb_set_lines(uint8_t state) { log_line("CMD note: lines %02X – PL2303 mode only", state); }
-void ipod_usb_set_delay(uint32_t ms) { log_line("CMD note: delay %lu - PL2303 mode only", (unsigned long)ms); }
-void ipod_usb_set_ack13(uint8_t status) { iap.ack13_status = status; }
-void ipod_usb_set_extra13(const uint8_t *p, uint8_t n) {
-    if (n > sizeof(iap.extra13)) n = sizeof(iap.extra13);
-    memcpy(iap.extra13, p, n);
-    iap.extra13_len = n;
 }

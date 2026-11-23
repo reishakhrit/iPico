@@ -5,17 +5,22 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "bootcfg.h"
 #include "ipod_usb.h"
+#include "log.h"
 #include "pico/bootrom.h"
 #include "pico/time.h"
-#include "log.h"
+#include "pl2303.h"
+#include "rules.h"
 #include "usb_descriptors.h"
+#include "usbmode.h"
 
 #define CON_LINE_MAX 200
 #define DEFAULT_SERIAL "0123456789abcdef0123456789abcdef01234567"  // 40 characters, like the UDID of iPhone
 
 static char line[CON_LINE_MAX + 1];
 static int line_len;
+static bootcfg_t boot;  // RAM startup script (boot save — to flash)
 
 // "55 02 00" or "550200" → bytes. Returns the number of bytes, or -1 on error.
 static int parse_hex(const char *s, uint8_t *out, int max) {
@@ -44,18 +49,142 @@ static bool parse_onoff(const char *a, bool *v) {
     return false;
 }
 
+// Hexadecimal number 0..max; false — error.
+static bool parse_hexnum(const char *a, unsigned long max, unsigned long *v) {
+    char *end;
+    *v = strtoul(a, &end, 16);
+    return end != a && *v <= max;
+}
+
 static void help(void) {
-    log_line("CMD help: status | respond on|off | poke on|off | id | send <hex lingo cmd data>");
-    log_line("CMD help: rep <hex report with ID> | pid <hex> | bcd <hex> | serial on|off|<text>");
-    log_line("CMD help: profile gadget|nano | onlyipod on|off | hid fs|hs | str <1..5> <text> | lines <hex> | delay <ms> | ack13 <hex> | extra13 <hex> | reconnect [ms] | bootsel   (pid/bcd/serial/str/profile/hid — after reconnect)");
+    log_line("HELP general: status | mode ipod|pl2303 | reconnect [ms] | bootsel | quiet on|off | respond on|off");
+    log_line("HELP iAP: poke on|off | id | send <hex lingo cmd …> | raw <hex bytes as is>");
+    log_line("HELP rules: rule <prefix> => <packet> [| <packet>…] [delay <ms>] [once] [+std] | rule list|del <n>|clear");
+    log_line("HELP descriptors: pid|bcd <hex> | serial on|off|<text> | str <n> <text>");
+    log_line("HELP ipod: profile gadget|nano | onlyipod on|off | hid fs|hs | rep <hex HID report>");
+    log_line("HELP pl2303: vid|bcdusb <hex> | lines <hex DCD01 DSR02 RI08 CTS80> | delay <ms> | vreg <wValue> <byte>|clear");
+    log_line("HELP startup: boot add <command> | boot list | boot del <n> | boot clear | boot save | boot load | boot erase | boot run");
+    log_line("HELP changes descriptors and mode - after reconnect");
 }
 
 static void status(void) {
-    log_line("CMD status: respond=%d poke=%d", ipod_usb_get_respond(), ipod_usb_get_poke());
-    usbdesc_print();
+    uint32_t rx, tx, drop;
+    usbmode_stats(&rx, &tx, &drop);
+    log_line("STATUS mode=%s respond=%d poke=%d quiet=%d rules=%d pending=%d boot=%d rx=%lu tx=%lu drop=%lu",
+             usbmode_name(), usbmode_get_respond(), usbmode_get_poke(), log_get_quiet(), rules_count(),
+             rules_pending(), boot.n, (unsigned long)rx, (unsigned long)tx, (unsigned long)drop);
+    if (usbmode_get() == USBMODE_PL2303) pl_print();
+    else usbdesc_print();
 }
 
-static void execute(char *cmd) {
+static void rule_cmd(char *arg) {
+    char out[RULES_TEXT_MAX + 48];
+    if (!strcmp(arg, "list")) {
+        if (!rules_count()) log_line("RULE: no rules");
+        for (int i = 0; i < rules_count(); i++)
+            if (rules_format(i, out, sizeof(out))) log_line("RULE %s", out);
+    } else if (!strcmp(arg, "clear")) {
+        rules_clear();
+        log_line("CMD ok rules removed");
+    } else if (!strncmp(arg, "del ", 4)) {
+        log_line(rules_del(atoi(arg + 4)) ? "CMD ok rule deleted" : "CMD error: There is no such rule");
+    } else {
+        char err[96];
+        int i = rules_add(arg, err, sizeof(err));
+        if (i < 0) log_line("CMD error: rule: %s", err);
+        else log_line("CMD ok rule %d", i);
+    }
+}
+
+static void boot_cmd(char *arg) {
+    if (!strncmp(arg, "add ", 4)) {
+        log_line(bootcfg_add(&boot, arg + 4) ? "CMD ok boot add (RAM; boot save in flash)"
+                                             : "CMD error: boot add - no space or long line");
+    } else if (!strcmp(arg, "list")) {
+        if (!boot.n) log_line("BOOT is empty.");
+        for (int i = 0; i < boot.n; i++) log_line("BOOT %d: %s", i, boot.line[i]);
+    } else if (!strncmp(arg, "del ", 4)) {
+        log_line(bootcfg_del(&boot, atoi(arg + 4)) ? "CMD ok boot del" : "CMD error: there is no such line");
+    } else if (!strcmp(arg, "clear")) {
+        boot.n = 0;
+        log_line("CMD ok boot clear (in RAM)");
+    } else if (!strcmp(arg, "save")) {
+        log_line(bootcfg_flash_save(&boot) ? "CMD ok boot save: %d lines in flash" : "CMD error: boot save", boot.n);
+    } else if (!strcmp(arg, "load")) {
+        log_line(bootcfg_flash_load(&boot) ? "CMD ok boot load: %d lines" : "CMD error: no script in flash (%d)",
+                 boot.n);
+    } else if (!strcmp(arg, "erase")) {
+        bootcfg_flash_erase();
+        log_line("CMD ok script in flash erased");
+    } else if (!strcmp(arg, "run")) {
+        console_run_boot();
+    } else {
+        log_line("CMD error: boot add|list|del|clear|save|load|erase|run");
+    }
+}
+
+// Descriptor commands, common in meaning, but each mode has its own.
+static bool desc_cmd(const char *cmd, char *arg) {
+    bool pl = usbmode_get() == USBMODE_PL2303;
+    unsigned long v;
+    if (!strcmp(cmd, "pid") || !strcmp(cmd, "bcd") || !strcmp(cmd, "vid") || !strcmp(cmd, "bcdusb")) {
+        if (!parse_hexnum(arg, 0xFFFF, &v)) {
+            log_line("CMD error: %s <hex>", cmd);
+            return true;
+        }
+        if (pl) {
+            uint16_t vid, pid, bcd, bcdusb;
+            pl_get_ids(&vid, &pid, &bcd, &bcdusb);
+            if (!strcmp(cmd, "vid")) vid = (uint16_t)v;
+            else if (!strcmp(cmd, "pid")) pid = (uint16_t)v;
+            else if (!strcmp(cmd, "bcd")) bcd = (uint16_t)v;
+            else bcdusb = (uint16_t)v;
+            pl_set_ids(vid, pid, bcd, bcdusb);
+        } else {
+            if (!strcmp(cmd, "vid") || !strcmp(cmd, "bcdusb")) {
+                log_line("CMD error: %s - pl2303 mode only", cmd);
+                return true;
+            }
+            uint16_t pid = usbdesc_get_pid(), bcd = usbdesc_get_bcd();
+            if (cmd[0] == 'p') pid = (uint16_t)v;
+            else bcd = (uint16_t)v;
+            usbdesc_set_ids(pid, bcd);
+        }
+        log_line("CMD ok %s=%04lX (after reconnect)", cmd, v);
+        return true;
+    }
+    if (!strcmp(cmd, "serial")) {
+        const char *s = !strcmp(arg, "on") ? DEFAULT_SERIAL : !strcmp(arg, "off") ? "" : arg;
+        if (pl) pl_set_string(3, s);
+        else usbdesc_set_serial(s);
+        log_line("CMD ok serial=\"%s\" (after reconnect)", s);
+        return true;
+    }
+    if (!strcmp(cmd, "str")) {
+        char *text = strchr(arg, ' ');
+        int idx = atoi(arg);
+        bool ok = text && (pl ? pl_set_string((uint8_t)idx, text + 1) : usbdesc_set_string((uint8_t)idx, text + 1));
+        if (ok) log_line("CMD ok str[%d]=\"%s\" (after reconnect)", idx, text + 1);
+        else log_line("CMD error: str <n> <text> (ipod 1..5, pl2303 1..3)");
+        return true;
+    }
+    return false;
+}
+
+static void bootsel(void) {
+    log_line("CMD ok bootsel: reboot in BOOTSEL");
+    uint64_t until = time_us_64() + 200000;
+    while (time_us_64() < until) log_flush();
+    reset_usb_boot(0, 0);
+}
+
+void console_exec(const char *text) {
+    char buf[CON_LINE_MAX + 1];
+    size_t l = strlen(text);
+    if (l > CON_LINE_MAX) l = CON_LINE_MAX;
+    memcpy(buf, text, l);
+    buf[l] = 0;
+    char *cmd = buf;
     while (*cmd == ' ') cmd++;
     if (!*cmd) return;
     log_line("CMD> %s", cmd);
@@ -67,87 +196,86 @@ static void execute(char *cmd) {
         arg = cmd + strlen(cmd);
     }
     bool on;
-    uint8_t buf[256];
+    unsigned long v, w;
+    uint8_t bytes[256];
+    bool pl = usbmode_get() == USBMODE_PL2303;
 
     if (!strcmp(cmd, "help")) {
         help();
     } else if (!strcmp(cmd, "status")) {
         status();
-    } else if (!strcmp(cmd, "respond") && parse_onoff(arg, &on)) {
-        ipod_usb_set_respond(on);
-        log_line("CMD ok respond=%d", on);
-    } else if (!strcmp(cmd, "profile") && (!strcmp(arg, "nano") || !strcmp(arg, "gadget"))) {
-        usbdesc_set_profile(arg[0] == 'n');
-        log_line("CMD ok profile=%s (effective after reconnect)", arg);
-        usbdesc_print();
-    } else if (!strcmp(cmd, "onlyipod") && parse_onoff(arg, &on)) {
-        usbdesc_set_only_ipod(on);
-        log_line("CMD ok onlyipod=%d (effective after reconnect)", on);
-    } else if (!strcmp(cmd, "hid") && (!strcmp(arg, "fs") || !strcmp(arg, "hs"))) {
-        ipod_usb_set_hid_hs(arg[0] == 'h');
-        log_line("CMD ok hid=%s (effective after reconnect)", arg);
-    } else if (!strcmp(cmd, "poke") && parse_onoff(arg, &on)) {
-        ipod_usb_set_poke(on);
-        log_line("CMD ok poke=%d", on);
-    } else if (!strcmp(cmd, "id")) {
-        ipod_usb_send_identify();
-    } else if (!strcmp(cmd, "send")) {
-        int n = parse_hex(arg, buf, sizeof(buf));
-        if (n < 2 || !ipod_usb_send_payload(buf, (uint16_t)n)) log_line("CMD error: send <hex: lingo cmd [data]>");
-    } else if (!strcmp(cmd, "rep")) {
-        int n = parse_hex(arg, buf, 64);
-        if (n < 2) log_line("CMD error: rep <hex: report ID, link ctl, data>");
-        else ipod_usb_send_report(buf, (uint16_t)n);
-    } else if (!strcmp(cmd, "pid") || !strcmp(cmd, "bcd")) {
-        char *end;
-        unsigned long v = strtoul(arg, &end, 16);
-        if (end == arg || v > 0xFFFF) {
-            log_line("CMD error: %s <hex>", cmd);
-            return;
-        }
-        uint16_t pid = usbdesc_get_pid(), bcd = usbdesc_get_bcd();
-        if (cmd[0] == 'p') pid = (uint16_t)v; else bcd = (uint16_t)v;
-        usbdesc_set_ids(pid, bcd);
-        log_line("CMD ok pid=%04X bcd=%04X (will take effect after reconnect)", pid, bcd);
-    } else if (!strcmp(cmd, "serial")) {
-        const char *s = !strcmp(arg, "on") ? DEFAULT_SERIAL : !strcmp(arg, "off") ? "" : arg;
-        usbdesc_set_serial(s);
-        log_line("CMD ok serial=\"%s\" (to come into force after reconnect)", s);
-    } else if (!strcmp(cmd, "str")) {
-        char *text = strchr(arg, ' ');
-        int idx = atoi(arg);
-        if (!text || idx < 1 || idx > 5 || !usbdesc_set_string((uint8_t)idx, text + 1)) {
-            log_line("CMD error: str <1..4> <text>");
-            return;
-        }
-        log_line("CMD ok str[%d]=\"%s\" (to come into force after reconnect)", idx, text + 1);
-    } else if (!strcmp(cmd, "ack13")) {
-        ipod_usb_set_ack13((uint8_t)strtoul(arg, NULL, 16));
-    } else if (!strcmp(cmd, "extra13")) {
-        int n = parse_hex(arg, buf, 64);
-        if (n < 0) log_line("CMD error: extra13 <hex lingo cmd data> | extra13 (empty — off)");
-        else ipod_usb_set_extra13(buf, (uint8_t)n);
-    } else if (!strcmp(cmd, "delay")) {
-        ipod_usb_set_delay((uint32_t)strtoul(arg, NULL, 10));
-    } else if (!strcmp(cmd, "lines")) {
-        char *end;
-        unsigned long v = strtoul(arg, &end, 16);
-        if (end == arg || v > 0xFF) log_line("CMD error: lines <hex: DCD 01, DSR 02, RI 08, CTS 80>");
-        else ipod_usb_set_lines((uint8_t)v);
-    } else if (!strcmp(cmd, "bootsel")) {
-        // Reboot into BOOTSEL mode (RP2350 disk) — firmware without a button.
-        log_line("CMD ok bootsel: reboot in BOOTSEL");
-        uint64_t until = time_us_64() + 200000;
-        while (time_us_64() < until) log_flush();
-        reset_usb_boot(0, 0);
+    } else if (!strcmp(cmd, "mode") && (!strcmp(arg, "ipod") || !strcmp(arg, "pl2303"))) {
+        usbmode_set(arg[0] == 'p' ? USBMODE_PL2303 : USBMODE_IPOD);
+        log_line("CMD ok mode=%s (after reconnect)", usbmode_name());
     } else if (!strcmp(cmd, "reconnect")) {
         unsigned long ms = *arg ? strtoul(arg, NULL, 10) : 1000;
-        if (ms < 100) ms = 100;
-        if (ms > 10000) ms = 10000;
-        ipod_usb_reconnect((uint32_t)ms);
+        usbmode_reconnect((uint32_t)(ms < 100 ? 100 : ms > 10000 ? 10000 : ms));
+    } else if (!strcmp(cmd, "bootsel")) {
+        bootsel();
+    } else if (!strcmp(cmd, "quiet") && parse_onoff(arg, &on)) {
+        log_set_quiet(on);
+        log_line("CMD ok quiet=%d", on);
+    } else if (!strcmp(cmd, "respond") && parse_onoff(arg, &on)) {
+        usbmode_set_respond(on);
+        log_line("CMD ok respond=%d", on);
+    } else if (!strcmp(cmd, "poke") && parse_onoff(arg, &on)) {
+        usbmode_set_poke(on);
+        log_line("CMD ok poke=%d", on);
+    } else if (!strcmp(cmd, "id")) {
+        usbmode_send_identify();
+    } else if (!strcmp(cmd, "send")) {
+        int n = parse_hex(arg, bytes, sizeof(bytes));
+        if (n < 2 || !usbmode_send_payload(bytes, (uint16_t)n)) log_line("CMD error: send <hex: lingo cmd [data]>");
+    } else if (!strcmp(cmd, "raw") || !strcmp(cmd, "rep")) {
+        int n = parse_hex(arg, bytes, 64);
+        if (n < 1) log_line("CMD error: %s <hex>", cmd);
+        else if (pl) pl_send_raw(bytes, (uint16_t)n);
+        else ipod_usb_send_report(bytes, (uint16_t)n);  // in ipod mode — raw HID report (with report ID)
+    } else if (!strcmp(cmd, "rule")) {
+        rule_cmd(arg);
+    } else if (!strcmp(cmd, "boot")) {
+        boot_cmd(arg);
+    } else if (desc_cmd(cmd, arg)) {
+        // parsed
+    } else if (!strcmp(cmd, "profile") && (!strcmp(arg, "nano") || !strcmp(arg, "gadget"))) {
+        usbdesc_set_profile(arg[0] == 'n');
+        log_line("CMD ok profile=%s (after reconnect)", arg);
+    } else if (!strcmp(cmd, "onlyipod") && parse_onoff(arg, &on)) {
+        usbdesc_set_only_ipod(on);
+        log_line("CMD ok onlyipod=%d (after reconnect)", on);
+    } else if (!strcmp(cmd, "hid") && (!strcmp(arg, "fs") || !strcmp(arg, "hs"))) {
+        ipod_usb_set_hid_hs(arg[0] == 'h');
+        log_line("CMD ok hid=%s (after reconnect)", arg);
+    } else if (!strcmp(cmd, "lines") && parse_hexnum(arg, 0xFF, &v)) {
+        pl_set_lines((uint8_t)v);
+    } else if (!strcmp(cmd, "delay") && *arg) {
+        v = strtoul(arg, NULL, 10);
+        pl_set_delay((uint32_t)(v > 2000 ? 2000 : v));
+        log_line("CMD ok delay=%lu ms (pl2303 mode)", (unsigned long)pl_get_delay());
+    } else if (!strcmp(cmd, "vreg")) {
+        char *sp = strchr(arg, ' ');
+        if (!strcmp(arg, "clear")) {
+            pl_clear_vregs();
+            log_line("CMD ok vreg clear");
+        } else if (sp && (*sp = 0, parse_hexnum(arg, 0xFFFF, &w)) && parse_hexnum(sp + 1, 0xFF, &v)) {
+            log_line(pl_set_vreg((uint16_t)w, (uint8_t)v) ? "CMD ok vreg %04lX -> %02lX" : "CMD error: vreg - the table is full",
+                     w, v);
+        } else {
+            log_line("CMD error: vreg <wValue hex> <byte hex> | vreg clear");
+        }
     } else {
-        log_line("CMD error: Unknown command, see help");
+        log_line("CMD error: unknown command or parameter, see help");
     }
+}
+
+void console_run_boot(void) {
+    log_line("BOOT executes %d strings", boot.n);
+    for (int i = 0; i < boot.n; i++) console_exec(boot.line[i]);
+}
+
+void console_load_boot(void) {
+    if (bootcfg_flash_load(&boot)) log_line("BOOT in flash %d strings", boot.n);
+    else log_line("BOOT: no script in flash");
 }
 
 void console_task(void) {
@@ -155,7 +283,7 @@ void console_task(void) {
     while ((c = log_getc()) >= 0) {
         if (c == '\r' || c == '\n') {
             line[line_len] = 0;
-            execute(line);
+            console_exec(line);
             line_len = 0;
         } else if (c == 0x08 || c == 0x7F) {
             if (line_len) line_len--;

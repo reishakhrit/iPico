@@ -1,10 +1,14 @@
-// Radio probe: Pico 2 W presents itself as an iPod over USB and writes everything to UART0 (GP0, 115200).
-// The mode is set at build time: PROBE_RESPOND=0 — listen only, 1 — respond to General lingo.
+// Radio probe on Pico 2 W: one firmware, two USB “personalities” (iPod over USB or PL2303 Y-cable),
+// all control — commands over UART0 (GP0 TX log, GP1 RX commands, 115200).
+// Defaults are set at build time (targets in CMakeLists.txt); the flash startup script overrides them.
 #include "console.h"
 #include "ipod_usb.h"
 #include "log.h"
 #include "pico/stdlib.h"
+#include "pl2303.h"
+#include "rules.h"
 #include "tusb.h"
+#include "usbmode.h"
 
 #ifndef PROBE_RESPOND
 #define PROBE_RESPOND 0
@@ -12,36 +16,43 @@
 #ifndef PROBE_POKE
 #define PROBE_POKE 0
 #endif
-#ifndef PROBE_PL2303
-#define PROBE_PL2303 0
+#ifndef PROBE_MODE
+#define PROBE_MODE 0  // 0 — ipod, 1 — pl2303
 #endif
+#ifndef PROBE_NAME
+#define PROBE_NAME "probe"
+#endif
+
+static uint64_t clock_us(void) { return time_us_64(); }
 
 int main(void) {
     log_init();
-    log_line("==== iPod probe %s | build %s %s | UART 115200 ====", PROBE_PL2303 ? "PL2303 (Y-cable, serial iAP)" : PROBE_POKE ? "IDENT (RESPOND + RequestIdentify)" : (PROBE_RESPOND ? "RESPOND" : "SILENT"),
-             __DATE__, __TIME__);
-    if (PROBE_PL2303)
-        log_line("USB: VID 067B PID 2303 (Prolific PL2303), bulk 0x02/0x83, serial iAP");
-    else
-        log_line("USB: VID 05AC PID 1297, configs: 1=PTP stub, 2=iPod USB Interface");
+    log_line("==== iPod probe %s | build %s %s | UART 115200 | help — list of commands ====", PROBE_NAME, __DATE__,
+             __TIME__);
+    rules_init(clock_us);
+    ipod_usb_init(PROBE_RESPOND != 0, PROBE_POKE != 0);
+    pl_init(PROBE_RESPOND != 0, PROBE_POKE != 0);
+    usbmode_set(PROBE_MODE ? USBMODE_PL2303 : USBMODE_IPOD);
 
-    ipod_usb_init(PROBE_RESPOND != 0);
+    // Startup script from flash: executed before USB starts, so mode/ descriptors take effect immediately.
+    console_load_boot();
+    console_run_boot();
+    log_line("USB start: mode=%s respond=%d poke=%d", usbmode_name(), usbmode_get_respond(), usbmode_get_poke());
     tud_init(0);
 
     uint64_t next_alive = time_us_64() + 5000000;
     while (true) {
         tud_task();
-        ipod_usb_task();
-        ipod_usb_poke();
+        usbmode_task();
         console_task();
         log_flush();
-
         if (time_us_64() >= next_alive) {
             next_alive += 5000000;
             uint32_t rx, tx, drop;
-            ipod_usb_stats(&rx, &tx, &drop);
-            log_line("alive mounted=%d rx_reports=%lu tx_reports=%lu tx_dropped=%lu log_dropped=%lu", tud_mounted(),
-                     (unsigned long)rx, (unsigned long)tx, (unsigned long)drop, (unsigned long)log_dropped());
+            usbmode_stats(&rx, &tx, &drop);
+            log_line("alive mode=%s mounted=%d rx=%lu tx=%lu tx_dropped=%lu log_dropped=%lu", usbmode_name(),
+                     tud_mounted(), (unsigned long)rx, (unsigned long)tx, (unsigned long)drop,
+                     (unsigned long)log_dropped());
         }
     }
 }

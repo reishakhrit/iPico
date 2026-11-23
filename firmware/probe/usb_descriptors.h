@@ -25,6 +25,10 @@ extern const uint8_t ipod_hid_report_desc_hs[IPOD_HID_REPORT_DESC_HS_LEN];
 // HID descriptor (type 0x21, 9 bytes) from configuration 2, for GET_DESCRIPTOR(HID).
 const uint8_t *ipod_hid_class_desc(void);
 
+const uint8_t *ipod_desc_device(void);
+const uint8_t *ipod_desc_config(uint8_t index);
+const char *ipod_desc_string(uint8_t index);  // NULL - no string
+
 // Change of descriptors from console; takes effect after USB reconnect.
 void usbdesc_set_ids(uint16_t pid, uint16_t bcd);
 bool usbdesc_set_string(uint8_t index, const char *text);  // "" for STR_SERIAL - no number
