@@ -123,7 +123,14 @@ int main(void) {
     // PlayControl next → ACK + CTRL next
     const uint8_t next[] = {0x04, 0x00, 0x29, 0x03};
     car(&c, next, sizeof(next));
-    CHECK(pay(0)[2] == 0x01 && !strcmp(last_ctrl, "next"), "next → %s", last_ctrl);
+    CHECK(pay(0)[2] == 0x01 && !strcmp(last_ctrl, "track") && last_arg == 6 && ext_player.index == 6 &&
+              ext_player.state == 1,
+          "next → track 6, playing: %s %lu", last_ctrl, (unsigned long)last_arg);
+    const uint8_t sel[] = {0x04, 0x00, 0x37, 0, 0, 0, 9};
+    car(&c, sel, sizeof(sel));
+    CHECK(ext_player.index == 9 && ext_player.state == 1 && nout == 2 && pay(1)[2] == 0x27 && pay(1)[3] == 0x01 &&
+              pay(1)[7] == 9,
+          "0x37 → index 9, playing, 27 01");
     const uint8_t play[] = {0x04, 0x00, 0x29, 0x0A};
     car(&c, play, sizeof(play));
     CHECK(ext_player.state == 1 && !strcmp(last_ctrl, "play"), "play");
