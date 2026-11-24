@@ -7,7 +7,9 @@
 #include "hardware/flash.h"
 #include "hardware/sync.h"
 
-#define BOOT_FLASH_OFFSET (PICO_FLASH_SIZE_BYTES - FLASH_SECTOR_SIZE)
+// On RP2350 the last sector is lost when flashing UF2 (that is how it was), and there are two sectors before it
+// It occupies the Bluetooth key storage (PICO_FLASH_BANK_STORAGE_OFFSET). The script is even earlier.
+#define BOOT_FLASH_OFFSET (PICO_FLASH_SIZE_BYTES - 4 * FLASH_SECTOR_SIZE)
 
 _Static_assert(BOOT_BLOCK_SIZE == FLASH_SECTOR_SIZE, "script block = one flash sector");
 

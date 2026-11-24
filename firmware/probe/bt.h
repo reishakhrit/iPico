@@ -1,0 +1,16 @@
+// Bluetooth LE: Pico is an accessory "MINI iPod" for iPhone via Apple Media Service (AMS).
+// LE only, without audio and hands-free. Titles and status from iPhone → ext_player; car buttons → iPhone.
+#ifndef BT_H
+#define BT_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+bool bt_init(void);                               // start CYW43 + BTstack; false — error
+void bt_task(void);                               // in the main loop
+void bt_on_ctrl(const char *action, uint32_t arg);  // car button (from ext.c)
+void bt_status(void);                             // status line to the log
+void bt_forget(void);                             // erase pairings
+bool bt_send_command(uint8_t cmd);                // AMS Remote Command (0 play … 4 prev)
+
+#endif

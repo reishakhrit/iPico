@@ -20,6 +20,7 @@ set(PROBE_SOURCES
     iap.c
     rules.c
     ext.c
+    ams.c
     bootcfg.c
     bootcfg_flash.c
     usbmode.c
@@ -52,3 +53,9 @@ probe_target(probe_silent  0 0 0)
 probe_target(probe_respond 0 1 0)
 probe_target(probe_ident   0 1 1)
 probe_target(probe_pl2303  1 1 0)
+
+# Bluetooth LE (Apple Media Service) — only in probe_uni: names and buttons from the iPhone without wires.
+target_sources(probe_uni PRIVATE bt.c)
+target_compile_definitions(probe_uni PRIVATE PROBE_BT=1 CYW43_LWIP=0)  # polling from the main loop, without lwIP
+target_link_libraries(probe_uni PRIVATE pico_cyw43_arch_poll pico_btstack_ble pico_btstack_cyw43)
+pico_btstack_make_gatt_header(probe_uni PRIVATE "${CMAKE_CURRENT_LIST_DIR}/bt_profile.gatt")

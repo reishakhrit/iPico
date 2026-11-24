@@ -2,6 +2,9 @@
 // all control — commands over UART0 (GP0 TX log, GP1 RX commands, 115200).
 // Defaults are set at build time (targets in CMakeLists.txt); the flash startup script overrides them.
 #include "console.h"
+#if PROBE_BT
+#include "bt.h"
+#endif
 #include "ext.h"
 #include "ipod_usb.h"
 #include "log.h"
@@ -20,6 +23,9 @@
 #ifndef PROBE_MODE
 #define PROBE_MODE 0  // 0 — ipod, 1 — pl2303
 #endif
+#ifndef PROBE_BT
+#define PROBE_BT 0
+#endif
 #ifndef PROBE_NAME
 #define PROBE_NAME "probe"
 #endif
@@ -27,7 +33,12 @@
 static uint64_t clock_us(void) { return time_us_64(); }
 
 // Car actions (PlayControl etc.) — string for the tools/music_bridge.py bridge.
-static void on_ctrl(const char *action, uint32_t arg) { log_line("MARK CTRL %s %lu", action, (unsigned long)arg); }
+static void on_ctrl(const char *action, uint32_t arg) {
+    log_line("MARK CTRL %s %lu", action, (unsigned long)arg);
+#if PROBE_BT
+    bt_on_ctrl(action, arg);
+#endif
+}
 
 int main(void) {
     log_init();
@@ -44,12 +55,18 @@ int main(void) {
     console_run_boot();
     log_line("USB start: mode=%s respond=%d poke=%d", usbmode_name(), usbmode_get_respond(), usbmode_get_poke());
     tud_init(0);
+#if PROBE_BT
+    bt_init();
+#endif
 
     uint64_t next_alive = time_us_64() + 5000000;
     while (true) {
         tud_task();
         usbmode_task();
         console_task();
+#if PROBE_BT
+        bt_task();
+#endif
         log_flush();
         if (time_us_64() >= next_alive) {
             next_alive += 5000000;
