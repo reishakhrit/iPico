@@ -12,6 +12,7 @@ extern const usbd_class_driver_t pl_driver;
 const uint8_t *pl_desc_device(void);
 const uint8_t *pl_desc_config(uint8_t index);
 const char *pl_desc_string(uint8_t index);  // NULL - no string
+const uint8_t *pl_combo_itf(uint8_t itf, uint16_t *len);  // vendor interface for combo mode
 bool pl_vendor_xfer(uint8_t rhport, uint8_t stage, const tusb_control_request_t *r);
 
 void pl_init(bool respond, bool poke);

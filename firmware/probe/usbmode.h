@@ -6,7 +6,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-typedef enum { USBMODE_IPOD = 0, USBMODE_PL2303 = 1 } usbmode_t;
+typedef enum { USBMODE_IPOD = 0, USBMODE_PL2303 = 1, USBMODE_COMBO = 2 } usbmode_t;
 
 void usbmode_set(usbmode_t m);
 usbmode_t usbmode_get(void);

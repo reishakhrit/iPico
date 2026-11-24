@@ -57,7 +57,7 @@ static bool parse_hexnum(const char *a, unsigned long max, unsigned long *v) {
 }
 
 static void help(void) {
-    log_line("HELP general: status | mode ipod|pl2303 | reconnect [ms] | bootsel | quiet on|off | respond on|off");
+    log_line("HELP general: status | mode ipod|pl2303|combo | reconnect [ms] | bootsel | quiet on|off | respond on|off");
     log_line("HELP iAP: poke on|off | id | send <hex lingo cmd …> | raw <hex bytes as is>");
     log_line("HELP rules: rule <prefix> => <packet> [| <packet>…] [delay <ms>] [once] [+std] | rule list|del <n>|clear");
     log_line("HELP descriptors: pid|bcd <hex> | serial on|off|<text> | str <n> <text>");
@@ -73,8 +73,8 @@ static void status(void) {
     log_line("STATUS mode=%s respond=%d poke=%d quiet=%d rules=%d pending=%d boot=%d rx=%lu tx=%lu drop=%lu",
              usbmode_name(), usbmode_get_respond(), usbmode_get_poke(), log_get_quiet(), rules_count(),
              rules_pending(), boot.n, (unsigned long)rx, (unsigned long)tx, (unsigned long)drop);
-    if (usbmode_get() == USBMODE_PL2303) pl_print();
-    else usbdesc_print();
+    if (usbmode_get() != USBMODE_IPOD) pl_print();
+    if (usbmode_get() != USBMODE_PL2303) usbdesc_print();
 }
 
 static void rule_cmd(char *arg) {
@@ -125,7 +125,7 @@ static void boot_cmd(char *arg) {
 
 // Descriptor commands, common in meaning, but each mode has its own.
 static bool desc_cmd(const char *cmd, char *arg) {
-    bool pl = usbmode_get() == USBMODE_PL2303;
+    bool pl = usbmode_get() == USBMODE_PL2303;  // in combo, descriptors — iPod
     unsigned long v;
     if (!strcmp(cmd, "pid") || !strcmp(cmd, "bcd") || !strcmp(cmd, "vid") || !strcmp(cmd, "bcdusb")) {
         if (!parse_hexnum(arg, 0xFFFF, &v)) {
@@ -204,8 +204,8 @@ void console_exec(const char *text) {
         help();
     } else if (!strcmp(cmd, "status")) {
         status();
-    } else if (!strcmp(cmd, "mode") && (!strcmp(arg, "ipod") || !strcmp(arg, "pl2303"))) {
-        usbmode_set(arg[0] == 'p' ? USBMODE_PL2303 : USBMODE_IPOD);
+    } else if (!strcmp(cmd, "mode") && (!strcmp(arg, "ipod") || !strcmp(arg, "pl2303") || !strcmp(arg, "combo"))) {
+        usbmode_set(arg[0] == 'p' ? USBMODE_PL2303 : arg[0] == 'c' ? USBMODE_COMBO : USBMODE_IPOD);
         log_line("CMD ok mode=%s (after reconnect)", usbmode_name());
     } else if (!strcmp(cmd, "reconnect")) {
         unsigned long ms = *arg ? strtoul(arg, NULL, 10) : 1000;

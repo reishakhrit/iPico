@@ -18,6 +18,8 @@
 #define EP_INT_IN 0x81
 #define EP_BULK_OUT 0x02
 #define EP_BULK_IN 0x83
+// The actual endpoint numbers are taken from the descriptor on open (in combo mode they differ).
+static uint8_t ep_int = EP_INT_IN, ep_out = EP_BULK_OUT, ep_in = EP_BULK_IN;
 #define BULK_SIZE 64
 
 // ---------------------------------------------------------------- Descriptors
@@ -60,6 +62,21 @@ static char strings[4][STR_MAX + 1] = {
 const uint8_t *pl_desc_device(void) { return (const uint8_t *)&device_desc; }
 
 const uint8_t *pl_desc_config(uint8_t index) { return index == 0 ? cfg_desc : NULL; }
+
+// PL2303 vendor interface block for a composite device (combo mode): interface number itf,
+// endpoints 0x84 (interrupts), 0x05 (bulk OUT), 0x86 (bulk IN) — do not overlap with the iPod endpoints.
+const uint8_t *pl_combo_itf(uint8_t itf, uint16_t *len) {
+    static uint8_t blk[9 + 7 + 7 + 7];
+    const uint8_t b[] = {
+        9, TUSB_DESC_INTERFACE, itf, 0, 3, 0xFF, 0x00, 0x00, 0,
+        7, TUSB_DESC_ENDPOINT, 0x84, 0x03, U16_TO_U8S_LE(10), 1,
+        7, TUSB_DESC_ENDPOINT, 0x05, 0x02, U16_TO_U8S_LE(BULK_SIZE), 0,
+        7, TUSB_DESC_ENDPOINT, 0x86, 0x02, U16_TO_U8S_LE(BULK_SIZE), 0,
+    };
+    memcpy(blk, b, sizeof(b));
+    *len = sizeof(blk);
+    return blk;
+}
 
 const char *pl_desc_string(uint8_t index) {
     if (index < 1 || index > 3 || strings[index][0] == 0) return NULL;
@@ -131,17 +148,17 @@ static void serial_send(const uint8_t *data, uint16_t len) {
 }
 
 static void arm_rx(void) {
-    if (eps_open && usbd_edpt_claim(0, EP_BULK_OUT)) {
-        if (!usbd_edpt_xfer(0, EP_BULK_OUT, rx_buf, BULK_SIZE)) usbd_edpt_release(0, EP_BULK_OUT);
+    if (eps_open && usbd_edpt_claim(0, ep_out)) {
+        if (!usbd_edpt_xfer(0, ep_out, rx_buf, BULK_SIZE)) usbd_edpt_release(0, ep_out);
     }
 }
 
 static bool send_line_state(void) {
-    if (!eps_open || !usbd_edpt_claim(0, EP_INT_IN)) return false;
+    if (!eps_open || !usbd_edpt_claim(0, ep_int)) return false;
     const uint8_t n[10] = {0xA1, 0x20, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, line_state, 0x00};
     memcpy(int_buf, n, sizeof(n));
-    if (!usbd_edpt_xfer(0, EP_INT_IN, int_buf, sizeof(int_buf))) {
-        usbd_edpt_release(0, EP_INT_IN);
+    if (!usbd_edpt_xfer(0, ep_int, int_buf, sizeof(int_buf))) {
+        usbd_edpt_release(0, ep_int);
         return false;
     }
     return true;
@@ -153,13 +170,13 @@ void pl_task(void) {
     uint32_t n = txf_head - txf_tail;
     if (n > BULK_SIZE) n = BULK_SIZE;
     for (uint32_t i = 0; i < n; i++) tx_buf[i] = txf[(txf_tail + i) & (TXF_SIZE - 1)];
-    if (usbd_edpt_claim(0, EP_BULK_IN)) {
-        if (usbd_edpt_xfer(0, EP_BULK_IN, tx_buf, (uint16_t)n)) {
+    if (usbd_edpt_claim(0, ep_in)) {
+        if (usbd_edpt_xfer(0, ep_in, tx_buf, (uint16_t)n)) {
             tx_busy = true;
             txf_tail += n;
             tx_bytes += n;
         } else {
-            usbd_edpt_release(0, EP_BULK_IN);
+            usbd_edpt_release(0, ep_in);
         }
     }
 }
@@ -187,7 +204,11 @@ static uint16_t drv_open(uint8_t rhport, const tusb_desc_interface_t *itf, uint1
     while (p < end && p[0] > 0) {
         if (p[1] == TUSB_DESC_INTERFACE && len > 0) break;
         if (p[1] == TUSB_DESC_ENDPOINT) {
-            if (usbd_edpt_open(rhport, (const tusb_desc_endpoint_t *)p)) opened++;
+            const tusb_desc_endpoint_t *ep = (const tusb_desc_endpoint_t *)p;
+            if (ep->bmAttributes.xfer == TUSB_XFER_INTERRUPT) ep_int = ep->bEndpointAddress;
+            else if (ep->bEndpointAddress & 0x80) ep_in = ep->bEndpointAddress;
+            else ep_out = ep->bEndpointAddress;
+            if (usbd_edpt_open(rhport, ep)) opened++;
             else log_line("USB ERROR: cannot open EP %02X", p[2]);
         }
         len = (uint16_t)(len + p[0]);
@@ -243,16 +264,16 @@ static bool drv_control_xfer_cb(uint8_t rhport, uint8_t stage, const tusb_contro
 
 static bool drv_xfer_cb(uint8_t rhport, uint8_t ep_addr, xfer_result_t result, uint32_t xferred) {
     (void)rhport;
-    if (ep_addr == EP_BULK_OUT) {
+    if (ep_addr == ep_out) {
         if (result == XFER_RESULT_SUCCESS && xferred) {
             rx_bytes += xferred;
             log_trace('{', rx_buf, (uint16_t)xferred);  // "{" — bytes from the radio
             iap_on_serial(&iap, rx_buf, (uint16_t)xferred);
         }
         arm_rx();
-    } else if (ep_addr == EP_BULK_IN) {
+    } else if (ep_addr == ep_in) {
         tx_busy = false;
-    } else if (ep_addr == EP_INT_IN) {
+    } else if (ep_addr == ep_int) {
         log_line("MARK LINES delivered result=%d", result);
     }
     return true;
