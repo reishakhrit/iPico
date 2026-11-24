@@ -278,7 +278,7 @@ static bool handle_ext(iap_ctx_t *c, uint8_t cmd, const uint8_t *d, size_t dn) {
             uint8_t code = d[0];
             ack4(c, 0x00, cmd);
             switch (code) {
-                case 0x01: ext_player.state = ext_player.state == 1 ? 2 : 1; ctrl(ext_player.state == 1 ? "play" : "pause", code); break;
+                case 0x01: ext_player.state = ext_player.state == 1 ? 2 : 1; ctrl("toggle", code); break;  // the phone knows its own state
                 case 0x02: ext_player.state = 0; ctrl("stop", code); break;
                 case 0x03:
                 case 0x08:  // next track
