@@ -12,6 +12,8 @@ void usbmode_set(usbmode_t m);
 usbmode_t usbmode_get(void);
 const char *usbmode_name(void);
 
+void usbmode_set_combo_pl_first(bool on);  // combo: PL2303 interface first (number 0)
+bool usbmode_get_combo_pl_first(void);
 void usbmode_reconnect(uint32_t off_ms);  // disconnect from the bus and reconnect
 void usbmode_task(void);                  // in the main loop: reconnection, sending, rules
 

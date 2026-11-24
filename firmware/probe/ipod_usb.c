@@ -16,7 +16,7 @@
 #include "tusb.h"
 #include "usb_descriptors.h"
 
-#define HID_ITF 2
+static uint8_t HID_ITF = 2;  // in combo with PL2303 first - 3
 #define TXQ_LEN 32
 
 static iap_ctx_t iap;
@@ -347,3 +347,5 @@ void ipod_usb_send_report(const uint8_t *report, uint16_t len) {
     if (len > IAP_REPORT_MAX) len = IAP_REPORT_MAX;
     iap_send(report, len);
 }
+
+void ipod_usb_set_hid_itf(uint8_t itf) { HID_ITF = itf; }

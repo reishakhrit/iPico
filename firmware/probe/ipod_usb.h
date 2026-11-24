@@ -22,6 +22,7 @@ void ipod_usb_set_poke(bool on);
 bool ipod_usb_get_poke(void);
 void ipod_usb_send_identify(void);
 bool ipod_usb_send_payload(const uint8_t *payload, uint16_t len);  // lingo, cmd, ... → packet 0x55
+void ipod_usb_set_hid_itf(uint8_t itf);  // HID interface number (combo: 2 or 3)
 void ipod_usb_send_report(const uint8_t *report, uint16_t len);    // raw HID report (with report ID)
 
 #endif

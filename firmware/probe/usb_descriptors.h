@@ -29,10 +29,13 @@ const uint8_t *ipod_desc_device(void);
 const uint8_t *ipod_desc_config(uint8_t index);
 const char *ipod_desc_string(uint8_t index);  // NULL - no string
 const uint8_t *ipod_desc_device_combo(void);
-const uint8_t *ipod_desc_config_combo(const uint8_t *extra, uint16_t extra_len);
+const uint8_t *ipod_desc_config_combo(const uint8_t *extra, uint16_t extra_len, bool pl_first);
 
 // Change of descriptors from console; takes effect after USB reconnect.
 void usbdesc_set_ids(uint16_t pid, uint16_t bcd);
+void usbdesc_set_vid(uint16_t vid, uint16_t bcdusb);
+uint16_t usbdesc_get_vid(void);
+uint16_t usbdesc_get_bcdusb(void);
 bool usbdesc_set_string(uint8_t index, const char *text);  // "" for STR_SERIAL - no number
 void usbdesc_print(void);
 void usbdesc_set_serial(const char *text);  // "" - no serial number; line depends on profile

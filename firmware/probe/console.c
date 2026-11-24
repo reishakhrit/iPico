@@ -60,8 +60,8 @@ static void help(void) {
     log_line("HELP general: status | mode ipod|pl2303|combo | reconnect [ms] | bootsel | quiet on|off | respond on|off");
     log_line("HELP iAP: poke on|off | id | send <hex lingo cmd …> | raw <hex bytes as is>");
     log_line("HELP rules: rule <prefix> => <packet> [| <packet>…] [delay <ms>] [once] [+std] | rule list|del <n>|clear");
-    log_line("HELP descriptors: pid|bcd <hex> | serial on|off|<text> | str <n> <text>");
-    log_line("HELP ipod: profile gadget|nano | onlyipod on|off | hid fs|hs | rep <hex HID report>");
+    log_line("HELP descriptors: vid|pid|bcd|bcdusb <hex> | serial on|off|<text> | str <n> <text>");
+    log_line("HELP combo: combo first pl|ipod; ipod: profile gadget|nano | onlyipod on|off | hid fs|hs | rep <hex HID report>");
     log_line("HELP pl2303: vid|bcdusb <hex> | lines <hex DCD01 DSR02 RI08 CTS80> | delay <ms> | vreg <wValue> <byte>|clear");
     log_line("HELP startup: boot add <command> | boot list | boot del <n> | boot clear | boot save | boot load | boot erase | boot run");
     log_line("HELP changes descriptors and mode - after reconnect");
@@ -141,14 +141,14 @@ static bool desc_cmd(const char *cmd, char *arg) {
             else bcdusb = (uint16_t)v;
             pl_set_ids(vid, pid, bcd, bcdusb);
         } else {
-            if (!strcmp(cmd, "vid") || !strcmp(cmd, "bcdusb")) {
-                log_line("CMD error: %s - pl2303 mode only", cmd);
-                return true;
-            }
             uint16_t pid = usbdesc_get_pid(), bcd = usbdesc_get_bcd();
-            if (cmd[0] == 'p') pid = (uint16_t)v;
-            else bcd = (uint16_t)v;
+            uint16_t vid = usbdesc_get_vid(), bcdusb = usbdesc_get_bcdusb();
+            if (!strcmp(cmd, "vid")) vid = (uint16_t)v;
+            else if (!strcmp(cmd, "pid")) pid = (uint16_t)v;
+            else if (!strcmp(cmd, "bcd")) bcd = (uint16_t)v;
+            else bcdusb = (uint16_t)v;
             usbdesc_set_ids(pid, bcd);
+            usbdesc_set_vid(vid, bcdusb);
         }
         log_line("CMD ok %s=%04lX (after reconnect)", cmd, v);
         return true;
@@ -231,6 +231,9 @@ void console_exec(const char *text) {
         if (n < 1) log_line("CMD error: %s <hex>", cmd);
         else if (pl) pl_send_raw(bytes, (uint16_t)n);
         else ipod_usb_send_report(bytes, (uint16_t)n);  // in ipod mode — raw HID report (with report ID)
+    } else if (!strcmp(cmd, "combo") && (!strcmp(arg, "first pl") || !strcmp(arg, "first ipod"))) {
+        usbmode_set_combo_pl_first(!strcmp(arg, "first pl"));
+        log_line("CMD ok combo: the first %s interface (after reconnect)", usbmode_get_combo_pl_first() ? "PL2303" : "iPod");
     } else if (!strcmp(cmd, "rule")) {
         rule_cmd(arg);
     } else if (!strcmp(cmd, "boot")) {
