@@ -252,3 +252,27 @@ const uint8_t *usbdesc_hid_report(uint16_t *len) {
     *len = hid_hs ? IPOD_HID_REPORT_DESC_HS_LEN : IPOD_HID_REPORT_DESC_LEN;
     return hid_hs ? ipod_hid_report_desc_hs : ipod_hid_report_desc;
 }
+
+// ---------------------------------------------------------------- Combo mode
+
+// Composite device: “iPod USB Interface” interfaces (0–2) + PL2303 vendor interface (3)
+// in a single configuration. The device descriptor is like the iPod's, but with one configuration.
+const uint8_t *ipod_desc_device_combo(void) {
+    static tusb_desc_device_t d;
+    d = device_desc;
+    d.bNumConfigurations = 1;
+    return (const uint8_t *)&d;
+}
+
+const uint8_t *ipod_desc_config_combo(const uint8_t *extra, uint16_t extra_len) {
+    static uint8_t buf[CFG2_LEN + 64];
+    if (extra_len > sizeof(buf) - CFG2_LEN) extra_len = 0;
+    memcpy(buf, cfg2_desc, CFG2_LEN);
+    memcpy(buf + CFG2_LEN, extra, extra_len);
+    uint16_t total = (uint16_t)(CFG2_LEN + extra_len);
+    buf[2] = (uint8_t)total;
+    buf[3] = (uint8_t)(total >> 8);
+    buf[4] = extra_len ? 4 : 3;  // bNumInterfaces
+    buf[5] = 1;                  // bConfigurationValue
+    return buf;
+}

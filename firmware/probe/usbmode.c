@@ -15,17 +15,24 @@ static uint64_t reconnect_at;
 
 void usbmode_set(usbmode_t m) { mode = m; }
 usbmode_t usbmode_get(void) { return mode; }
-const char *usbmode_name(void) { return mode == USBMODE_PL2303 ? "pl2303" : "ipod"; }
+const char *usbmode_name(void) { return mode == USBMODE_PL2303 ? "pl2303" : mode == USBMODE_COMBO ? "combo" : "ipod"; }
 
 // ---------------------------------------------------------------- TinyUSB callbacks
 
 const uint8_t *tud_descriptor_device_cb(void) {
     log_line("USB GET_DESCRIPTOR device (%s)", usbmode_name());
+    if (mode == USBMODE_COMBO) return ipod_desc_device_combo();
     return mode == USBMODE_PL2303 ? pl_desc_device() : ipod_desc_device();
 }
 
 const uint8_t *tud_descriptor_configuration_cb(uint8_t index) {
     log_line("USB GET_DESCRIPTOR configuration index=%u", index);
+    if (mode == USBMODE_COMBO) {
+        if (index != 0) return NULL;
+        uint16_t n;
+        const uint8_t *itf = pl_combo_itf(3, &n);
+        return ipod_desc_config_combo(itf, n);
+    }
     return mode == USBMODE_PL2303 ? pl_desc_config(index) : ipod_desc_config(index);
 }
 
@@ -57,7 +64,9 @@ usbd_class_driver_t const *usbd_app_driver_get_cb(uint8_t *driver_count) {
 }
 
 bool tud_vendor_control_xfer_cb(uint8_t rhport, uint8_t stage, const tusb_control_request_t *r) {
-    return mode == USBMODE_PL2303 ? pl_vendor_xfer(rhport, stage, r) : ipod_vendor_xfer(rhport, stage, r);
+    // combo: PL2303 register requests (bRequest 0x01) - to the bridge, the rest (Apple 0x40, etc.) - iPod
+    bool pl = mode == USBMODE_PL2303 || (mode == USBMODE_COMBO && r->bRequest == 0x01);
+    return pl ? pl_vendor_xfer(rhport, stage, r) : ipod_vendor_xfer(rhport, stage, r);
 }
 
 void tud_mount_cb(void) { log_line("USB MOUNTED (configured, %s)", usbmode_name()); }
@@ -89,13 +98,15 @@ void usbmode_task(void) {
     rules_task(rules_send);
 }
 
+// combo: sends to both HID and the serial port — the car listens to the one it needs.
 bool usbmode_send_payload(const uint8_t *p, uint16_t len) {
+    if (mode == USBMODE_COMBO) return pl_send_payload(p, len) & ipod_usb_send_payload(p, len);
     return mode == USBMODE_PL2303 ? pl_send_payload(p, len) : ipod_usb_send_payload(p, len);
 }
 
 void usbmode_send_identify(void) {
-    if (mode == USBMODE_PL2303) pl_send_identify();
-    else ipod_usb_send_identify();
+    if (mode != USBMODE_IPOD) pl_send_identify();
+    if (mode != USBMODE_PL2303) ipod_usb_send_identify();
 }
 
 // respond and poke are shared by both modes: they change in both at once.
@@ -112,6 +123,16 @@ void usbmode_set_poke(bool on) {
 bool usbmode_get_poke(void) { return mode == USBMODE_PL2303 ? pl_get_poke() : ipod_usb_get_poke(); }
 
 void usbmode_stats(uint32_t *rx, uint32_t *tx, uint32_t *drop) {
-    if (mode == USBMODE_PL2303) pl_stats(rx, tx, drop);
-    else ipod_usb_stats(rx, tx, drop);
+    if (mode == USBMODE_IPOD) {
+        ipod_usb_stats(rx, tx, drop);
+    } else {
+        pl_stats(rx, tx, drop);
+        if (mode == USBMODE_COMBO) {  // + HID reports
+            uint32_t a, b, c;
+            ipod_usb_stats(&a, &b, &c);
+            *rx += a;
+            *tx += b;
+            *drop += c;
+        }
+    }
 }
