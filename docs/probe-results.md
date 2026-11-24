@@ -107,3 +107,16 @@ The search was conducted by agents: issues ipod-gadget/ipod, documents BMW/MINI,
 | **A3. Microcontroller with High Speed USB** (Teensy 4.x, STM32 with HS PHY, ESP32-P4) | Final platform if A1/A2 confirms speed | Transfer firmware; purchase |
 | **B. More experiments on Pico** (`profile nano`, `onlyipod`,`bcd 0001`) | Cheap check of hypothesis 2 | 5 minutes in the car; evidence weak |
 | **C. Fallback option for the project**: Tune2Air WMA1000 / Lightning-to-30-pin adapter + Y-cable | Ready-made solutions | The original Y-cable is not available |
+
+
+## Gate G1 is passed (24.11.2026)
+The key to the solution was found by agents in the working project [martinroger/ipodesp32](https://github.com/martinroger/ipodesp32) / [espod](https://github.com/martinroger/espod) (MIT); MINI with Radio Boost CD, PL2303 bridge, 19200 baud):
+1. **The head unit expects not an iPod over USB, but a Y-cable with a PL2303 bridge** (`067B:2303`); iAP runs over the serial port.
+2. **The DCD line of the bridge is active** (in the cable the iPod pulls it to ground); ours is `lines 01`.
+3. **After the ACK to IdentifyDeviceLingoes, the iPod itself requests GetAccessoryInfo (0x27)** for types 00, 01, 04, 05, 06, 07 — in a chain, by the 0x28 replies. Without it, the head unit repeats its introduction endlessly.
+
+Next, the car itself: protocol versions (General, 03, 04), model (we reply as iPod 5.5G "PA146FD"), software version, RequestExtendedInterfaceMode/EnterExtendedInterfaceMode, then Extended Interface (lingo 0x04): status, database (0x16/0x17/0x18/0x1A), shuffle/repeat, track selection (0x28/0x37), names (0x20/0x22/0x24/0x0C), PlayControl.
+
+Result in the car (firmware `probe_uni` + the bridge `tools/music_bridge.py` with Music on the Mac, sound from the Mac into AUX): **iPod** appears in MODE, the display shows the **name of the current song**, the list scrolls, **next/prev from the car switch songs in Music**. Found defects (track number when selecting from a list, "Loading" after the selection) are fixed in firmware `b0591f6`; not yet flashed to the board.
+
+Next stage — replacing the Mac with the phone: Bluetooth A2DP + AVRCP in the Pico 2 W, sound through the PCM5102 DAC to AUX (the DAC module must be ordered).

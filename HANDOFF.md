@@ -151,3 +151,10 @@ Rule examples: `rule 00 13 => 00 02 04 13` (ACK with status 04), `rule 00 13 => 
 5. Automatic sweep without the owner: from a terminal tab `python3 tools/probe_sweep.py /dev/cu.usbmodem5ACC0548101 logs/<date>-car-uni.log 5` — ACK statuses (02, 04, 05, 06, 07, 10, 11), silence, ACK + 0x14, ACK + RequestIdentify, delays 5/150/500 ms, lines, `vreg`. It stops at the first variant, after which the head unit sends a new command, and prints it.
 6. The variant found is `boot add …` + `boot save`; we then analyze the next head unit command the same way (rules, without reflashing).
 - 24.11: the owner's AUX cable plug is TRS (3 contacts). How many contacts the AUX socket in the car has (near the gear lever) cannot be seen without disassembling the console.
+
+
+## Stage G (24.11.2026): gate G1 passed — the car sees the iPod, shows names, the buttons work
+- Details: `docs/probe-results.md`, section "Gate G1 passed". Code: `firmware/probe/ext.c` (General exchange for MINI + Extended Interface, modeled on espod), console `mini on|off`, `meta …`; bridge `tools/music_bridge.py` (Music on the Mac ↔ Pico: metadata, next/prev/play/pause, transliteration).
+- Launch scenario in flash Pico: `quiet on`, `mode pl2303`, and `lines 01`.
+- Not flashed: the track selection fix (`b0591f6`) is held by the owner's decision, because the scheme with the Mac is temporary.
+- Next stage: Bluetooth (A2DP sink + AVRCP) in the Pico 2 W and the PCM5102 DAC → AUX. **The DAC must be ordered.**
