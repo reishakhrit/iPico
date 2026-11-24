@@ -262,22 +262,44 @@ static bool handle_ext(iap_ctx_t *c, uint8_t cmd, const uint8_t *d, size_t dn) {
             return true;
         case 0x28:  // PlayCurrentSelection (index 4)
         case 0x37: {  // SetCurrentPlayingTrack (4 index)
+            // Like a real iPod: the selected track immediately becomes current and plays.
+            // title and artist will be inserted by the bridge (meta), the car gets 27 01.
             uint32_t idx = dn >= 4 ? get32(d) : 0;
             ack4(c, 0x00, cmd);
+            ext_player.index = idx;
+            ext_player.pos_ms = 0;
+            ext_player.state = 1;
+            notify_track(c);
             ctrl("track", idx);
             return true;
         }
         case 0x29: {  // PlayControl
             if (dn < 1) break;
-            static const char *const names[] = {"?",    "toggle", "stop", "next", "prev", "ff",
-                                                "rew",  "endseek", "next", "prev", "play", "pause"};
             uint8_t code = d[0];
             ack4(c, 0x00, cmd);
-            if (code == 0x01) ext_player.state = ext_player.state == 1 ? 2 : 1;
-            else if (code == 0x02) ext_player.state = 0;
-            else if (code == 0x0A) ext_player.state = 1;
-            else if (code == 0x0B) ext_player.state = 2;
-            ctrl(code < sizeof(names) / sizeof(names[0]) ? names[code] : "?", code);
+            switch (code) {
+                case 0x01: ext_player.state = ext_player.state == 1 ? 2 : 1; ctrl(ext_player.state == 1 ? "play" : "pause", code); break;
+                case 0x02: ext_player.state = 0; ctrl("stop", code); break;
+                case 0x03:
+                case 0x08:  // next track
+                    ext_player.index++;
+                    ext_player.pos_ms = 0;
+                    ext_player.state = 1;
+                    notify_track(c);
+                    ctrl("track", ext_player.index);
+                    break;
+                case 0x04:
+                case 0x09:  // previous track
+                    if (ext_player.index) ext_player.index--;
+                    ext_player.pos_ms = 0;
+                    ext_player.state = 1;
+                    notify_track(c);
+                    ctrl("track", ext_player.index);
+                    break;
+                case 0x0A: ext_player.state = 1; ctrl("play", code); break;
+                case 0x0B: ext_player.state = 2; ctrl("pause", code); break;
+                default: ctrl("seek", code); break;
+            }
             if (ext_player.state == 0 && ext_player.notify) {
                 const uint8_t z = 0x00;
                 send4(c, 0x27, &z, 1);

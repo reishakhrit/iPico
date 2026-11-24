@@ -20,17 +20,33 @@ import time
 QUERY = '''
 tell application "Music"
     if it is not running then return "off"
-    set st to player state as string
-    if st is "stopped" then return "stopped"
-    set t to current track
-    return st & tab & (name of t) & tab & (artist of t) & tab & (album of t) & tab & ¬
-        ((duration of t) as string) & tab & ((player position) as string)
+    set ps to player state as string
+    if ps is "stopped" then return "stopped"
+    set n to "-"
+    set a to "-"
+    set al to "-"
+    set d to 0
+    try
+        set n to (get name of current track) as text
+    end try
+    try
+        set a to (get artist of current track) as text
+    end try
+    try
+        set al to (get album of current track) as text
+    end try
+    try
+        set d to (get duration of current track)
+    end try
+    set p to 0
+    try
+        set p to player position
+    end try
+    return ps & tab & n & tab & a & tab & al & tab & (d as text) & tab & (p as text)
 end tell
 '''
 
 ACTIONS = {
-    "next": "next track",
-    "prev": "previous track",
     "toggle": "playpause",
     "play": "play",
     "pause": "pause",
@@ -38,6 +54,7 @@ ACTIONS = {
 }
 
 CTRL_RE = re.compile(r"MARK CTRL (\w+)")
+TRACK_RE = re.compile(r"MARK CTRL track (\d+)")
 
 
 def osa(script):
@@ -45,10 +62,22 @@ def osa(script):
     return r.stdout.strip()
 
 
+TRANSLIT = dict(zip(
+    "абвгдеёжзийклмнопрстуфхцчшщъыьэюяАБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ",
+    ["a", "b", "v", "g", "d", "e", "e", "zh", "z", "i", "y", "k", "l", "m", "n", "o", "p", "r", "s", "t",
+     "u", "f", "kh", "ts", "ch", "sh", "shch", "", "y", "", "e", "yu", "ya",
+     "A", "B", "V", "G", "D", "E", "E", "Zh", "Z", "I", "Y", "K", "L", "M", "N", "O", "P", "R", "S", "T",
+     "U", "F", "Kh", "Ts", "Ch", "Sh", "Shch", "", "Y", "", "E", "Yu", "Ya"]))
+EXTRA = {"ä": "ae", "ö": "oe", "ü": "ue", "ß": "ss", "Ä": "Ae", "Ö": "Oe", "Ü": "Ue", "é": "e", "è": "e", "à": "a",
+         "–": "-", "—": "-", "’": "'", "“": '"', "”": '"', "ª": "a"}
+
+
 def clean(s, n=60):
-    # Pico console accepts printed ASCII; the rest is replaced
-    s = s.encode("ascii", "replace").decode().replace("?", "_") if s else "-"
-    return s[:n] or "-"
+    # Pico console accepts printed ASCII: Cyrillic and umlauts — transliterated; anything else — "_"
+    if not s:
+        return "-"
+    out = "".join(TRANSLIT.get(ch) or EXTRA.get(ch) or (ch if 32 <= ord(ch) < 127 else "_") for ch in s)
+    return out[:n] or "-"
 
 
 def main(argv):
@@ -63,7 +92,7 @@ def main(argv):
         time.sleep(0.05)
 
     last = {}
-    index = 0
+    index = 0  # track number for the car
     last_pos_sync = 0
     log = open(logpath, "r", errors="replace")
     log.seek(0, os.SEEK_END)
@@ -71,8 +100,22 @@ def main(argv):
     try:
         while True:
             # commands from the car
-            chunk = log.read()
-            for m in CTRL_RE.finditer(chunk or ""):
+            chunk = log.read() or ""
+            if "==== iPod probe" in chunk or "MARK CTRL ext_on" in chunk:
+                last.clear()  # Pico rebooted or the car re-entered the mode — send everything again
+            for m in TRACK_RE.finditer(chunk):
+                n = int(m.group(1))  # car chose track N (next/prev buttons send N±1)
+                if n > index:
+                    print(f"car: track {n} → Music: Next track", flush=True)
+                    osa('tell application "Music" to next track')
+                elif n < index:
+                    print(f"car: track {n} → Music: previous track", flush=True)
+                    osa('tell application "Music" to previous track')
+                osa('tell application "Music" to play')  # track selection = “play selected”
+                index = n
+                last.clear()  # send the song data under this number (the car is waiting for 27 01)
+                time.sleep(0.5)
+            for m in CTRL_RE.finditer(chunk):
                 act = m.group(1)
                 if act in ACTIONS:
                     print(f"car: {act} → Music: {ACTIONS[act]}", flush=True)
@@ -94,7 +137,8 @@ def main(argv):
                     dur_ms = int(float(dur.replace(",", ".")) * 1000)
                     pos_ms = int(float(pos.replace(",", ".")) * 1000)
                     if (name, artist, album) != last.get("track"):
-                        index += 1
+                        if last.get("track"):
+                            index += 1  # song changed
                         send(f"meta title {name}")
                         send(f"meta artist {artist}")
                         send(f"meta album {album}")
