@@ -12,6 +12,13 @@
 
 static usbmode_t mode;
 static uint64_t reconnect_at;
+static bool combo_pl_first;
+
+void usbmode_set_combo_pl_first(bool on) {
+    combo_pl_first = on;
+    ipod_usb_set_hid_itf(on ? 3 : 2);
+}
+bool usbmode_get_combo_pl_first(void) { return combo_pl_first; }
 
 void usbmode_set(usbmode_t m) { mode = m; }
 usbmode_t usbmode_get(void) { return mode; }
@@ -30,8 +37,8 @@ const uint8_t *tud_descriptor_configuration_cb(uint8_t index) {
     if (mode == USBMODE_COMBO) {
         if (index != 0) return NULL;
         uint16_t n;
-        const uint8_t *itf = pl_combo_itf(3, &n);
-        return ipod_desc_config_combo(itf, n);
+        const uint8_t *itf = pl_combo_itf(combo_pl_first ? 0 : 3, &n);
+        return ipod_desc_config_combo(itf, n, combo_pl_first);
     }
     return mode == USBMODE_PL2303 ? pl_desc_config(index) : ipod_desc_config(index);
 }

@@ -171,6 +171,14 @@ void usbdesc_set_ids(uint16_t pid, uint16_t bcd) {
     device_desc.bcdDevice = bcd;
 }
 
+void usbdesc_set_vid(uint16_t vid, uint16_t bcdusb) {
+    device_desc.idVendor = vid;
+    device_desc.bcdUSB = bcdusb;
+}
+
+uint16_t usbdesc_get_vid(void) { return device_desc.idVendor; }
+uint16_t usbdesc_get_bcdusb(void) { return device_desc.bcdUSB; }
+
 bool usbdesc_set_string(uint8_t index, const char *text) {
     if (index == 0 || index >= STR_COUNT) return false;
     strncpy(strings[index], text, STR_MAX);
@@ -264,12 +272,29 @@ const uint8_t *ipod_desc_device_combo(void) {
     return (const uint8_t *)&d;
 }
 
-const uint8_t *ipod_desc_config_combo(const uint8_t *extra, uint16_t extra_len) {
+// pl_first: PL2303 vendor interface comes first (number 0), iPod interfaces are shifted by 1.
+const uint8_t *ipod_desc_config_combo(const uint8_t *extra, uint16_t extra_len, bool pl_first) {
     static uint8_t buf[CFG2_LEN + 64];
     if (extra_len > sizeof(buf) - CFG2_LEN) extra_len = 0;
-    memcpy(buf, cfg2_desc, CFG2_LEN);
-    memcpy(buf + CFG2_LEN, extra, extra_len);
     uint16_t total = (uint16_t)(CFG2_LEN + extra_len);
+    memcpy(buf, cfg2_desc, 9);  // configuration header
+    uint16_t off = 9;
+    if (pl_first) {
+        memcpy(buf + off, extra, extra_len);
+        off = (uint16_t)(off + extra_len);
+    }
+    uint16_t ipod_start = off;
+    memcpy(buf + off, cfg2_desc + 9, CFG2_LEN - 9);
+    off = (uint16_t)(off + CFG2_LEN - 9);
+    if (!pl_first) memcpy(buf + off, extra, extra_len);
+    if (pl_first) {
+        // shift the iPod interface numbers and the AC header link to the stream (baInterfaceNr)
+        for (uint16_t i = ipod_start; i < ipod_start + CFG2_LEN - 9; i = (uint16_t)(i + buf[i])) {
+            if (buf[i + 1] == TUSB_DESC_INTERFACE) buf[i + 2]++;
+            else if (buf[i + 1] == 0x24 && buf[i + 2] == 0x01 && buf[i] == 9 && buf[i + 7] == 1) buf[i + 8]++;
+            if (buf[i] == 0) break;
+        }
+    }
     buf[2] = (uint8_t)total;
     buf[3] = (uint8_t)(total >> 8);
     buf[4] = extra_len ? 4 : 3;  // bNumInterfaces
