@@ -1,0 +1,53 @@
+// cc -std=c11 -Wall -Wextra -I firmware/probe firmware/probe/ams.c firmware/probe/tests/test_ams.c -o /tmp/test_ams
+#include <stdio.h>
+#include <string.h>
+
+#include "ams.h"
+
+static int failures;
+#define CHECK(c, ...)                              \
+    do {                                           \
+        if (!(c)) {                                \
+            failures++;                            \
+            printf("FAIL %d: ", __LINE__);         \
+            printf(__VA_ARGS__);                   \
+            printf("\n");                          \
+        }                                          \
+    } while (0)
+
+static bool upd(const char *hdr3, const char *val, ams_update_t *u) {
+    uint8_t b[128];
+    memcpy(b, hdr3, 3);
+    size_t l = strlen(val);
+    memcpy(b + 3, val, l);
+    return ams_parse_update(b, 3 + l, u);
+}
+
+int main(void) {
+    char o[80];
+    ams_to_ascii((const uint8_t *)"Тимур Шаов", strlen("Тимур Шаов"), o, sizeof(o));
+    CHECK(!strcmp(o, "Timur Shaov"), "кириллица: %s", o);
+    ams_to_ascii((const uint8_t *)"Großstadtmärchen – Ёж", strlen("Großstadtmärchen – Ёж"), o, sizeof(o));
+    CHECK(!strcmp(o, "Grossstadtmaerchen - Ezh"), "латиница/тире/Ё: %s", o);
+    ams_to_ascii((const uint8_t *)"Emoji \xF0\x9F\x8E\xB5!", 11, o, sizeof(o));
+    CHECK(!strcmp(o, "Emoji _!"), "4-байтный: %s", o);
+    ams_to_ascii((const uint8_t *)"bad \xD0", 5, o, sizeof(o));
+    CHECK(!strcmp(o, "bad _"), "обрыв UTF-8: %s", o);
+    char small[6];
+    ams_to_ascii((const uint8_t *)"Щщщщ", strlen("Щщщщ"), small, sizeof(small));
+    CHECK(strlen(small) == 5, "ограничение длины: %s", small);
+
+    ams_update_t u;
+    CHECK(upd("\x00\x01\x00", "1,1.000,123.456", &u) && u.state == 1 && u.ms == 123456, "PlaybackInfo: %d %lu",
+          u.state, (unsigned long)u.ms);
+    CHECK(upd("\x00\x01\x00", "0,0.0,", &u) && u.state == 0 && u.ms == 0, "пауза без позиции");
+    CHECK(upd("\x02\x03\x00", "234.5", &u) && u.ms == 234500, "Duration");
+    CHECK(upd("\x02\x02\x01", "Название", &u) && u.truncated && !strcmp(u.text, "Nazvanie"), "Title обрезан: %s",
+          u.text);
+    CHECK(upd("\x01\x00\x00", "17", &u) && u.number == 17, "Queue Index");
+    uint8_t shortv[2] = {0, 1};
+    CHECK(!ams_parse_update(shortv, 2, &u), "короткое уведомление");
+    CHECK(!upd("\x09\x00\x00", "x", &u), "неизвестная сущность");
+    if (!failures) printf("OK: все тесты ams прошли\n");
+    return failures ? 1 : 0;
+}

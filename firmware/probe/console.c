@@ -1,5 +1,8 @@
 #include "console.h"
 #include "ext.h"
+#if PROBE_BT
+#include "bt.h"
+#endif
 
 #include <ctype.h>
 #include <stdbool.h>
@@ -59,7 +62,7 @@ static bool parse_hexnum(const char *a, unsigned long max, unsigned long *v) {
 
 static void help(void) {
     log_line("HELP general: status | mode ipod|pl2303|combo | reconnect [ms] | bootsel | quiet on|off | respond on|off");
-    log_line("HELP iAP: mini on|off | meta [field value] | poke on|off | id | send <hex lingo cmd …> | raw <hex bytes as is>");
+    log_line("HELP bt: bt [status] | bt forget | bt cmd <0 play,1 pause,2 toggle,3 next,4 prev>;  iAP: mini on|off | meta [field value] | poke on|off | id | send <hex lingo cmd …> | raw <hex bytes as is>");
     log_line("HELP rules: rule <prefix> => <packet> [| <packet>…] [delay <ms>] [once] [+std] | rule list|del <n>|clear");
     log_line("HELP descriptors: vid|pid|bcd|bcdusb <hex> | serial on|off|<text> | str <n> <text>");
     log_line("HELP combo: combo first pl|ipod; ipod: profile gadget|nano | onlyipod on|off | hid fs|hs | rep <hex HID report>");
@@ -271,6 +274,12 @@ void console_exec(const char *text) {
         pl_iap()->ext = on ? ext_handle : NULL;
         ipod_usb_iap()->ext = on ? ext_handle : NULL;
         log_line("CMD ok mini=%d (built-in iPod emulation for MINI)", on);
+#if PROBE_BT
+    } else if (!strcmp(cmd, "bt")) {
+        if (!strcmp(arg, "forget")) bt_forget();
+        else if (!strncmp(arg, "cmd ", 4)) log_line(bt_send_command((uint8_t)atoi(arg + 4)) ? "CMD ok bt cmd" : "CMD error: AMS is not ready");
+        else bt_status();
+#endif
     } else if (!strcmp(cmd, "meta")) {
         meta_cmd(arg);
     } else if (!strcmp(cmd, "rule")) {

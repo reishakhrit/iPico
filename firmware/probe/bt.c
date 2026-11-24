@@ -1,0 +1,351 @@
+// Bluetooth LE for probe: Pico declares itself "MINI iPod" with a request from Apple Media Service (AMS),
+// iPhone pairs (Just Works, with bonding), Pico as GATT client subscribes to AMS:
+// Player (state, position), Queue (track number, count), Track (artist, album, title, etc.)
+// duration) → ext_player and notifications to the car; car buttons → AMS Remote Command.
+// Modeled on ancs_client.c from BTstack. Classic Bluetooth is not used (no hands-free).
+#include "bt.h"
+
+#include <string.h>
+
+#include "ams.h"
+#include "btstack.h"
+#include "ext.h"
+#include "log.h"
+#include "pico/cyw43_arch.h"
+#include "usbmode.h"
+
+#include "bt_profile.h"  // Generated from bt_profile.gatt (profile_data)
+
+// UUID in order of BTstack (most significant byte first)
+static const uint8_t uuid_ams[16] = {0x89, 0xD3, 0x50, 0x2B, 0x0F, 0x36, 0x43, 0x3A,
+                                     0x8E, 0xF4, 0xC5, 0x02, 0xAD, 0x55, 0xF8, 0xDC};
+static const uint8_t uuid_remote[16] = {0x9B, 0x3C, 0x81, 0xD8, 0x57, 0xB1, 0x4A, 0x8A,
+                                        0xB8, 0xDF, 0x0E, 0x56, 0xF7, 0xCA, 0x51, 0xC2};
+static const uint8_t uuid_update[16] = {0x2F, 0x7C, 0xAB, 0xCE, 0x80, 0x8D, 0x41, 0x1F,
+                                        0x9A, 0x0C, 0xBB, 0x92, 0xBA, 0x96, 0xC1, 0x02};
+static const uint8_t uuid_attr[16] = {0xC6, 0xB2, 0xF3, 0x8C, 0x23, 0xAB, 0x46, 0xD8,
+                                      0xA6, 0xAB, 0xA3, 0xA8, 0x70, 0xBB, 0xD5, 0xD7};
+
+// Announcement: flags, name, AMS service request (128 bits, least significant byte first)
+static const uint8_t adv_data[] = {
+    0x02, BLUETOOTH_DATA_TYPE_FLAGS, 0x06,
+    0x0A, BLUETOOTH_DATA_TYPE_COMPLETE_LOCAL_NAME, 'M', 'I', 'N', 'I', ' ', 'i', 'P', 'o', 'd',
+    0x11, BLUETOOTH_DATA_TYPE_LIST_OF_128_BIT_SERVICE_SOLICITATION_UUIDS,
+    0xDC, 0xF8, 0x55, 0xAD, 0x02, 0xC5, 0xF4, 0x8E, 0x3A, 0x43, 0x36, 0x0F, 0x2B, 0x50, 0xD3, 0x89,
+};
+
+typedef enum {
+    ST_OFF,
+    ST_IDLE,           // no connection
+    ST_W4_ENCRYPTION,  // a connection exists, waiting for encryption (pairing)
+    ST_SERVICE, ST_W_SERVICE,
+    ST_CHARS, ST_W_CHARS,
+    ST_SUB, ST_W_SUB,
+    ST_REG_PLAYER, ST_W_REG_PLAYER,
+    ST_REG_QUEUE, ST_W_REG_QUEUE,
+    ST_REG_TRACK, ST_W_REG_TRACK,
+    ST_READY,
+} bt_state_t;
+
+static bt_state_t st = ST_OFF;
+static hci_con_handle_t con = HCI_CON_HANDLE_INVALID;
+static bool service_found;
+static gatt_client_service_t svc;
+static gatt_client_characteristic_t ch_remote, ch_update, ch_attr;
+static uint8_t chars_found;
+static gatt_client_notification_t notif_update;
+static btstack_packet_callback_registration_t hci_cb, sm_cb;
+
+// queue of actions performed from bt_task when the GATT client is free
+static bool gatt_busy;
+static int8_t pending_cmd = -1;           // Remote Command
+static uint8_t fetch_ent = 0xFF, fetch_attr;  // read the truncated value to the end
+static uint8_t fetch_step;                // 1 — write Entity Attribute, 2 — read
+static uint32_t ams_index;                // track number from iPhone data
+static uint32_t n_updates;
+
+static void gatt_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet, uint16_t size);
+
+static void apply(const ams_update_t *u) {
+    iap_ctx_t *ctx = usbmode_iap();
+    n_updates++;
+    if (u->entity == AMS_ENT_TRACK) {
+        switch (u->attr) {
+            case AMS_TRACK_ARTIST: ext_set_text('a', u->text); break;
+            case AMS_TRACK_ALBUM: ext_set_text('l', u->text); break;
+            case AMS_TRACK_TITLE:
+                ext_set_text('t', u->text);
+                ext_set_track(ctx, ext_player.index, 0);  // car: 27 01 — track changed
+                break;
+            case AMS_TRACK_DURATION: ext_set_len(u->ms); break;
+            default: break;
+        }
+        if (u->truncated && u->attr <= AMS_TRACK_TITLE) {  // read the full value
+            fetch_ent = u->entity;
+            fetch_attr = u->attr;
+            fetch_step = 1;
+        }
+    } else if (u->entity == AMS_ENT_PLAYER && u->attr == AMS_PLAYER_PLAYBACK_INFO && u->state >= 0) {
+        ext_set_pos(u->ms);
+        ext_set_state(ctx, u->state == 1 || u->state >= 2 ? 1 : 2);
+    } else if (u->entity == AMS_ENT_QUEUE && u->attr == AMS_QUEUE_INDEX) {
+        ams_index = u->number;
+        if (ext_player.index != u->number) ext_set_track(ctx, u->number, 0);
+    } else if (u->entity == AMS_ENT_QUEUE && u->attr == AMS_QUEUE_COUNT) {
+        if (u->number) ext_player.total = u->number;
+    }
+    log_line("MARK BT AMS %u/%u%s \"%s\"", u->entity, u->attr, u->truncated ? "(truncated)" : "", u->text);
+}
+
+// The next step of the connection to AMS (called from bt_task when GATT is free).
+static void step(void) {
+    uint8_t err = 0;
+    switch (st) {
+        case ST_SERVICE:
+            service_found = false;
+            err = gatt_client_discover_primary_services_by_uuid128(gatt_handler, con, uuid_ams);
+            st = ST_W_SERVICE;
+            break;
+        case ST_CHARS:
+            chars_found = 0;
+            err = gatt_client_discover_characteristics_for_service(gatt_handler, con, &svc);
+            st = ST_W_CHARS;
+            break;
+        case ST_SUB:
+            gatt_client_listen_for_characteristic_value_updates(&notif_update, gatt_handler, con, &ch_update);
+            err = gatt_client_write_client_characteristic_configuration(
+                gatt_handler, con, &ch_update, GATT_CLIENT_CHARACTERISTICS_CONFIGURATION_NOTIFICATION);
+            st = ST_W_SUB;
+            break;
+        case ST_REG_PLAYER:
+            err = gatt_client_write_value_of_characteristic(gatt_handler, con, ch_update.value_handle,
+                                                            sizeof(ams_sub_player), (uint8_t *)ams_sub_player);
+            st = ST_W_REG_PLAYER;
+            break;
+        case ST_REG_QUEUE:
+            err = gatt_client_write_value_of_characteristic(gatt_handler, con, ch_update.value_handle,
+                                                            sizeof(ams_sub_queue), (uint8_t *)ams_sub_queue);
+            st = ST_W_REG_QUEUE;
+            break;
+        case ST_REG_TRACK:
+            err = gatt_client_write_value_of_characteristic(gatt_handler, con, ch_update.value_handle,
+                                                            sizeof(ams_sub_track), (uint8_t *)ams_sub_track);
+            st = ST_W_REG_TRACK;
+            break;
+        default:
+            return;
+    }
+    if (err) {
+        log_line("MARK BT GATT query error 0x%02X in step %d", err, st);
+        st = (bt_state_t)(st - 1);  // retry later
+    } else {
+        gatt_busy = true;
+    }
+}
+
+static void gatt_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet, uint16_t size) {
+    (void)packet_type;
+    (void)channel;
+    (void)size;
+    switch (hci_event_packet_get_type(packet)) {
+        case GATT_EVENT_SERVICE_QUERY_RESULT:
+            gatt_event_service_query_result_get_service(packet, &svc);
+            service_found = true;
+            break;
+        case GATT_EVENT_CHARACTERISTIC_QUERY_RESULT: {
+            gatt_client_characteristic_t c;
+            gatt_event_characteristic_query_result_get_characteristic(packet, &c);
+            if (!memcmp(c.uuid128, uuid_remote, 16)) ch_remote = c, chars_found |= 1;
+            else if (!memcmp(c.uuid128, uuid_update, 16)) ch_update = c, chars_found |= 2;
+            else if (!memcmp(c.uuid128, uuid_attr, 16)) ch_attr = c, chars_found |= 4;
+            break;
+        }
+        case GATT_EVENT_NOTIFICATION: {
+            ams_update_t u;
+            if (gatt_event_notification_get_value_handle(packet) == ch_update.value_handle &&
+                ams_parse_update(gatt_event_notification_get_value(packet),
+                                 gatt_event_notification_get_value_length(packet), &u))
+                apply(&u);
+            break;
+        }
+        case GATT_EVENT_CHARACTERISTIC_VALUE_QUERY_RESULT: {  // The full value after Entity Attribute
+            ams_update_t u;
+            uint8_t buf[3 + 200];
+            uint16_t n = gatt_event_characteristic_value_query_result_get_value_length(packet);
+            if (n > 200) n = 200;
+            buf[0] = fetch_ent;
+            buf[1] = fetch_attr;
+            buf[2] = 0;
+            memcpy(buf + 3, gatt_event_characteristic_value_query_result_get_value(packet), n);
+            if (ams_parse_update(buf, 3u + n, &u)) apply(&u);
+            fetch_ent = 0xFF;
+            break;
+        }
+        case GATT_EVENT_QUERY_COMPLETE: {
+            gatt_busy = false;
+            uint8_t att = gatt_event_query_complete_get_att_status(packet);
+            switch (st) {
+                case ST_W_SERVICE:
+                    if (!service_found) {
+                        log_line("MARK BT no AMS service on iPhone");
+                        st = ST_IDLE;
+                    } else {
+                        st = ST_CHARS;
+                    }
+                    break;
+                case ST_W_CHARS:
+                    log_line("MARK BT AMS characteristics: %s%s%s", chars_found & 1 ? "RemoteCommand " : "",
+                             chars_found & 2 ? "EntityUpdate " : "", chars_found & 4 ? "EntityAttribute" : "");
+                    st = (chars_found & 2) ? ST_SUB : ST_IDLE;
+                    break;
+                case ST_W_SUB: st = ST_REG_PLAYER; break;
+                case ST_W_REG_PLAYER: st = ST_REG_QUEUE; break;
+                case ST_W_REG_QUEUE: st = ST_REG_TRACK; break;
+                case ST_W_REG_TRACK:
+                    st = ST_READY;
+                    log_line("MARK BT AMS is connected: names and buttons work");
+                    break;
+                default: break;
+            }
+            if (att) log_line("MARK BT ATT status 0x%02X", att);
+            break;
+        }
+        default:
+            break;
+    }
+}
+
+static void hci_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet, uint16_t size) {
+    (void)channel;
+    (void)size;
+    if (packet_type != HCI_EVENT_PACKET) return;
+    switch (hci_event_packet_get_type(packet)) {
+        case BTSTACK_EVENT_STATE:
+            if (btstack_event_state_get_state(packet) == HCI_STATE_WORKING) {
+                bd_addr_t a;
+                gap_local_bd_addr(a);
+                log_line("MARK BT on, address %s, advertised as \"MINI iPod\"", bd_addr_to_str(a));
+                st = ST_IDLE;
+            }
+            break;
+        case HCI_EVENT_META_GAP:
+            if (hci_event_gap_meta_get_subevent_code(packet) == GAP_SUBEVENT_LE_CONNECTION_COMPLETE) {
+                con = gap_subevent_le_connection_complete_get_connection_handle(packet);
+                log_line("MARK BT connection, encryption request");
+                st = ST_W4_ENCRYPTION;
+                gatt_busy = false;
+                sm_request_pairing(con);
+            }
+            break;
+        case HCI_EVENT_ENCRYPTION_CHANGE:
+        case HCI_EVENT_ENCRYPTION_CHANGE_V2:
+            if (hci_event_encryption_change_get_connection_handle(packet) != con) break;
+            if (hci_event_encryption_change_get_encryption_enabled(packet) && st == ST_W4_ENCRYPTION) {
+                log_line("MARK BT encryption enabled, looking for AMS");
+                st = ST_SERVICE;
+            }
+            break;
+        case HCI_EVENT_DISCONNECTION_COMPLETE:
+            log_line("MARK BT disconnect (cause 0x%02X)", hci_event_disconnection_complete_get_reason(packet));
+            con = HCI_CON_HANDLE_INVALID;
+            st = ST_IDLE;
+            gatt_busy = false;
+            break;
+        case SM_EVENT_JUST_WORKS_REQUEST:
+            sm_just_works_confirm(sm_event_just_works_request_get_handle(packet));
+            log_line("MARK BT pairing Just Works confirmed");
+            break;
+        case SM_EVENT_PAIRING_COMPLETE:
+            log_line("MARK BT pairing: status 0x%02X", sm_event_pairing_complete_get_status(packet));
+            break;
+        case SM_EVENT_REENCRYPTION_COMPLETE:
+            log_line("MARK BT re-encryption: status 0x%02X", sm_event_reencryption_complete_get_status(packet));
+            break;
+        default:
+            break;
+    }
+}
+
+bool bt_init(void) {
+    if (cyw43_arch_init()) {
+        log_line("MARK BT error: cyw43_arch_init");
+        return false;
+    }
+    l2cap_init();
+    sm_init();
+    sm_set_io_capabilities(IO_CAPABILITY_NO_INPUT_NO_OUTPUT);
+    sm_set_authentication_requirements(SM_AUTHREQ_SECURE_CONNECTION | SM_AUTHREQ_BONDING);
+    att_server_init(profile_data, NULL, NULL);
+    gatt_client_init();
+
+    hci_cb.callback = hci_handler;
+    hci_add_event_handler(&hci_cb);
+    sm_cb.callback = hci_handler;
+    sm_add_event_handler(&sm_cb);
+
+    bd_addr_t null_addr = {0};
+    gap_advertisements_set_params(0x0030, 0x0030, 0, 0, null_addr, 0x07, 0x00);
+    gap_advertisements_set_data(sizeof(adv_data), (uint8_t *)adv_data);
+    gap_advertisements_enable(1);
+    hci_power_control(HCI_POWER_ON);
+    return true;
+}
+
+void bt_task(void) {
+    cyw43_arch_poll();
+    if (st == ST_OFF || con == HCI_CON_HANDLE_INVALID || gatt_busy) return;
+    if (st == ST_READY) {
+        if (pending_cmd >= 0 && (chars_found & 1)) {
+            uint8_t c = (uint8_t)pending_cmd;
+            pending_cmd = -1;
+            if (!gatt_client_write_value_of_characteristic(gatt_handler, con, ch_remote.value_handle, 1, &c)) {
+                gatt_busy = true;
+                log_line("MARK BT command to phone %u", c);
+            }
+        } else if (fetch_ent != 0xFF && (chars_found & 4)) {
+            if (fetch_step == 1) {
+                static uint8_t req[2];
+                req[0] = fetch_ent;
+                req[1] = fetch_attr;
+                if (!gatt_client_write_value_of_characteristic(gatt_handler, con, ch_attr.value_handle, 2, req)) {
+                    gatt_busy = true;
+                    fetch_step = 2;
+                }
+            } else if (!gatt_client_read_value_of_characteristic(gatt_handler, con, &ch_attr)) {
+                gatt_busy = true;
+            }
+        }
+        return;
+    }
+    step();
+}
+
+bool bt_send_command(uint8_t cmd) {
+    if (st != ST_READY) return false;
+    pending_cmd = (int8_t)cmd;
+    return true;
+}
+
+void bt_on_ctrl(const char *action, uint32_t arg) {
+    if (!strcmp(action, "play")) bt_send_command(AMS_CMD_PLAY);
+    else if (!strcmp(action, "pause") || !strcmp(action, "stop")) bt_send_command(AMS_CMD_PAUSE);
+    else if (!strcmp(action, "toggle")) bt_send_command(AMS_CMD_TOGGLE);
+    else if (!strcmp(action, "track")) {
+        // car selected track N: forward or back by the difference from the number on iPhone
+        if (arg > ams_index) bt_send_command(AMS_CMD_NEXT);
+        else if (arg < ams_index) bt_send_command(AMS_CMD_PREV);
+        else bt_send_command(AMS_CMD_PLAY);
+        ams_index = arg;
+    }
+}
+
+void bt_status(void) {
+    log_line("BT state=%d con=%s ams=%s updates=%lu index=%lu", st, con == HCI_CON_HANDLE_INVALID ? "no" : "available",
+             st == ST_READY ? "ready" : "no", (unsigned long)n_updates, (unsigned long)ams_index);
+}
+
+void bt_forget(void) {
+    for (int i = 0; i < le_device_db_max_count(); i++) le_device_db_remove(i);
+    if (con != HCI_CON_HANDLE_INVALID) gap_disconnect(con);
+    log_line("MARK BT pairing erased");
+}
