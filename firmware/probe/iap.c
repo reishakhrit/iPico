@@ -517,6 +517,13 @@ static void handle_packet(iap_ctx_t *ctx, const uint8_t *p, size_t n) {
             ctx->log("iap< %02X:%02X len=%u (rule)", lingo, p[1], (unsigned)(n - 2));
         return;
     }
+    if (ctx->respond && ctx->ext && ctx->ext(ctx, p, n)) {
+        if (lingo == 0x00)
+            ctx->log("iap< 00:%02X %s len=%u", p[1], iap_general_cmd_name(p[1]), (unsigned)(n - 2));
+        else if (n >= 3)
+            ctx->log("iap< %02X:%02X%02X len=%u", lingo, p[1], p[2], (unsigned)(n - 3));
+        return;
+    }
     if (lingo == 0x00) {
         handle_general(ctx, p[1], p + 2, n - 2);
         return;

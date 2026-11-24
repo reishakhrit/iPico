@@ -1,4 +1,5 @@
 #include "console.h"
+#include "ext.h"
 
 #include <ctype.h>
 #include <stdbool.h>
@@ -58,7 +59,7 @@ static bool parse_hexnum(const char *a, unsigned long max, unsigned long *v) {
 
 static void help(void) {
     log_line("HELP general: status | mode ipod|pl2303|combo | reconnect [ms] | bootsel | quiet on|off | respond on|off");
-    log_line("HELP iAP: poke on|off | id | send <hex lingo cmd …> | raw <hex bytes as is>");
+    log_line("HELP iAP: mini on|off | meta [field value] | poke on|off | id | send <hex lingo cmd …> | raw <hex bytes as is>");
     log_line("HELP rules: rule <prefix> => <packet> [| <packet>…] [delay <ms>] [once] [+std] | rule list|del <n>|clear");
     log_line("HELP descriptors: vid|pid|bcd|bcdusb <hex> | serial on|off|<text> | str <n> <text>");
     log_line("HELP combo: combo first pl|ipod; ipod: profile gadget|nano | onlyipod on|off | hid fs|hs | rep <hex HID report>");
@@ -171,6 +172,38 @@ static bool desc_cmd(const char *cmd, char *arg) {
     return false;
 }
 
+// meta title|artist|album|genre <text> | meta len|pos <ms> | meta state play|pause|stop | meta track <n> [total]
+static void meta_cmd(char *arg) {
+    char *val = strchr(arg, ' ');
+    if (!val) {
+        log_line("META \"%s\" / \"%s\" / \"%s\" len=%lu pos=%lu state=%u track=%lu/%lu notify=%d ext=%d",
+                 ext_player.title, ext_player.artist, ext_player.album, (unsigned long)ext_player.len_ms,
+                 (unsigned long)ext_player.pos_ms, ext_player.state, (unsigned long)ext_player.index,
+                 (unsigned long)ext_player.total, ext_player.notify, ext_player.ext_mode);
+        return;
+    }
+    *val++ = 0;
+    if (!strcmp(arg, "title")) ext_set_text('t', val);
+    else if (!strcmp(arg, "artist")) ext_set_text('a', val);
+    else if (!strcmp(arg, "album")) ext_set_text('l', val);
+    else if (!strcmp(arg, "genre")) ext_set_text('g', val);
+    else if (!strcmp(arg, "len")) ext_set_len((uint32_t)strtoul(val, NULL, 10));
+    else if (!strcmp(arg, "pos")) ext_set_pos((uint32_t)strtoul(val, NULL, 10));
+    else if (!strcmp(arg, "state")) {
+        uint8_t st = !strcmp(val, "play") ? 1 : !strcmp(val, "pause") ? 2 : 0;
+        ext_set_state(usbmode_iap(), st);
+    } else if (!strcmp(arg, "track")) {
+        char *end;
+        unsigned long idx = strtoul(val, &end, 10);
+        unsigned long tot = strtoul(end, NULL, 10);
+        ext_set_track(usbmode_iap(), (uint32_t)idx, (uint32_t)tot);
+    } else {
+        log_line("CMD error: meta title|artist|album|genre <text> | len|pos <ms> | state play|pause|stop | track <n> [total]");
+        return;
+    }
+    if (!log_get_quiet()) log_line("CMD ok meta %s", arg);
+}
+
 static void bootsel(void) {
     log_line("CMD ok bootsel: reboot in BOOTSEL");
     uint64_t until = time_us_64() + 200000;
@@ -234,6 +267,12 @@ void console_exec(const char *text) {
     } else if (!strcmp(cmd, "combo") && (!strcmp(arg, "first pl") || !strcmp(arg, "first ipod"))) {
         usbmode_set_combo_pl_first(!strcmp(arg, "first pl"));
         log_line("CMD ok combo: the first %s interface (after reconnect)", usbmode_get_combo_pl_first() ? "PL2303" : "iPod");
+    } else if (!strcmp(cmd, "mini") && parse_onoff(arg, &on)) {
+        pl_iap()->ext = on ? ext_handle : NULL;
+        ipod_usb_iap()->ext = on ? ext_handle : NULL;
+        log_line("CMD ok mini=%d (built-in iPod emulation for MINI)", on);
+    } else if (!strcmp(cmd, "meta")) {
+        meta_cmd(arg);
     } else if (!strcmp(cmd, "rule")) {
         rule_cmd(arg);
     } else if (!strcmp(cmd, "boot")) {

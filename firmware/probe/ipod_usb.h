@@ -6,6 +6,7 @@
 #include <stdint.h>
 
 #include "device/usbd_pvt.h"
+#include "iap.h"
 
 extern const usbd_class_driver_t ipod_driver;
 bool ipod_vendor_xfer(uint8_t rhport, uint8_t stage, const tusb_control_request_t *r);
@@ -22,6 +23,7 @@ void ipod_usb_set_poke(bool on);
 bool ipod_usb_get_poke(void);
 void ipod_usb_send_identify(void);
 bool ipod_usb_send_payload(const uint8_t *payload, uint16_t len);  // lingo, cmd, ... → packet 0x55
+iap_ctx_t *ipod_usb_iap(void);
 void ipod_usb_set_hid_itf(uint8_t itf);  // HID interface number (combo: 2 or 3)
 void ipod_usb_send_report(const uint8_t *report, uint16_t len);    // raw HID report (with report ID)
 

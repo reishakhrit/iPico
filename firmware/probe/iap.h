@@ -17,12 +17,14 @@ typedef void (*iap_send_report_fn)(const uint8_t *report, uint16_t len);
 // Write a line to the log (printf format, without a newline at the end).
 typedef void (*iap_log_fn)(const char *fmt, ...);
 
-typedef struct {
+typedef struct iap_ctx {
     bool respond;            // False - only to listen (probe_silent)
     bool hid_hs;             // splitting by reports of variant “HS” (0x01–0x0C), otherwise FS (0x01–0x04)
     // Rules from the console (rules.c): called for each received packet before the built-in response;
     // true — no built-in response needed (the rule answered by itself).
     bool (*hook)(const uint8_t *payload, size_t len);
+    // Built-in handler for MINI (ext.c): after rules, before general answers; true - processed.
+    bool (*ext)(struct iap_ctx *ctx, const uint8_t *payload, size_t len);
     bool serial;             // transport — serial port (Y-cable BMW): send receives raw bytes FF 55 …
     iap_send_report_fn send;
     iap_log_fn log;

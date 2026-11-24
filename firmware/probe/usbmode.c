@@ -6,6 +6,7 @@
 #include "log.h"
 #include "pico/time.h"
 #include "pl2303.h"
+#include "ext.h"
 #include "rules.h"
 #include "tusb.h"
 #include "usb_descriptors.h"
@@ -103,6 +104,7 @@ void usbmode_task(void) {
     pl_task();
     pl_poke();
     rules_task(rules_send);
+    ext_tick(usbmode_iap(), time_us_64());
 }
 
 // combo: sends to both HID and the serial port — the car listens to the one it needs.
@@ -143,3 +145,5 @@ void usbmode_stats(uint32_t *rx, uint32_t *tx, uint32_t *drop) {
         }
     }
 }
+
+iap_ctx_t *usbmode_iap(void) { return mode == USBMODE_IPOD ? ipod_usb_iap() : pl_iap(); }

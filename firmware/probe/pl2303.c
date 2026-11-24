@@ -12,6 +12,7 @@
 #include "iap.h"
 #include "log.h"
 #include "pico/time.h"
+#include "ext.h"
 #include "rules.h"
 #include "tusb.h"
 
@@ -332,6 +333,7 @@ void pl_init(bool respond, bool poke) {
     iap_init(&iap, respond, serial_send, iap_log);
     iap.serial = true;
     iap.hook = rules_on_packet;
+    iap.ext = ext_handle;  // iPod emulation for MINI is on by default (mini off — turn off)
     poke_enabled = poke;
 }
 
@@ -405,3 +407,5 @@ void pl_print(void) {
     for (uint8_t i = 1; i <= 3; i++) log_line("DESC str[%u] = \"%s\"", i, strings[i]);
     for (int i = 0; i < nvregs; i++) log_line("DESC vreg %04X -> %02X", vregs[i].wvalue, vregs[i].value);
 }
+
+iap_ctx_t *pl_iap(void) { return &iap; }

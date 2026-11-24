@@ -19,6 +19,7 @@ set(PROBE_SOURCES
     log.c
     iap.c
     rules.c
+    ext.c
     bootcfg.c
     bootcfg_flash.c
     usbmode.c
