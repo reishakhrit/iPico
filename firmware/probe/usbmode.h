@@ -6,6 +6,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "iap.h"
+
 typedef enum { USBMODE_IPOD = 0, USBMODE_PL2303 = 1, USBMODE_COMBO = 2 } usbmode_t;
 
 void usbmode_set(usbmode_t m);
@@ -24,6 +26,7 @@ void usbmode_set_respond(bool on);
 bool usbmode_get_respond(void);
 void usbmode_set_poke(bool on);
 bool usbmode_get_poke(void);
+iap_ctx_t *usbmode_iap(void);  // iAP context of the current mode (pl2303/combo - sequential)
 void usbmode_stats(uint32_t *rx, uint32_t *tx, uint32_t *drop);
 
 #endif

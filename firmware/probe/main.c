@@ -2,6 +2,7 @@
 // all control — commands over UART0 (GP0 TX log, GP1 RX commands, 115200).
 // Defaults are set at build time (targets in CMakeLists.txt); the flash startup script overrides them.
 #include "console.h"
+#include "ext.h"
 #include "ipod_usb.h"
 #include "log.h"
 #include "pico/stdlib.h"
@@ -25,11 +26,15 @@
 
 static uint64_t clock_us(void) { return time_us_64(); }
 
+// Car actions (PlayControl etc.) — string for the tools/music_bridge.py bridge.
+static void on_ctrl(const char *action, uint32_t arg) { log_line("MARK CTRL %s %lu", action, (unsigned long)arg); }
+
 int main(void) {
     log_init();
     log_line("==== iPod probe %s | build %s %s | UART 115200 | help — list of commands ====", PROBE_NAME, __DATE__,
              __TIME__);
     rules_init(clock_us);
+    ext_init(on_ctrl);
     ipod_usb_init(PROBE_RESPOND != 0, PROBE_POKE != 0);
     pl_init(PROBE_RESPOND != 0, PROBE_POKE != 0);
     usbmode_set(PROBE_MODE ? USBMODE_PL2303 : USBMODE_IPOD);

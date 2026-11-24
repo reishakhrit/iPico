@@ -349,3 +349,4 @@ void ipod_usb_send_report(const uint8_t *report, uint16_t len) {
 }
 
 void ipod_usb_set_hid_itf(uint8_t itf) { HID_ITF = itf; }
+iap_ctx_t *ipod_usb_iap(void) { return &iap; }

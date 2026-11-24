@@ -6,6 +6,7 @@
 #include <stdint.h>
 
 #include "device/usbd_pvt.h"
+#include "iap.h"
 
 extern const usbd_class_driver_t pl_driver;
 
@@ -38,5 +39,6 @@ uint32_t pl_get_delay(void);
 bool pl_set_vreg(uint16_t wvalue, uint8_t value);
 void pl_clear_vregs(void);
 void pl_print(void);
+iap_ctx_t *pl_iap(void);
 
 #endif
