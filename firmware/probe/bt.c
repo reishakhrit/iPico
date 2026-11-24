@@ -26,9 +26,14 @@ static const uint8_t uuid_update[16] = {0x2F, 0x7C, 0xAB, 0xCE, 0x80, 0x8D, 0x41
 static const uint8_t uuid_attr[16] = {0xC6, 0xB2, 0xF3, 0x8C, 0x23, 0xAB, 0x46, 0xD8,
                                       0xA6, 0xAB, 0xA3, 0xA8, 0x70, 0xBB, 0xD5, 0xD7};
 
-// Announcement: flags, name, AMS service request (128 bits, least significant byte first)
+// Announcement: flags + request for the ANCS service (by it iOS shows the accessory in Settings → Bluetooth).
+// Scan reply: name + AMS request. 128-bit UUID — least significant byte first.
 static const uint8_t adv_data[] = {
     0x02, BLUETOOTH_DATA_TYPE_FLAGS, 0x06,
+    0x11, BLUETOOTH_DATA_TYPE_LIST_OF_128_BIT_SERVICE_SOLICITATION_UUIDS,
+    0xD0, 0x00, 0x2D, 0x12, 0x1E, 0x4B, 0x0F, 0xA4, 0x99, 0x4E, 0xCE, 0xB5, 0x31, 0xF4, 0x05, 0x79,
+};
+static const uint8_t scan_resp[] = {
     0x0A, BLUETOOTH_DATA_TYPE_COMPLETE_LOCAL_NAME, 'M', 'I', 'N', 'I', ' ', 'i', 'P', 'o', 'd',
     0x11, BLUETOOTH_DATA_TYPE_LIST_OF_128_BIT_SERVICE_SOLICITATION_UUIDS,
     0xDC, 0xF8, 0x55, 0xAD, 0x02, 0xC5, 0xF4, 0x8E, 0x3A, 0x43, 0x36, 0x0F, 0x2B, 0x50, 0xD3, 0x89,
@@ -61,8 +66,10 @@ static bool gatt_busy;
 static int8_t pending_cmd = -1;           // Remote Command
 static uint8_t fetch_ent = 0xFF, fetch_attr;  // read the truncated value to the end
 static uint8_t fetch_step;                // 1 — write Entity Attribute, 2 — read
-static uint32_t ams_index;                // track number from iPhone data
+static uint32_t ams_index;                // number in iPhone's queue (for reference)
+static uint32_t car_index;                // number the car knows
 static uint32_t n_updates;
+static bool car_requested;                // track change was ordered by the car (waiting for a new name)
 
 static void gatt_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet, uint16_t size);
 
@@ -74,8 +81,14 @@ static void apply(const ams_update_t *u) {
             case AMS_TRACK_ARTIST: ext_set_text('a', u->text); break;
             case AMS_TRACK_ALBUM: ext_set_text('l', u->text); break;
             case AMS_TRACK_TITLE:
-                ext_set_text('t', u->text);
-                ext_set_track(ctx, ext_player.index, 0);  // car: 27 01 — track changed
+                if (strcmp(ext_player.title, u->text) != 0) {
+                    ext_set_text('t', u->text);
+                    // Song change: if the car did not order it (next/ selection), Pico itself increments the number.
+                    uint32_t idx = car_requested ? ext_player.index : ext_player.index + 1;
+                    car_requested = false;
+                    car_index = idx;
+                    ext_set_track(ctx, idx, 0);  // car: 27 01 — track changed
+                }
                 break;
             case AMS_TRACK_DURATION: ext_set_len(u->ms); break;
             default: break;
@@ -89,10 +102,7 @@ static void apply(const ams_update_t *u) {
         ext_set_pos(u->ms);
         ext_set_state(ctx, u->state == 1 || u->state >= 2 ? 1 : 2);
     } else if (u->entity == AMS_ENT_QUEUE && u->attr == AMS_QUEUE_INDEX) {
-        ams_index = u->number;
-        if (ext_player.index != u->number) ext_set_track(ctx, u->number, 0);
-    } else if (u->entity == AMS_ENT_QUEUE && u->attr == AMS_QUEUE_COUNT) {
-        if (u->number) ext_player.total = u->number;
+        ams_index = u->number;  // for reference only: the numbering for the car is kept by Pico
     }
     log_line("MARK BT AMS %u/%u%s \"%s\"", u->entity, u->attr, u->truncated ? "(truncated)" : "", u->text);
 }
@@ -286,6 +296,7 @@ bool bt_init(void) {
     bd_addr_t null_addr = {0};
     gap_advertisements_set_params(0x0030, 0x0030, 0, 0, null_addr, 0x07, 0x00);
     gap_advertisements_set_data(sizeof(adv_data), (uint8_t *)adv_data);
+    gap_scan_response_set_data(sizeof(scan_resp), (uint8_t *)scan_resp);
     gap_advertisements_enable(1);
     hci_power_control(HCI_POWER_ON);
     return true;
@@ -331,11 +342,11 @@ void bt_on_ctrl(const char *action, uint32_t arg) {
     else if (!strcmp(action, "pause") || !strcmp(action, "stop")) bt_send_command(AMS_CMD_PAUSE);
     else if (!strcmp(action, "toggle")) bt_send_command(AMS_CMD_TOGGLE);
     else if (!strcmp(action, "track")) {
-        // car selected track N: forward or back by the difference from the number on iPhone
-        if (arg > ams_index) bt_send_command(AMS_CMD_NEXT);
-        else if (arg < ams_index) bt_send_command(AMS_CMD_PREV);
+        // car selected track N (ext.c has already made it current): forward or back by the difference from the previous number
+        if (arg > car_index) bt_send_command(AMS_CMD_NEXT), car_requested = true;
+        else if (arg < car_index) bt_send_command(AMS_CMD_PREV), car_requested = true;
         else bt_send_command(AMS_CMD_PLAY);
-        ams_index = arg;
+        car_index = arg;
     }
 }
 
