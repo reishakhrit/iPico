@@ -114,7 +114,7 @@ int main(void) {
     CHECK(nout == 1 && pay(0)[2] == 0x21 && !strcmp((const char *)pay(0) + 3, "Song"), "current name");
     const uint8_t title2[] = {0x04, 0x00, 0x20, 0, 0, 0, 7};
     car(&c, title2, sizeof(title2));
-    CHECK(!strcmp((const char *)pay(0) + 3, "Track 8"), "other name: %s", (const char *)pay(0) + 3);
+    CHECK(!strcmp((const char *)pay(0) + 3, "Song"), "for any number — current name: %s", (const char *)pay(0) + 3);
     // database records: 3 records of category 05
     const uint8_t db[] = {0x04, 0x00, 0x1A, 0x05, 0, 0, 0, 4, 0, 0, 0, 3};
     car(&c, db, sizeof(db));

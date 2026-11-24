@@ -28,11 +28,13 @@ static const char *map_cp(uint32_t cp) {
     if (cp >= 0x430 && cp <= 0x44F) return cyr_lower[cp - 0x430];
     if (cp == 0x401) return "E";
     if (cp == 0x451) return "e";
+    if (cp == 0xB7) return "-";
     if (cp >= 0xC0 && cp <= 0xFF) return latin1[cp - 0xC0];
     if (cp == 0x2018 || cp == 0x2019) return "'";
     if (cp == 0x201C || cp == 0x201D) return "\"";
     if (cp == 0x2013 || cp == 0x2014) return "-";
     if (cp == 0x2026) return "...";
+    if (cp == 0xB7 || cp == 0x2022) return "-";  // «·», «•»
     return "_";
 }
 

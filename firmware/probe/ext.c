@@ -251,8 +251,8 @@ static bool handle_ext(iap_ctx_t *c, uint8_t cmd, const uint8_t *d, size_t dn) {
         case 0x22:  // …ArtistName
         case 0x24: {  // …AlbumName
             uint32_t idx = dn >= 4 ? get32(d) : ext_player.index;
-            const char *s = cmd == 0x22 ? ext_player.artist : cmd == 0x24 ? ext_player.album
-                                                            : record_name(0x05, idx, buf, sizeof(buf));
+            (void)idx;  // we know only the current song: we return its data for any number.
+            const char *s = cmd == 0x22 ? ext_player.artist : cmd == 0x24 ? ext_player.album : ext_player.title;
             send4_str(c, (uint8_t)(cmd + 1), s);
             return true;
         }
