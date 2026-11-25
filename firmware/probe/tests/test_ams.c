@@ -37,6 +37,15 @@ int main(void) {
     ams_to_ascii((const uint8_t *)"Щщщщ", strlen("Щщщщ"), small, sizeof(small));
     CHECK(strlen(small) == 5, "ограничение длины: %s", small);
 
+    ams_to_ascii((const uint8_t *)"Chciałbym Łódź Żółć", strlen("Chciałbym Łódź Żółć"), o, sizeof(o));
+    CHECK(!strcmp(o, "Chcialbym Lodz Zolc"), "польский: %s", o);
+    ams_to_ascii((const uint8_t *)"Їжак Ґанок şeker ğ", strlen("Їжак Ґанок şeker ğ"), o, sizeof(o));
+    CHECK(!strcmp(o, "Yizhak Ganok seker g"), "укр./тур.: %s", o);
+    ams_to_ascii((const uint8_t *)"Σωκράτης", strlen("Σωκράτης"), o, sizeof(o));
+    CHECK(!strcmp(o, "Sokratis"), "греческий: %s", o);
+    ams_to_ascii((const uint8_t *)"שלום", strlen("שלום"), o, sizeof(o));
+    CHECK(!strcmp(o, "shlvm"), "иврит: %s", o);
+
     ams_update_t u;
     CHECK(upd("\x00\x01\x00", "1,1.000,123.456", &u) && u.state == 1 && u.ms == 123456, "PlaybackInfo: %d %lu",
           u.state, (unsigned long)u.ms);
