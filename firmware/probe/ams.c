@@ -8,33 +8,23 @@ const uint8_t ams_sub_queue[3] = {AMS_ENT_QUEUE, AMS_QUEUE_INDEX, AMS_QUEUE_COUN
 const uint8_t ams_sub_track[5] = {AMS_ENT_TRACK, AMS_TRACK_ARTIST, AMS_TRACK_ALBUM, AMS_TRACK_TITLE,
                                   AMS_TRACK_DURATION};
 
-// Cyrillic U+0410..U+044F and the letter Yo → Latin
-static const char *const cyr_upper[32] = {"A", "B", "V", "G", "D",  "E", "Zh", "Z",    "I", "Y", "K",
-                                          "L", "M", "N", "O", "P",  "R", "S",  "T",    "U", "F", "Kh",
-                                          "Ts", "Ch", "Sh", "Shch", "", "Y", "",  "E", "Yu", "Ya"};
-static const char *const cyr_lower[32] = {"a", "b", "v", "g", "d",  "e", "zh", "z",    "i", "y", "k",
-                                          "l", "m", "n", "o", "p",  "r", "s",  "t",    "u", "f", "kh",
-                                          "ts", "ch", "sh", "shch", "", "y", "",  "e", "yu", "ya"};
-
-// Latin 1 U+00C0..U+00FF → ASCII
-static const char *const latin1[64] = {
-    "A", "A", "A", "A", "Ae", "A", "AE", "C", "E", "E", "E", "E", "I", "I", "I", "I",
-    "D", "N", "O", "O", "O",  "O", "Oe", "x", "O", "U", "U", "U", "Ue", "Y", "Th", "ss",
-    "a", "a", "a", "a", "ae", "a", "ae", "c", "e", "e", "e", "e", "i", "i", "i", "i",
-    "d", "n", "o", "o", "o",  "o", "oe", "/", "o", "u", "u", "u", "ue", "y", "th", "y"};
+#include "ams_translit.h"
 
 static const char *map_cp(uint32_t cp) {
-    if (cp >= 0x410 && cp <= 0x42F) return cyr_upper[cp - 0x410];
-    if (cp >= 0x430 && cp <= 0x44F) return cyr_lower[cp - 0x430];
-    if (cp == 0x401) return "E";
-    if (cp == 0x451) return "e";
-    if (cp == 0xB7) return "-";
-    if (cp >= 0xC0 && cp <= 0xFF) return latin1[cp - 0xC0];
-    if (cp == 0x2018 || cp == 0x2019) return "'";
-    if (cp == 0x201C || cp == 0x201D) return "\"";
-    if (cp == 0x2013 || cp == 0x2014) return "-";
-    if (cp == 0x2026) return "...";
+    if (cp >= 0xC0 && cp <= 0x24F) return tr_latin[cp - 0xC0];
+    if (cp >= 0x400 && cp <= 0x45F) return tr_cyr[cp - 0x400];
+    if (cp == 0x490) return "G";  // Ґ
+    if (cp == 0x491) return "g";  // ґ
+    if (cp >= 0x386 && cp <= 0x3CE) return tr_greek[cp - 0x386];
+    if (cp >= 0x5D0 && cp <= 0x5EA) return tr_hebrew[cp - 0x5D0];
+    if (cp >= 0x591 && cp <= 0x5C7) return "";   // Hebrew vowel marks
+    if (cp >= 0x300 && cp <= 0x36F) return "";   // combining diacritics
     if (cp == 0xB7 || cp == 0x2022) return "-";  // «·», «•»
+    if (cp == 0x2018 || cp == 0x2019 || cp == 0xB4) return "'";
+    if (cp == 0x201C || cp == 0x201D || cp == 0xAB || cp == 0xBB) return "\"";
+    if (cp == 0x2013 || cp == 0x2014 || cp == 0x2010) return "-";
+    if (cp == 0x2026) return "...";
+    if (cp == 0xA0 || cp == 0x2009 || cp == 0x202F) return " ";
     return "_";
 }
 
