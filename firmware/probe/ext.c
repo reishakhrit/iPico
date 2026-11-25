@@ -6,6 +6,14 @@
 ext_player_t ext_player;
 static ext_ctrl_fn ctrl_cb;
 static uint64_t last_tick_us;
+static uint64_t now_cache_us;  // the last time from ext_tick
+
+// Track change on a car command: as in espod — ACK "executed" (06), and "ready" and 27 01 —
+// when the new name (ext_set_track) arrives or after PENDING_MS.
+#define PENDING_MS 1500
+static bool pend;
+static uint8_t pend_cmd;
+static uint64_t pend_deadline_us;
 
 // The order of GetAccessoryInfo requests after IdentifyDeviceLingoes (as in espod).
 static const uint8_t acc_types[] = {0x00, 0x01, 0x04, 0x05, 0x06, 0x07};
@@ -86,6 +94,22 @@ static void notify_pos(iap_ctx_t *c) {
     uint8_t d[5] = {0x04};
     put32(d + 1, ext_player.pos_ms);
     send4(c, 0x27, d, 5);
+}
+
+static void pending_start(iap_ctx_t *c, uint8_t cmd) {
+    uint8_t d[6] = {0x06, cmd};  // ACK "executed": status 06, command (1 byte), wait time in ms
+    put32(d + 2, PENDING_MS);
+    send4(c, 0x01, d, 6);
+    pend = true;
+    pend_cmd = cmd;
+    pend_deadline_us = now_cache_us + (uint64_t)PENDING_MS * 1000;
+}
+
+static void pending_finish(iap_ctx_t *c) {
+    if (!pend) return;
+    pend = false;
+    ack4(c, 0x00, pend_cmd);
+    notify_track(c);
 }
 
 static void ctrl(const char *action, uint32_t arg) {
@@ -265,18 +289,19 @@ static bool handle_ext(iap_ctx_t *c, uint8_t cmd, const uint8_t *d, size_t dn) {
             // Like a real iPod: the selected track immediately becomes current and plays.
             // title and artist will be inserted by the bridge (meta), the car gets 27 01.
             uint32_t idx = dn >= 4 ? get32(d) : 0;
-            ack4(c, 0x00, cmd);
             ext_player.index = idx;
             ext_player.pos_ms = 0;
             ext_player.state = 1;
-            notify_track(c);
+            pending_start(c, cmd);  // “ready” — when the phone sends a new name
             ctrl("track", idx);
             return true;
         }
         case 0x29: {  // PlayControl
             if (dn < 1) break;
             uint8_t code = d[0];
-            ack4(c, 0x00, cmd);
+            bool change = code == 0x03 || code == 0x08 || code == 0x04 || code == 0x09;
+            if (change) pending_start(c, cmd);
+            else ack4(c, 0x00, cmd);
             switch (code) {
                 case 0x01: ext_player.state = ext_player.state == 1 ? 2 : 1; ctrl("toggle", code); break;  // the phone knows its own state
                 case 0x02: ext_player.state = 0; ctrl("stop", code); break;
@@ -285,7 +310,6 @@ static bool handle_ext(iap_ctx_t *c, uint8_t cmd, const uint8_t *d, size_t dn) {
                     ext_player.index = ext_player.total ? (ext_player.index + 1) % ext_player.total : ext_player.index + 1;
                     ext_player.pos_ms = 0;
                     ext_player.state = 1;
-                    notify_track(c);
                     ctrl("track", ext_player.index);
                     break;
                 case 0x04:
@@ -293,7 +317,6 @@ static bool handle_ext(iap_ctx_t *c, uint8_t cmd, const uint8_t *d, size_t dn) {
                     ext_player.index = ext_player.index ? ext_player.index - 1 : (ext_player.total ? ext_player.total - 1 : 0);
                     ext_player.pos_ms = 0;
                     ext_player.state = 1;
-                    notify_track(c);
                     ctrl("track", ext_player.index);
                     break;
                 case 0x0A: ext_player.state = 1; ctrl("play", code); break;
@@ -353,6 +376,8 @@ bool ext_handle(iap_ctx_t *ctx, const uint8_t *p, size_t n) {
 }
 
 void ext_tick(iap_ctx_t *ctx, uint64_t now_us) {
+    now_cache_us = now_us;
+    if (pend && now_us >= pend_deadline_us) pending_finish(ctx);  // The name did not arrive — still “ready”
     if (now_us - last_tick_us < 1000000) return;
     uint64_t dt = last_tick_us ? (now_us - last_tick_us) / 1000 : 0;
     last_tick_us = now_us;
@@ -384,5 +409,6 @@ void ext_set_track(iap_ctx_t *ctx, uint32_t index, uint32_t total) {
     ext_player.index = index;
     if (total) ext_player.total = total;
     ext_player.pos_ms = 0;
-    if (ext_player.ext_mode) notify_track(ctx);
+    if (pend) pending_finish(ctx);  // car waited: "ready" + 27 01 with a new name
+    else if (ext_player.ext_mode) notify_track(ctx);
 }
