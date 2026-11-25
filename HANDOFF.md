@@ -168,3 +168,4 @@ Rule examples: `rule 00 13 => 00 02 04 13` (ACK with status 04), `rule 00 13 => 
 - Final test after the night/alarm with the new firmware: Pico 0,85 s, "cable" 2,1 s, AMS 3,0 s, iPod mode 5,4 s, the head unit itself started playback — **source iPod, music plays**.
 - Firmware without a UART module: "touch at 1200 baud" on the Pico's own port (`stty -f /dev/cu.usbserial-XXXX 1200`) → BOOTSEL mode.
 - Risk to note: the head unit starts playback with the "switch" command (01); If the phone is already playing, the head unit may pause it. If this happens, turn the first 01 after the start into Play.
+- 25.11, a repeat after the USB was de-energized (about 3 min after the alarm): the car was opened — Pico 0,85 s, phone over BLE 2,2 s, iPod mode 5,4 s (still before the ignition), no music; Started with the iPod source, and the music played together with the head unit. **Stage H passed.**
