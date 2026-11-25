@@ -17,7 +17,7 @@ void ext_init(ext_ctrl_fn ctrl) {
     strcpy(ext_player.album, "Probe");
     strcpy(ext_player.genre, "Genre");
     ext_player.len_ms = 180000;
-    ext_player.total = 3000;
+    ext_player.total = 10;  // too few: the car reads the titles of all tracks when getting acquainted (3000 — 2 minutes of “loading”)
     ext_player.repeat = 2;
     ctrl_cb = ctrl;
 }
@@ -281,8 +281,8 @@ static bool handle_ext(iap_ctx_t *c, uint8_t cmd, const uint8_t *d, size_t dn) {
                 case 0x01: ext_player.state = ext_player.state == 1 ? 2 : 1; ctrl("toggle", code); break;  // the phone knows its own state
                 case 0x02: ext_player.state = 0; ctrl("stop", code); break;
                 case 0x03:
-                case 0x08:  // next track
-                    ext_player.index++;
+                case 0x08:  // Next track (cyclic)
+                    ext_player.index = ext_player.total ? (ext_player.index + 1) % ext_player.total : ext_player.index + 1;
                     ext_player.pos_ms = 0;
                     ext_player.state = 1;
                     notify_track(c);
@@ -290,7 +290,7 @@ static bool handle_ext(iap_ctx_t *c, uint8_t cmd, const uint8_t *d, size_t dn) {
                     break;
                 case 0x04:
                 case 0x09:  // previous track
-                    if (ext_player.index) ext_player.index--;
+                    ext_player.index = ext_player.index ? ext_player.index - 1 : (ext_player.total ? ext_player.total - 1 : 0);
                     ext_player.pos_ms = 0;
                     ext_player.state = 1;
                     notify_track(c);

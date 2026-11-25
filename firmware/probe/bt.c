@@ -84,7 +84,8 @@ static void apply(const ams_update_t *u) {
                 if (strcmp(ext_player.title, u->text) != 0) {
                     ext_set_text('t', u->text);
                     // Song change: if the car did not order it (next/ selection), Pico itself increments the number.
-                    uint32_t idx = car_requested ? ext_player.index : ext_player.index + 1;
+                    uint32_t idx = ext_player.index;
+                    if (!car_requested) idx = ext_player.total ? (idx + 1) % ext_player.total : idx + 1;
                     car_requested = false;
                     car_index = idx;
                     ext_set_track(ctx, idx, 0);  // car: 27 01 — track changed
@@ -343,8 +344,13 @@ void bt_on_ctrl(const char *action, uint32_t arg) {
     else if (!strcmp(action, "toggle")) bt_send_command(AMS_CMD_TOGGLE);
     else if (!strcmp(action, "track")) {
         // car selected track N (ext.c has already made it current): forward or back by the difference from the previous number
-        if (arg > car_index) bt_send_command(AMS_CMD_NEXT), car_requested = true;
-        else if (arg < car_index) bt_send_command(AMS_CMD_PREV), car_requested = true;
+        // Numbers cycle (0 … total-1): last → 0 is “forward”, 0 → last is “back”
+        uint32_t last = ext_player.total ? ext_player.total - 1 : 0;
+        bool next = (arg == car_index + 1) || (car_index == last && arg == 0);
+        bool prev = (arg + 1 == car_index) || (car_index == 0 && arg == last);
+        if (next) bt_send_command(AMS_CMD_NEXT), car_requested = true;
+        else if (prev) bt_send_command(AMS_CMD_PREV), car_requested = true;
+        else if (arg != car_index) bt_send_command(arg > car_index ? AMS_CMD_NEXT : AMS_CMD_PREV), car_requested = true;
         else bt_send_command(AMS_CMD_PLAY);
         car_index = arg;
     }
