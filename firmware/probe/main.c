@@ -8,6 +8,7 @@
 #include "ext.h"
 #include "ipod_usb.h"
 #include "log.h"
+#include "hardware/watchdog.h"
 #include "pico/stdlib.h"
 #include "pl2303.h"
 #include "rules.h"
@@ -42,6 +43,7 @@ static void on_ctrl(const char *action, uint32_t arg) {
 
 int main(void) {
     log_init();
+    bool wd_reset = watchdog_caused_reboot();
     log_line("==== iPod probe %s | build %s %s | UART 115200 | help — list of commands ====", PROBE_NAME, __DATE__,
              __TIME__);
     rules_init(clock_us);
@@ -53,14 +55,19 @@ int main(void) {
     // Startup script from flash: executed before USB starts, so mode/ descriptors take effect immediately.
     console_load_boot();
     console_run_boot();
+    if (wd_reset) log_line("MARK WATCHDOG: last launch hung — restart by watchdog timer");
     log_line("USB start: mode=%s respond=%d poke=%d", usbmode_name(), usbmode_get_respond(), usbmode_get_poke());
     tud_init(0);
 #if PROBE_BT
     bt_init();
 #endif
 
+    // Watchdog timer: if the main loop stalls for longer than 3 s (for example, after a power failure)
+    // when the ignition is turned off), Pico restarts itself.
+    watchdog_enable(3000, true);
     uint64_t next_alive = time_us_64() + 5000000;
     while (true) {
+        watchdog_update();
         tud_task();
         usbmode_task();
         console_task();
