@@ -11,6 +11,7 @@
 
 #include "iap.h"
 #include "log.h"
+#include "pico/bootrom.h"
 #include "pico/time.h"
 #include "ext.h"
 #include "rules.h"
@@ -135,6 +136,7 @@ static uint32_t reply_delay_us = 30000;
 static uint64_t tx_not_before;
 
 static bool poke_enabled;
+static bool bootsel_request;
 
 static void serial_send(const uint8_t *data, uint16_t len) {
     log_trace('}', data, len);  // "}" — bytes from the probe radio
@@ -166,6 +168,12 @@ static bool send_line_state(void) {
 }
 
 void pl_task(void) {
+    if (bootsel_request) {
+        log_line("MARK 1200 baud: reboot to BOOTSEL");
+        uint64_t until = time_us_64() + 200000;
+        while (time_us_64() < until) log_flush();
+        reset_usb_boot(0, 0);
+    }
     if (tx_busy || txf_tail == txf_head || !eps_open || !tud_ready()) return;
     if (time_us_64() < tx_not_before) return;
     uint32_t n = txf_head - txf_tail;
@@ -238,6 +246,9 @@ static bool drv_control_xfer_cb(uint8_t rhport, uint8_t stage, const tusb_contro
                                 (uint32_t)line_coding[2] << 16 | (uint32_t)line_coding[3] << 24;
                 log_line("MARK SET_LINE_CODING baud=%lu stop=%u parity=%u bits=%u", (unsigned long)baud,
                          line_coding[4], line_coding[5], line_coding[6]);
+                // “Touch 1200 baud” (like Arduino): open the Pico port at 1200 — enter firmware mode
+                // without UART module and without button: stty -f /dev/cu.usbserial-XXXX 1200
+                if (baud == 1200) bootsel_request = true;
             }
             return true;
         case 0x21:  // GET_LINE_CODING
