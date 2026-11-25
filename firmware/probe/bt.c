@@ -69,7 +69,8 @@ static uint8_t fetch_step;                // 1 — write Entity Attribute, 2 —
 static uint32_t ams_index;                // number in iPhone's queue (for reference)
 static uint32_t car_index;                // number the car knows
 static uint32_t n_updates;
-static bool car_requested;                // track change was ordered by the car (waiting for a new name)
+static bool car_requested;
+static bool autoplay;                     // when the phone connects, send Play at once // the track change was ordered by the car (waiting for the new name)
 
 static void gatt_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet, uint16_t size);
 
@@ -215,6 +216,10 @@ static void gatt_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet,
                 case ST_W_REG_TRACK:
                     st = ST_READY;
                     log_line("MARK BT AMS is connected: names and buttons work");
+                    if (autoplay) {
+                        pending_cmd = AMS_CMD_PLAY;  // The last-played app will be started.
+                        log_line("MARK BT autoplay: Play");
+                    }
                     break;
                 default: break;
             }
@@ -357,8 +362,8 @@ void bt_on_ctrl(const char *action, uint32_t arg) {
 }
 
 void bt_status(void) {
-    log_line("BT state=%d con=%s ams=%s updates=%lu index=%lu", st, con == HCI_CON_HANDLE_INVALID ? "no" : "available",
-             st == ST_READY ? "ready" : "no", (unsigned long)n_updates, (unsigned long)ams_index);
+    log_line("BT state=%d con=%s ams=%s autoplay=%d updates=%lu index=%lu", st, con == HCI_CON_HANDLE_INVALID ? "no" : "available",
+             st == ST_READY ? "ready" : "no", autoplay, (unsigned long)n_updates, (unsigned long)ams_index);
 }
 
 void bt_forget(void) {
@@ -366,3 +371,6 @@ void bt_forget(void) {
     if (con != HCI_CON_HANDLE_INVALID) gap_disconnect(con);
     log_line("MARK BT pairing erased");
 }
+
+void bt_set_autoplay(bool on) { autoplay = on; }
+bool bt_get_autoplay(void) { return autoplay; }

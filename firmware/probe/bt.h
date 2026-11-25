@@ -11,6 +11,8 @@ void bt_task(void);                               // in the main loop
 void bt_on_ctrl(const char *action, uint32_t arg);  // car button (from ext.c)
 void bt_status(void);                             // status line to the log
 void bt_forget(void);                             // erase pairings
-bool bt_send_command(uint8_t cmd);                // AMS Remote Command (0 play … 4 prev)
+bool bt_send_command(uint8_t cmd);
+void bt_set_autoplay(bool on);  // Play on each phone connection
+bool bt_get_autoplay(void);                // AMS Remote Command (0 play … 4 prev)
 
 #endif
