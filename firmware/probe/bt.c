@@ -69,10 +69,21 @@ static uint8_t fetch_step;                // 1 — write Entity Attribute, 2 —
 static uint32_t ams_index;                // number in iPhone's queue (for reference)
 static uint32_t car_index;                // number the car knows
 static uint32_t n_updates;
-static bool car_requested;
-static bool autoplay;                     // when the phone connects, send Play at once // the track change was ordered by the car (waiting for the new name)
+static bool car_requested;                // track change was ordered by the car (waiting for a new name)
+static bool autoplay;                     // Play when iPod mode is switched on (bt autoplay on)
 
 static void gatt_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet, uint16_t size);
+
+// Autostart: Play — only when the head unit has switched on iPod mode (car ignition on, iPod source)
+// The phone is connected; once for each time the mode is turned on. Otherwise the phone will play in your pocket.
+// when the car is opened.
+static bool autoplay_done;
+static void try_autoplay(void) {
+    if (!autoplay || autoplay_done || !ext_player.ext_mode || st != ST_READY) return;
+    autoplay_done = true;
+    pending_cmd = AMS_CMD_PLAY;  // The last-played app will be started.
+    log_line("MARK BT autoplay: Play (iPod mode enabled)");
+}
 
 static void apply(const ams_update_t *u) {
     iap_ctx_t *ctx = usbmode_iap();
@@ -216,10 +227,7 @@ static void gatt_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet,
                 case ST_W_REG_TRACK:
                     st = ST_READY;
                     log_line("MARK BT AMS is connected: names and buttons work");
-                    if (autoplay) {
-                        pending_cmd = AMS_CMD_PLAY;  // The last-played app will be started.
-                        log_line("MARK BT autoplay: Play");
-                    }
+                    try_autoplay();
                     break;
                 default: break;
             }
@@ -344,6 +352,14 @@ bool bt_send_command(uint8_t cmd) {
 }
 
 void bt_on_ctrl(const char *action, uint32_t arg) {
+    if (!strcmp(action, "ext_on")) {
+        try_autoplay();
+        return;
+    }
+    if (!strcmp(action, "ext_off")) {
+        autoplay_done = false;  // The next time the mode is turned on — auto-run again
+        return;
+    }
     if (!strcmp(action, "play")) bt_send_command(AMS_CMD_PLAY);
     else if (!strcmp(action, "pause") || !strcmp(action, "stop")) bt_send_command(AMS_CMD_PAUSE);
     else if (!strcmp(action, "toggle")) bt_send_command(AMS_CMD_TOGGLE);
