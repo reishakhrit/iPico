@@ -158,3 +158,9 @@ Rule examples: `rule 00 13 => 00 02 04 13` (ACK with status 04), `rule 00 13 => 
 - Launch scenario in flash Pico: `quiet on`, `mode pl2303`, and `lines 01`.
 - Not flashed: the track selection fix (`b0591f6`) is held by the owner's decision, because the scheme with the Mac is temporary.
 - Next stage: Bluetooth (A2DP sink + AVRCP) in the Pico 2 W and the PCM5102 DAC → AUX. **The DAC must be ordered.**
+
+## Stage H (24–25.11.2026): Bluetooth LE (AMS) — the phone without control wires, sound by wire
+- `firmware/probe/bt.c` + `ams.c`: Pico is a BLE accessory "MINI iPod" (the ANCS request is in the advertisement; the name and AMS are in the scan response); LE only, without HFP/A2DP). Just Works pairing with bonding; AMS: title/artist/album/duration/position/state → car; Buttons of the car → iPhone (next, prev, toggle). Checked in the car with Spotify: the name on the display, "forward" works, "back" is a restriction of free Spotify, pause is pressing the volume knob (PlayControl 01 → AMS toggle).
+- The launch script is moved to the 4th sector from the end (the last one is lost when a UF2 is flashed; the Bluetooth keys are in front of it).
+- **The failure "iPod did not appear after the night" (25.11) was analyzed from the log:** after the introduction, the car reads the names of ALL tracks one by one (`04:0020` in a row, ~33 ms per track), while the Pico reported 3000 tracks (as espod does) → "loading" for about 2 minutes, and the iPod did not appear in the menu. With `meta track 0 10` (10 tracks), iPod appears immediately. Recorded in the launch script: `quiet on`, `lines 01`, and `meta track 0 10`.
+- Still open in the firmware: with 10 tracks, the "next" number after 9 is 0 (wraps around); `bt_on_ctrl` should count 9→0 as "forward" and 0→9 as "back". Flash with the Pico connected directly to the Mac (the hub is unreliable).
