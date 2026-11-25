@@ -12,7 +12,7 @@ void bt_on_ctrl(const char *action, uint32_t arg);  // car button (from ext.c)
 void bt_status(void);                             // status line to the log
 void bt_forget(void);                             // erase pairings
 bool bt_send_command(uint8_t cmd);
-void bt_set_autoplay(bool on);  // Play on each phone connection
+void bt_set_autoplay(bool on);  // Play when the head unit switched on iPod mode and the phone is connected
 bool bt_get_autoplay(void);                // AMS Remote Command (0 play … 4 prev)
 
 #endif
