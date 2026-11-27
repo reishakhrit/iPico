@@ -4,3 +4,5 @@ build/
 private/
 # UART Logs (may contain a radio certificate - decide before publication)
 logs/
+
+__pycache__/
