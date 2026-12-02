@@ -23,6 +23,11 @@ static volatile uint32_t head;  // record
 static volatile uint32_t tail;  // read
 static volatile uint32_t dropped;
 static volatile uint32_t dropped_reported;
+static volatile uint32_t tail_ble;  // read for BLE (separate from UART)
+static volatile bool ble_on;
+#define INJ_SIZE 256  // power of two
+static volatile uint8_t inj[INJ_SIZE];
+static volatile uint32_t inj_head, inj_tail;
 static bool quiet;  // do not write detailed TinyUSB debugging
 
 void log_set_quiet(bool on) { quiet = on; }
@@ -111,4 +116,38 @@ void log_flush(void) {
 
 uint32_t log_dropped(void) { return dropped; }
 
-int log_getc(void) { return uart_is_readable(LOG_UART) ? (int)uart_getc(LOG_UART) : -1; }
+int log_getc(void) {
+    if (inj_tail != inj_head) return inj[inj_tail++ & (INJ_SIZE - 1)];
+    return uart_is_readable(LOG_UART) ? (int)uart_getc(LOG_UART) : -1;
+}
+
+void log_inject(const uint8_t *data, uint16_t len) {
+    for (uint16_t i = 0; i < len; i++) {
+        if (inj_head - inj_tail >= INJ_SIZE) break;  // Overflow: excess discarded
+        inj[inj_head & (INJ_SIZE - 1)] = data[i];
+        inj_head++;
+    }
+}
+
+void log_ble_attach(bool on) {
+    uint32_t h = head;
+    tail_ble = h >= 4096 ? h - 4096 : 0;  // last 4 KB of history
+    ble_on = on;
+}
+
+// The data window not yet overwritten by writing: [head - SIZE, head). A lagging client skips old data.
+static uint32_t ble_lo(uint32_t h) { return h > LOG_BUF_SIZE ? h - LOG_BUF_SIZE : 0; }
+
+bool log_ble_pending(void) { return ble_on && tail_ble != head; }
+
+uint16_t log_ble_read(uint8_t *out, uint16_t max) {
+    uint32_t h = head;
+    uint32_t t = tail_ble;
+    uint32_t lo = ble_lo(h);
+    if ((int32_t)(t - lo) < 0) t = lo;
+    uint32_t n = h - t;
+    if (n > max) n = max;
+    for (uint32_t i = 0; i < n; i++) out[i] = (uint8_t)buf[(t + i) & (LOG_BUF_SIZE - 1)];
+    tail_ble = t + n;
+    return (uint16_t)n;
+}

@@ -1,6 +1,7 @@
 #include "console.h"
 #include "ext.h"
 #if PROBE_BT
+#include "audio_out.h"
 #include "bt.h"
 #endif
 
@@ -62,6 +63,8 @@ static bool parse_hexnum(const char *a, unsigned long max, unsigned long *v) {
 
 static void help(void) {
     log_line("HELP general: status | mode ipod|pl2303|combo | reconnect [ms] | bootsel | quiet on|off | respond on|off");
+    log_line("HELP Bluetooth Log: tools/blelog.py on Mac connects to MINI iPod (Nordic UART service); lines typed there are the same commands");
+    log_line("HELP sound: audio (state) | pins (I2S pin check) | pat <hex>|off (ring = constant word) | tone <Hz>|0 (test: sine into I2S without Bluetooth) | vol <0..100> | amp 0|1|z (GP22 of the Audio Pack board by hand; z — release)");
     log_line("HELP bt: bt [status] | bt forget | bt autoplay on|off | bt cmd <0 play,1 pause,2 toggle,3 next,4 prev>;  iAP: mini on|off | meta [field value] | poke on|off | id | send <hex lingo cmd …> | raw <hex bytes as is>");
     log_line("HELP rules: rule <prefix> => <packet> [| <packet>…] [delay <ms>] [once] [+std] | rule list|del <n>|clear");
     log_line("HELP descriptors: vid|pid|bcd|bcdusb <hex> | serial on|off|<text> | str <n> <text>");
@@ -284,6 +287,26 @@ void console_exec(const char *text) {
         else if (!strncmp(arg, "cmd ", 4)) log_line(bt_send_command((uint8_t)atoi(arg + 4)) ? "CMD ok bt cmd" : "CMD error: AMS is not ready");
         else bt_status();
 #endif
+    } else if (!strcmp(cmd, "audio")) {
+        audio_out_status();
+    } else if (!strcmp(cmd, "pat") && *arg) {
+        unsigned long pv = 0;
+        if (!strcmp(arg, "off")) audio_out_pattern(false, 0);
+        else if (parse_hexnum(arg, 0xFFFFFFFFu, &pv)) audio_out_pattern(true, (uint32_t)pv);
+        else log_line("CMD error: pat <hex word> | pat off");
+    } else if (!strcmp(cmd, "scan")) {
+        audio_out_scan();
+    } else if (!strcmp(cmd, "p22")) {
+        audio_out_probe22();
+    } else if (!strcmp(cmd, "pins")) {
+        audio_out_pins();
+    } else if (!strcmp(cmd, "tone") && *arg) {
+        audio_out_tone((uint32_t)atoi(arg));
+    } else if (!strcmp(cmd, "vol") && *arg) {
+        audio_out_set_volume((uint32_t)atoi(arg));
+        log_line("CMD ok vol=%lu%%", (unsigned long)audio_out_get_volume());
+    } else if (!strcmp(cmd, "amp") && (!strcmp(arg, "0") || !strcmp(arg, "1") || !strcmp(arg, "z"))) {
+        audio_out_amp(arg[0] == 'z' ? -1 : arg[0] == '1');
     } else if (!strcmp(cmd, "meta")) {
         meta_cmd(arg);
     } else if (!strcmp(cmd, "rule")) {

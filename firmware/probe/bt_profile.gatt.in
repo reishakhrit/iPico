@@ -1,7 +1,10 @@
 PRIMARY_SERVICE, GAP_SERVICE
-CHARACTERISTIC, GAP_DEVICE_NAME, READ, "MINI iPod"
+CHARACTERISTIC, GAP_DEVICE_NAME, READ, "@BT_NAME@"
 // Appearance: Generic Media Player = 0x0280 (not headset or telephony)
 CHARACTERISTIC, GAP_APPEARANCE, READ, 80 02
 
 PRIMARY_SERVICE, GATT_SERVICE
 CHARACTERISTIC, GATT_DATABASE_HASH, READ,
+
+// Log and console over Bluetooth LE: Nordic UART service (RX - Pico commands, TX - Mac log)
+#import <nordic_spp_service.gatt>

@@ -3,6 +3,8 @@
 // Defaults are set at build time (targets in CMakeLists.txt); the flash startup script overrides them.
 #include "console.h"
 #if PROBE_BT
+#include "a2dp.h"
+#include "audio_out.h"
 #include "bt.h"
 #endif
 #include "ext.h"
@@ -59,6 +61,7 @@ int main(void) {
     log_line("USB start: mode=%s respond=%d poke=%d", usbmode_name(), usbmode_get_respond(), usbmode_get_poke());
     tud_init(0);
 #if PROBE_BT
+    audio_out_init();  // I2S on Pico Audio Pack: Silence as long as there is no flow
     bt_init();
 #endif
 
@@ -66,15 +69,43 @@ int main(void) {
     // when the ignition is turned off), Pico restarts itself.
     watchdog_enable(3000, true);
     uint64_t next_alive = time_us_64() + 5000000;
+#if PROBE_BT
+    // main loop metrics and STAT output every 10 s
+    uint64_t next_stat = time_us_64() + 10000000, stat_start = time_us_64();
+    uint32_t t_prev = time_us_32(), loop_n = 0, loop_max = 0, loop_slow = 0;
+    uint64_t loop_sum = 0;
+#endif
     while (true) {
+#if PROBE_BT
+        uint32_t t_now = time_us_32();
+        uint32_t gap = t_now - t_prev;  // duration of the previous loop pass
+        t_prev = t_now;
+        loop_n++;
+        loop_sum += gap;
+        if (gap > loop_max) loop_max = gap;
+        if (gap > 20000) loop_slow++;
+#endif
         watchdog_update();
         tud_task();
         usbmode_task();
         console_task();
 #if PROBE_BT
         bt_task();
+        audio_out_task();
 #endif
         log_flush();
+#if PROBE_BT
+        if (time_us_64() >= next_stat) {
+            uint64_t now64 = time_us_64();
+            a2dp_stat_print((uint32_t)(now64 - stat_start), loop_n, loop_n ? (uint32_t)(loop_sum / loop_n) : 0, loop_max,
+                            loop_slow);
+            audio_out_stat_print();
+            stat_start = now64;
+            next_stat = now64 + 10000000;
+            loop_n = loop_max = loop_slow = 0;
+            loop_sum = 0;
+        }
+#endif
         if (time_us_64() >= next_alive) {
             next_alive += 5000000;
             uint32_t rx, tx, drop;
