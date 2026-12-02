@@ -54,8 +54,17 @@ probe_target(probe_respond 0 1 0)
 probe_target(probe_ident   0 1 1)
 probe_target(probe_pl2303  1 1 0)
 
-# Bluetooth LE (Apple Media Service) — only in probe_uni: names and buttons from the iPhone without wires.
-target_sources(probe_uni PRIVATE bt.c)
-target_compile_definitions(probe_uni PRIVATE PROBE_BT=1 CYW43_LWIP=0)  # polling from the main loop, without lwIP
-target_link_libraries(probe_uni PRIVATE pico_cyw43_arch_poll pico_btstack_ble pico_btstack_cyw43)
-pico_btstack_make_gatt_header(probe_uni PRIVATE "${CMAKE_CURRENT_LIST_DIR}/bt_profile.gatt")
+# Bluetooth in probe_uni: LE (Apple Media Service + a log over the Nordic UART service) and Classic (A2DP → I2S audio only).
+# The name over the air and in GATT is set by BT_NAME: it is "MINI iPod" everywhere, so that the iPhone does not get confused.
+function(probe_bt NAME BT_NAME)
+    target_sources(${NAME} PRIVATE bt.c a2dp.c audio_ring.c audio_out.c)
+    target_compile_definitions(${NAME} PRIVATE PROBE_BT=1 CYW43_LWIP=0 PROBE_BT_NAME="${BT_NAME}")  # polling from the main loop, without lwIP
+    target_link_libraries(${NAME} PRIVATE pico_cyw43_arch_poll pico_btstack_ble pico_btstack_classic pico_btstack_sbc_decoder
+        pico_btstack_cyw43 hardware_pio hardware_dma)
+    pico_generate_pio_header(${NAME} ${CMAKE_CURRENT_LIST_DIR}/i2s_out.pio)
+    set(GATT_DIR ${CMAKE_CURRENT_BINARY_DIR}/gatt_${NAME})
+    configure_file(${CMAKE_CURRENT_LIST_DIR}/bt_profile.gatt.in ${GATT_DIR}/bt_profile.gatt @ONLY)
+    pico_btstack_make_gatt_header(${NAME} PRIVATE "${GATT_DIR}/bt_profile.gatt")
+endfunction()
+
+probe_bt(probe_uni "MINI iPod")

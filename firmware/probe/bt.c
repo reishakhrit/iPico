@@ -7,7 +7,9 @@
 
 #include <string.h>
 
+#include "a2dp.h"
 #include "ams.h"
+#include "ble/gatt-service/nordic_spp_service_server.h"
 #include "btstack.h"
 #include "ext.h"
 #include "log.h"
@@ -33,11 +35,33 @@ static const uint8_t adv_data[] = {
     0x11, BLUETOOTH_DATA_TYPE_LIST_OF_128_BIT_SERVICE_SOLICITATION_UUIDS,
     0xD0, 0x00, 0x2D, 0x12, 0x1E, 0x4B, 0x0F, 0xA4, 0x99, 0x4E, 0xCE, 0xB5, 0x31, 0xF4, 0x05, 0x79,
 };
-static const uint8_t scan_resp[] = {
-    0x0A, BLUETOOTH_DATA_TYPE_COMPLETE_LOCAL_NAME, 'M', 'I', 'N', 'I', ' ', 'i', 'P', 'o', 'd',
-    0x11, BLUETOOTH_DATA_TYPE_LIST_OF_128_BIT_SERVICE_SOLICITATION_UUIDS,
-    0xDC, 0xF8, 0x55, 0xAD, 0x02, 0xC5, 0xF4, 0x8E, 0x3A, 0x43, 0x36, 0x0F, 0x2B, 0x50, 0xD3, 0x89,
-};
+// The name is set at build time (PROBE_BT_NAME): “MINI iPod” in the music firmware, “pico-debug” in the debug one.
+#ifndef PROBE_BT_NAME
+#define PROBE_BT_NAME "MINI iPod"
+#endif
+static uint8_t scan_resp[31];
+static uint8_t scan_resp_len;
+static void build_scan_resp(void) {
+    static const uint8_t ams_uuid[16] = {0xDC, 0xF8, 0x55, 0xAD, 0x02, 0xC5, 0xF4, 0x8E,
+                                         0x3A, 0x43, 0x36, 0x0F, 0x2B, 0x50, 0xD3, 0x89};
+    uint8_t n = (uint8_t)strlen(PROBE_BT_NAME);
+    if (n > 11) n = 11;  // the 31 bytes fit the name and an AMS request (18 bytes)
+    uint8_t i = 0;
+    scan_resp[i++] = (uint8_t)(n + 1);
+    scan_resp[i++] = BLUETOOTH_DATA_TYPE_COMPLETE_LOCAL_NAME;
+    memcpy(&scan_resp[i], PROBE_BT_NAME, n);
+    i += n;
+    scan_resp[i++] = 0x11;
+    scan_resp[i++] = BLUETOOTH_DATA_TYPE_LIST_OF_128_BIT_SERVICE_SOLICITATION_UUIDS;
+    memcpy(&scan_resp[i], ams_uuid, 16);
+    i += 16;
+    scan_resp_len = i;
+}
+
+// LE connection interval we request (units of 1,25 ms): 100–150 ms. Short phone and log intervals take up air time,
+// and A2DP audio packets are lost (see STAT metrics: packet loss and pauses).
+#define LE_INTERVAL_MIN 80
+#define LE_INTERVAL_MAX 120
 
 typedef enum {
     ST_OFF,
@@ -53,7 +77,16 @@ typedef enum {
 } bt_state_t;
 
 static bt_state_t st = ST_OFF;
-static hci_con_handle_t con = HCI_CON_HANDLE_INVALID;
+static hci_con_handle_t con = HCI_CON_HANDLE_INVALID;      // phone (AMS)
+static hci_con_handle_t log_con = HCI_CON_HANDLE_INVALID;  // Mac: log and console over the Nordic UART service
+static bool log_sub;                                       // Mac subscribed to the log (notifications enabled)
+static hci_con_handle_t cand = HCI_CON_HANDLE_INVALID;     // a new connection, whose it is (phone or Mac) — is not yet clear
+static uint32_t cand_deadline_ms;
+#define CAND_WAIT_MS 1000  // we wait this long for the log subscription before we count the connection as the phone and ask for pairing
+static btstack_context_callback_registration_t nus_req;
+static bool nus_req_pending;
+static uint32_t nus_sent;
+static bool adv_slow;  // advertising 1 s while the phone is connected (30 ms of ads took air from the sound)
 static bool service_found;
 static gatt_client_service_t svc;
 static gatt_client_characteristic_t ch_remote, ch_update, ch_attr;
@@ -227,6 +260,8 @@ static void gatt_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet,
                 case ST_W_REG_TRACK:
                     st = ST_READY;
                     log_line("MARK BT AMS is connected: names and buttons work");
+                    // AMS needs rare exchanges: request a long connection interval, so as not to take air time from the sound (A2DP)
+                    gap_request_connection_parameter_update(con, LE_INTERVAL_MIN, LE_INTERVAL_MAX, 0, 600);
                     try_autoplay();
                     break;
                 default: break;
@@ -248,32 +283,71 @@ static void hci_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet, 
             if (btstack_event_state_get_state(packet) == HCI_STATE_WORKING) {
                 bd_addr_t a;
                 gap_local_bd_addr(a);
-                log_line("MARK BT on, address %s, advertised as \"MINI iPod\"", bd_addr_to_str(a));
+                log_line("MARK BT on, address %s, advertised as \"%s\"", bd_addr_to_str(a), PROBE_BT_NAME);
                 st = ST_IDLE;
             }
             break;
         case HCI_EVENT_META_GAP:
             if (hci_event_gap_meta_get_subevent_code(packet) == GAP_SUBEVENT_LE_CONNECTION_COMPLETE) {
-                con = gap_subevent_le_connection_complete_get_connection_handle(packet);
-                log_line("MARK BT connection, encryption request");
-                st = ST_W4_ENCRYPTION;
-                gatt_busy = false;
-                sm_request_pairing(con);
+                hci_con_handle_t h = gap_subevent_le_connection_complete_get_connection_handle(packet);
+                if (con != HCI_CON_HANDLE_INVALID) {
+                    // a phone is already there: it is a Mac (log); we ask for nothing, we wait for the log subscription
+                    log_con = h;
+                    log_sub = false;
+                    log_line("MARK BT 0x%04X connection: log (phone is already connected)", h);
+                } else {
+                    // Whose link is it? Mac subscribes to the log at once; the phone starts encryption itself (if paired).
+                    // or does nothing — then after CAND_WAIT_MS we ask for pairing
+                    cand = h;
+                    cand_deadline_ms = to_ms_since_boot(get_absolute_time()) + CAND_WAIT_MS;
+                    log_line("MARK BT 0x%04X connection: waiting for encryption or log subscription", h);
+                }
             }
             break;
         case HCI_EVENT_ENCRYPTION_CHANGE:
         case HCI_EVENT_ENCRYPTION_CHANGE_V2:
+            if (hci_event_encryption_change_get_connection_handle(packet) == cand &&
+                hci_event_encryption_change_get_encryption_enabled(packet)) {
+                // communication with encryption: phone (paired)
+                con = cand;
+                cand = HCI_CON_HANDLE_INVALID;
+                st = ST_W4_ENCRYPTION;
+                gatt_busy = false;
+            }
             if (hci_event_encryption_change_get_connection_handle(packet) != con) break;
             if (hci_event_encryption_change_get_encryption_enabled(packet) && st == ST_W4_ENCRYPTION) {
                 log_line("MARK BT encryption enabled, looking for AMS");
                 st = ST_SERVICE;
             }
             break;
-        case HCI_EVENT_DISCONNECTION_COMPLETE:
-            log_line("MARK BT disconnect (cause 0x%02X)", hci_event_disconnection_complete_get_reason(packet));
-            con = HCI_CON_HANDLE_INVALID;
-            st = ST_IDLE;
-            gatt_busy = false;
+        case HCI_EVENT_DISCONNECTION_COMPLETE: {
+            hci_con_handle_t h = hci_event_disconnection_complete_get_connection_handle(packet);
+            uint8_t why = hci_event_disconnection_complete_get_reason(packet);
+            if (h == con) {
+                log_line("MARK BT phone disconnected (cause 0x%02X)", why);
+                con = HCI_CON_HANDLE_INVALID;
+                st = ST_IDLE;
+                gatt_busy = false;
+            } else if (h == log_con) {
+                log_line("MARK BT Mac disconnected (cause 0x%02X)", why);
+                log_con = HCI_CON_HANDLE_INVALID;
+                log_sub = false;
+                nus_req_pending = false;
+                log_ble_attach(false);
+            } else if (h == cand) {
+                log_line("MARK BT 0x%04X communication closed pending investigation (cause 0x%02X)", h, why);
+                cand = HCI_CON_HANDLE_INVALID;
+            }
+            break;
+        }
+        case HCI_EVENT_LE_META:
+            if (hci_event_le_meta_get_subevent_code(packet) == HCI_SUBEVENT_LE_CONNECTION_UPDATE_COMPLETE) {
+                log_line("MARK BT connection parameters 0x%04X: interval %u (×1,25 ms), latency %u, status 0x%02X",
+                         hci_subevent_le_connection_update_complete_get_connection_handle(packet),
+                         hci_subevent_le_connection_update_complete_get_conn_interval(packet),
+                         hci_subevent_le_connection_update_complete_get_conn_latency(packet),
+                         hci_subevent_le_connection_update_complete_get_status(packet));
+            }
             break;
         case SM_EVENT_JUST_WORKS_REQUEST:
             sm_just_works_confirm(sm_event_just_works_request_get_handle(packet));
@@ -290,6 +364,50 @@ static void hci_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet, 
     }
 }
 
+// Nordic UART service: Mac subscribes to TX (notifications) — that is the “log”; writes to RX are console commands.
+static void nus_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet, uint16_t size) {
+    (void)channel;
+    if (packet_type == RFCOMM_DATA_PACKET) {
+        log_inject(packet, size);
+        return;
+    }
+    if (packet_type != HCI_EVENT_PACKET || hci_event_packet_get_type(packet) != HCI_EVENT_GATTSERVICE_META) return;
+    switch (hci_event_gattservice_meta_get_subevent_code(packet)) {
+        case GATTSERVICE_SUBEVENT_SPP_SERVICE_CONNECTED: {
+            hci_con_handle_t h = gattservice_subevent_spp_service_connected_get_con_handle(packet);
+            if (h == con) break;  // phone does not request the log
+            if (h == cand) cand = HCI_CON_HANDLE_INVALID;
+            log_con = h;
+            log_sub = true;
+            nus_req_pending = false;
+            log_ble_attach(true);
+            log_line("MARK BT Bluetooth log: Mac subscribed (connection 0x%04X)", h);
+            gap_request_connection_parameter_update(h, LE_INTERVAL_MIN, LE_INTERVAL_MAX, 0, 600);
+            break;
+        }
+        case GATTSERVICE_SUBEVENT_SPP_SERVICE_DISCONNECTED:
+            if (gattservice_subevent_spp_service_disconnected_get_con_handle(packet) == log_con) {
+                log_sub = false;
+                nus_req_pending = false;
+                log_ble_attach(false);
+            }
+            break;
+        default: break;
+    }
+}
+
+static void nus_can_send(void *ctx) {
+    (void)ctx;
+    nus_req_pending = false;
+    if (log_con == HCI_CON_HANDLE_INVALID || !log_sub) return;
+    uint16_t mtu = att_server_get_mtu(log_con);
+    uint16_t max = mtu > 3 ? mtu - 3 : 20;
+    if (max > 240) max = 240;
+    uint8_t chunk[240];
+    uint16_t n = log_ble_read(chunk, max);
+    if (n && !nordic_spp_service_server_send(log_con, chunk, n)) nus_sent += n;
+}
+
 bool bt_init(void) {
     if (cyw43_arch_init()) {
         log_line("MARK BT error: cyw43_arch_init");
@@ -300,17 +418,22 @@ bool bt_init(void) {
     sm_set_io_capabilities(IO_CAPABILITY_NO_INPUT_NO_OUTPUT);
     sm_set_authentication_requirements(SM_AUTHREQ_SECURE_CONNECTION | SM_AUTHREQ_BONDING);
     att_server_init(profile_data, NULL, NULL);
+    nordic_spp_service_server_init(nus_handler);
+    nus_req.callback = &nus_can_send;
     gatt_client_init();
+    a2dp_start();  // sound over Bluetooth Classic (A2DP sink)
 
     hci_cb.callback = hci_handler;
     hci_add_event_handler(&hci_cb);
     sm_cb.callback = hci_handler;
     sm_add_event_handler(&sm_cb);
 
+    gap_set_max_number_peripheral_connections(2);  // phone + Mac: advertising continues after the first link
     bd_addr_t null_addr = {0};
     gap_advertisements_set_params(0x0030, 0x0030, 0, 0, null_addr, 0x07, 0x00);
     gap_advertisements_set_data(sizeof(adv_data), (uint8_t *)adv_data);
-    gap_scan_response_set_data(sizeof(scan_resp), (uint8_t *)scan_resp);
+    build_scan_resp();
+    gap_scan_response_set_data(scan_resp_len, scan_resp);
     gap_advertisements_enable(1);
     hci_power_control(HCI_POWER_ON);
     return true;
@@ -318,6 +441,31 @@ bool bt_init(void) {
 
 void bt_task(void) {
     cyw43_arch_poll();
+    a2dp_task();
+    if (st != ST_OFF) {
+        bool want_slow = con != HCI_CON_HANDLE_INVALID;
+        if (want_slow != adv_slow) {
+            adv_slow = want_slow;
+            bd_addr_t null_addr = {0};
+            uint16_t iv = want_slow ? 0x0640 : 0x0030;  // 1000 ms / 30 ms
+            gap_advertisements_set_params(iv, iv, 0, 0, null_addr, 0x07, 0x00);
+            log_line("MARK BT advertising %s (%u ms)", want_slow ? "slow" : "fast", want_slow ? 1000u : 30u);
+        }
+    }
+    // a new connection from which no encryption nor log subscription came within CAND_WAIT_MS — phone: please pair
+    if (cand != HCI_CON_HANDLE_INVALID && (int32_t)(to_ms_since_boot(get_absolute_time()) - cand_deadline_ms) >= 0) {
+        con = cand;
+        cand = HCI_CON_HANDLE_INVALID;
+        log_line("MARK BT 0x%04X connection — phone, encryption request", con);
+        st = ST_W4_ENCRYPTION;
+        gatt_busy = false;
+        sm_request_pairing(con);
+    }
+    // log to Mac: in portions the size of the MTU, when the radio is ready
+    if (log_con != HCI_CON_HANDLE_INVALID && log_sub && !nus_req_pending && log_ble_pending()) {
+        nus_req_pending = true;
+        nordic_spp_service_server_request_can_send_now(&nus_req, log_con);
+    }
     if (st == ST_OFF || con == HCI_CON_HANDLE_INVALID || gatt_busy) return;
     if (st == ST_READY) {
         if (pending_cmd >= 0 && (chars_found & 1)) {
@@ -378,8 +526,11 @@ void bt_on_ctrl(const char *action, uint32_t arg) {
 }
 
 void bt_status(void) {
-    log_line("BT state=%d con=%s ams=%s autoplay=%d updates=%lu index=%lu", st, con == HCI_CON_HANDLE_INVALID ? "no" : "available",
-             st == ST_READY ? "ready" : "no", autoplay, (unsigned long)n_updates, (unsigned long)ams_index);
+    log_line("BT state=%d con=%s ams=%s autoplay=%d updates=%lu index=%lu log_mac=%s subscription=%d sent-to-log=%lu",
+             st, con == HCI_CON_HANDLE_INVALID ? "no" : "available", st == ST_READY ? "ready" : "no", autoplay,
+             (unsigned long)n_updates, (unsigned long)ams_index, log_con == HCI_CON_HANDLE_INVALID ? "no" : "available",
+             log_sub, (unsigned long)nus_sent);
+    a2dp_status();
 }
 
 void bt_forget(void) {

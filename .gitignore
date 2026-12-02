@@ -6,3 +6,4 @@ private/
 logs/
 
 __pycache__/
+tools/.venv/

@@ -1,0 +1,45 @@
+; I2S output for the Pimoroni Pico Audio Pack (PCM5100A): 16 bits per channel, FIFO word = (left << 16) | right,
+; most significant bit first. Pins: DATA = GP9 (out), BCK = GP10 and LRCK = GP11 (side-set: bit 0 = BCK, bit 1 = LRCK).
+; One frame = 64 PIO cycles: 32 bits of 2 cycles each, so the divider = clk_sys / (frequency * 64).
+; LRCK changes one BCK tick before the most significant bit (standard I2S). The program is written following the scheme
+; pico-extras (audio_i2s.pio), rewritten for our firmware.
+
+.program i2s_out
+.side_set 2
+
+    set x, 14          side 0b01
+bitloop_l:
+    out pins, 1        side 0b00
+    jmp x-- bitloop_l       side 0b01
+    out pins, 1        side 0b10
+    set x, 14          side 0b11
+bitloop_r:
+    out pins, 1        side 0b10
+    jmp x-- bitloop_r      side 0b11
+    out pins, 1        side 0b00
+
+% c-sdk {
+#include "hardware/clocks.h"
+#include "hardware/gpio.h"
+
+// data_pin — DATA; BCK = data_pin + 1, LRCK = data_pin + 2 ... on the Pimoroni Audio Pack board DATA = 9, BCK = 10, LRCK = 11.
+static inline void i2s_out_program_init(PIO pio, uint sm, uint offset, uint data_pin, uint bck_pin) {
+    pio_gpio_init(pio, data_pin);
+    pio_gpio_init(pio, bck_pin);
+    pio_gpio_init(pio, bck_pin + 1);
+    pio_sm_set_consecutive_pindirs(pio, sm, data_pin, 1, true);
+    pio_sm_set_consecutive_pindirs(pio, sm, bck_pin, 2, true);
+
+    pio_sm_config c = i2s_out_program_get_default_config(offset);
+    sm_config_set_out_pins(&c, data_pin, 1);
+    sm_config_set_sideset_pins(&c, bck_pin);
+    sm_config_set_out_shift(&c, false, true, 32);  // left (most significant bit first), auto-load by 32 bits
+    sm_config_set_fifo_join(&c, PIO_FIFO_JOIN_TX);
+    pio_sm_init(pio, sm, offset, &c);
+}
+
+static inline void i2s_out_set_rate(PIO pio, uint sm, uint32_t rate_hz) {
+    float div = (float)clock_get_hz(clk_sys) / ((float)rate_hz * 64.0f);
+    pio_sm_set_clkdiv(pio, sm, div);
+}
+%}

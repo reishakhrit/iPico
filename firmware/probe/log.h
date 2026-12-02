@@ -19,8 +19,15 @@ int log_raw_printf(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 // Hand over what has accumulated to UART, as much as fits, without waiting. Call from the main loop.
 void log_flush(void);
 
-// Byte received over UART (GP1), or -1, without waiting.
+// Byte received over UART (GP1) or Bluetooth (log_inject), or -1, without waiting.
 int log_getc(void);
+
+// The second log recipient is Bluetooth LE (Nordic UART service). Independent of UART: a slow client
+// UART is not affected. When connecting, the client receives the last 4 KB of log.
+void log_ble_attach(bool on);
+uint16_t log_ble_read(uint8_t *out, uint16_t max);  // take the accumulated data for BLE
+bool log_ble_pending(void);
+void log_inject(const uint8_t *data, uint16_t len);  // console commands arriving over BLE
 
 // quiet: suppress detailed TinyUSB debugging (log_raw_printf); own probe lines are always written.
 void log_set_quiet(bool on);
