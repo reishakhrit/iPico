@@ -1,4 +1,7 @@
 #include "aac_dec.h"
+#ifdef __arm__
+#include "../rec.h"
+#endif
 
 #include <stdlib.h>
 #include <string.h>
@@ -48,6 +51,7 @@ static uint32_t mark_host;
 void aac_dec_mark(uint32_t id) {
 #ifdef __arm__
     watchdog_hw->scratch[0] = id;
+    rec_mark(id);
 #else
     mark_host = id;
 #endif

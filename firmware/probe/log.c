@@ -1,4 +1,5 @@
 #include "log.h"
+#include "rec.h"
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -71,6 +72,7 @@ void log_line(const char *fmt, ...) {
     if (n > sizeof(line) - 3) n = sizeof(line) - 3;
     line[n++] = '\r';
     line[n++] = '\n';
+    rec_text(line, n);  // copy to memory that survives the reset
     put(line, n);
 }
 

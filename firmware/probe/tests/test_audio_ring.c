@@ -17,11 +17,25 @@ static int failures;
 
 static audio_ring_t r;
 static uint32_t pos;  // "DMA position"
+static uint32_t out[200000];  // everything read by DMA
+static size_t out_n;
 
 static void dma_run(uint32_t frames) {
     pos = (pos + frames) & (AUDIO_RING_FRAMES - 1);
     audio_ring_update(&r, pos);
 }
+
+// DMA reads frames: the words go to out (before the read count is zeroed), then the position update (which also moves the queue into the ring)
+static void drain(uint32_t frames) {
+    while (frames) {
+        uint32_t k = frames < 128 ? frames : 128;
+        for (uint32_t i = 0; i < k; i++) out[out_n++] = r.buf[(pos + i) & (AUDIO_RING_FRAMES - 1)];
+        dma_run(k);
+        frames -= k;
+    }
+}
+
+static int16_t lw(uint32_t w) { return (int16_t)(w >> 16); }
 
 static void block(int16_t l, int16_t rr, uint32_t n, int ch) {
     int16_t pcm[256 * 2];
@@ -57,42 +71,76 @@ static void simulate(double offset, int ticks, double *final_adj) {
 }
 
 int main(void) {
+    // Start: total reserve, ring buffer filled up to FILL, the rest in the queue
     audio_ring_init(&r);
     pos = 0;
-
-    // Start: the first block goes after the reserve; before it — silence
     block(1000, -1000, 128, 2);
-    CHECK(audio_ring_level(&r) == (int32_t)AUDIO_RING_PREBUF + 128, "level after start %d", audio_ring_level(&r));
-    CHECK(r.buf[0] == 0 && r.buf[AUDIO_RING_PREBUF - 1] == 0, "reserve — silence");
-    CHECK(r.buf[AUDIO_RING_PREBUF] == (((uint32_t)(uint16_t)1000 << 16) | (uint16_t)-1000), "word format %08x",
-          r.buf[AUDIO_RING_PREBUF]);
+    CHECK(audio_ring_total(&r) == (int32_t)AUDIO_TOTAL_PREBUF + 128, "total level after start: %d", audio_ring_total(&r));
+    CHECK(audio_ring_level(&r) == (int32_t)AUDIO_RING_FILL, "ring buffer level after start %d", audio_ring_level(&r));
+
+    // order and smooth start: silence for the whole length of the reserve, then ramp up over FADE frames, then steady sound without loss
+    audio_ring_init(&r);
+    pos = 0;
+    out_n = 0;
+    for (int i = 0; i < 7; i++) block(1000, -1000, 128, 2);  // 896 frames
+    drain(AUDIO_TOTAL_PREBUF + 896 + 200);
+    uint32_t zeros_head = 0, full = 0;
+    for (size_t i = 0; i < AUDIO_TOTAL_PREBUF; i++) zeros_head += out[i] == 0;
+    CHECK(zeros_head == AUDIO_TOTAL_PREBUF, "reserve — silence: zeros %u of %u", zeros_head, AUDIO_TOTAL_PREBUF);
+    int mono_ok = 1;
+    for (size_t i = AUDIO_TOTAL_PREBUF + 1; i < AUDIO_TOTAL_PREBUF + AUDIO_FADE_FRAMES; i++)
+        if (lw(out[i]) < lw(out[i - 1])) mono_ok = 0;
+    CHECK(mono_ok && lw(out[AUDIO_TOTAL_PREBUF]) == 0, "volume ramp is not monotonic or does not start from zero");
+    CHECK(lw(out[AUDIO_TOTAL_PREBUF + AUDIO_FADE_FRAMES - 1]) >= 990, "ramp did not reach full volume: %d",
+          lw(out[AUDIO_TOTAL_PREBUF + AUDIO_FADE_FRAMES - 1]));
+    for (size_t i = AUDIO_TOTAL_PREBUF + AUDIO_FADE_FRAMES; i < AUDIO_TOTAL_PREBUF + 896; i++)
+        full += out[i] == (((uint32_t)(uint16_t)1000 << 16) | (uint16_t)-1000);
+    CHECK(full == 896 - AUDIO_FADE_FRAMES, "full-volume frames %u (waiting for %u)", full, 896 - AUDIO_FADE_FRAMES);
+    uint32_t tail_zero = 0;
+    for (size_t i = AUDIO_TOTAL_PREBUF + 896; i < out_n; i++) tail_zero += out[i] == 0;
+    CHECK(tail_zero == 200, "after silence: zeros %u of 200", tail_zero);
 
     // mono duplicated to both channels
     audio_ring_init(&r);
     pos = 0;
-    block(500, 0, 8, 1);
-    CHECK(r.buf[AUDIO_RING_PREBUF] == (((uint32_t)500 << 16) | 500u), "mono %08x", r.buf[AUDIO_RING_PREBUF]);
+    out_n = 0;
+    block(500, 0, 256, 1);
+    block(500, 0, 256, 1);
+    drain(AUDIO_TOTAL_PREBUF + 512);
+    CHECK(out[AUDIO_TOTAL_PREBUF + 400] == (((uint32_t)500 << 16) | 500u), "mono %08x", out[AUDIO_TOTAL_PREBUF + 400]);
 
-    // volume 50 %
+    // Volume 50 % (applied when switching to ring buffer, rounded)
     audio_ring_init(&r);
     pos = 0;
+    out_n = 0;
     r.volume = 128;
-    block(1000, -1000, 4, 2);
-    CHECK(r.buf[AUDIO_RING_PREBUF] == (((uint32_t)(uint16_t)500 << 16) | (uint16_t)-500), "volume %08x",
-          r.buf[AUDIO_RING_PREBUF]);
+    block(1000, -1000, 256, 2);
+    block(1000, -1000, 256, 2);
+    drain(AUDIO_TOTAL_PREBUF + 512);
+    CHECK(out[AUDIO_TOTAL_PREBUF + 400] == (((uint32_t)(uint16_t)500 << 16) | (uint16_t)-500), "volume %08x",
+          out[AUDIO_TOTAL_PREBUF + 400]);
+    // rounding: 3 × 128/256 = 1,5 → 2 (previously truncated to 1)
+    audio_ring_init(&r);
+    pos = 0;
+    out_n = 0;
+    r.volume = 128;
+    for (int i = 0; i < 4; i++) block(3, 3, 128, 2);
+    drain(AUDIO_TOTAL_PREBUF + 512);
+    CHECK(lw(out[AUDIO_TOTAL_PREBUF + 400]) == 2, "Volume rounding: %d (waiting for 2)", lw(out[AUDIO_TOTAL_PREBUF + 400]));
 
     // Underrun: the writer went silent — silence instead of the old sound, counter +1, new block again with reserve
     audio_ring_init(&r);
     pos = 0;
+    out_n = 0;
     block(7, 7, 128, 2);
-    for (int i = 0; i < 60; i++) dma_run(128);  // read 7680 frames, written ~3200
-    CHECK(audio_ring_level(&r) <= 0, "waiting for underrun, level %d", audio_ring_level(&r));
+    drain(12000);
+    CHECK(audio_ring_total(&r) <= 0, "waiting for underrun, total level %d", audio_ring_total(&r));
     uint32_t nonzero = 0;
     for (uint32_t i = 0; i < AUDIO_RING_FRAMES; i++) nonzero += r.buf[i] != 0;
     CHECK(nonzero == 0, "After underrun, data remained in the ring: %u words", nonzero);
     block(9, 9, 128, 2);
     CHECK(r.underruns == 1, "underruns=%u", r.underruns);
-    CHECK(audio_ring_level(&r) >= (int32_t)AUDIO_RING_PREBUF, "after underrun, level %d", audio_ring_level(&r));
+    CHECK(audio_ring_total(&r) >= (int32_t)AUDIO_TOTAL_PREBUF, "after underrun, total level %d", audio_ring_total(&r));
 
     // frequency mismatch ±0,3 % (real ~0,01–0,05 %): no underruns, no overruns, no lost frames
     double adj;
@@ -100,13 +148,13 @@ int main(void) {
     CHECK(r.underruns == 0 && r.overruns == 0 && r.lost_frames == 0, "fast source: under=%u over=%u lost=%u",
           r.underruns, r.overruns, r.lost_frames);
     CHECK(adj > 0.002 && adj < 0.004, "Fast source: %.5f correction (waiting for about +0,003)", adj);
-    CHECK(audio_ring_level(&r) > 1000 && audio_ring_level(&r) < (int32_t)AUDIO_RING_HARD - 1000, "Fast source: level %d",
-          audio_ring_level(&r));
+    CHECK(audio_ring_total(&r) > 3000 && audio_ring_total(&r) < (int32_t)AUDIO_TOTAL_HARD - 1000, "Fast source: level %d",
+          audio_ring_total(&r));
     simulate(-0.003, 1200, &adj);  // slower source
     CHECK(r.underruns == 0 && r.overruns == 0 && r.lost_frames == 0, "Slow source: under=%u over=%u lost=%u",
           r.underruns, r.overruns, r.lost_frames);
     CHECK(adj < -0.002 && adj > -0.004, "Slow source: %.5f correction (waiting for about -0,003)", adj);
-    CHECK(audio_ring_level(&r) > 1000, "Slow source: level %d", audio_ring_level(&r));
+    CHECK(audio_ring_total(&r) > 2000, "Slow source: level %d", audio_ring_total(&r));
     simulate(0.0, 600, &adj);  // frequency matched
     CHECK(r.underruns == 0 && r.overruns == 0, "smooth flow: under=%u over=%u", r.underruns, r.overruns);
     CHECK(adj > -0.0015 && adj < 0.0015, "steady flow: %.5f correction", adj);
@@ -114,20 +162,43 @@ int main(void) {
     // Stop with remainder: old frames do not play after new ones
     audio_ring_init(&r);
     pos = 0;
-    for (int i = 0; i < 20; i++) block(5, 5, 128, 2);  // ~2560 frames above the reserve
+    for (int i = 0; i < 20; i++) block(5, 5, 128, 2);
     audio_ring_stop(&r);
     block(9, 9, 128, 2);
     uint32_t stale = 0;
-    for (uint64_t i = r.rd + AUDIO_RING_PREBUF + 130; i < r.rd + AUDIO_RING_FRAMES; i++)
-        stale += r.buf[i & (AUDIO_RING_FRAMES - 1)] != 0;
+    for (uint64_t i = r.rd + AUDIO_RING_FILL; i < r.rd + AUDIO_RING_FRAMES; i++) stale += r.buf[i & (AUDIO_RING_FRAMES - 1)] != 0;
     CHECK(stale == 0, "after stop, old frames remain ahead: %u", stale);
+
+    // Smooth stop: the latest AUDIO_FADE_FRAMES frames fade to zero without clicking
+    audio_ring_init(&r);
+    pos = 0;
+    out_n = 0;
+    for (int i = 0; i < 40; i++) block(1000, -1000, 128, 2);
+    audio_ring_stop(&r);
+    drain(20000);
+    size_t last = 0;
+    for (size_t i = 0; i < out_n; i++)
+        if (out[i] != 0) last = i;
+    int down_ok = 1;
+    for (size_t i = last - (AUDIO_FADE_FRAMES - 2); i <= last; i++)
+        if (lw(out[i]) > lw(out[i - 1])) down_ok = 0;
+    CHECK(down_ok && lw(out[last]) <= 8, "Fade before silence is not smooth: last %d", lw(out[last]));
 
     // overflow: huge queue is cut, loss is counted, index is not corrupted
     audio_ring_init(&r);
     pos = 0;
-    for (int i = 0; i < 100; i++) block(3, 3, 128, 2);
+    for (int i = 0; i < 120; i++) block(3, 3, 128, 2);
     CHECK(r.overruns > 0 && r.lost_frames > 0, "waiting for overrun, over=%u lost=%u", r.overruns, r.lost_frames);
-    CHECK(audio_ring_level(&r) <= (int32_t)AUDIO_RING_HARD, "level at overflow %d", audio_ring_level(&r));
+    CHECK(audio_ring_total(&r) <= (int32_t)AUDIO_TOTAL_HARD, "level at overflow %d", audio_ring_total(&r));
+
+    // reset (change of frequency): ring buffer and queue are empty, the next push will start with the reserve
+    audio_ring_init(&r);
+    pos = 0;
+    for (int i = 0; i < 10; i++) block(5, 5, 128, 2);
+    audio_ring_flush(&r);
+    uint32_t left = 0;
+    for (uint32_t i = 0; i < AUDIO_RING_FRAMES; i++) left += r.buf[i] != 0;
+    CHECK(audio_ring_total(&r) == 0 && !r.active && left == 0, "after reset: level %d, words %u", audio_ring_total(&r), left);
 
     // Metrics: jumps and min/max level
     audio_ring_init(&r);

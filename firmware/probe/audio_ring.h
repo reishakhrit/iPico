@@ -8,13 +8,20 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define AUDIO_RING_FRAMES 8192u  // power of two; 8192 frames = 186 ms at 44,1 kHz (32 KB — the DMA ring-addressing limit)
-#define AUDIO_RING_PREBUF 3072u  // stock at start and after underrun (70 ms): A2DP arrives in bursts
-#define AUDIO_RING_TARGET 4096u  // We smoothly adjust the output frequency to this level (middle of the ring buffer)
-#define AUDIO_RING_HARD 7680u    // above — emergency discard of incoming (until then the frequency is adjusted, frames are not lost)
+#define AUDIO_RING_FRAMES 8192u   // power of two; 8192 frames = 186 ms at 44,1 kHz (32 KB — the DMA ring-addressing limit)
+#define AUDIO_STAGE_FRAMES 16384u // queue in front of the ring (power of two), 64 KB: receives bursts of packets, holds the total reserve
+#define AUDIO_RING_FILL 4096u     // keep the ring buffer filled to this level (93 ms); the rest of the stock waits in the queue.
+#define AUDIO_RING_TARGET AUDIO_RING_FILL  // for test tone: keep the ring filled to the FILL level
+#define AUDIO_TOTAL_PREBUF 6600u  // total reserve (ring buffer and queue) at start and after underrun (150 ms): delivery pauses up to ~130 ms do not cause underrun
+#define AUDIO_TOTAL_TARGET 6600u  // We smoothly adjust the output frequency to this common level
+#define AUDIO_TOTAL_HARD 14000u   // above — emergency discard of incoming (until then the frequency is adjusted, frames are not lost)
+#define AUDIO_FADE_FRAMES 256u    // smooth start and stop (≈6 ms), no click at the border between sound and silence
 
 typedef struct {
     uint32_t buf[AUDIO_RING_FRAMES];  // alignment is set by the owner (for DMA — by the size of the ring)
+    uint32_t stage[AUDIO_STAGE_FRAMES];  // queue in front of the ring: (left << 16) | right, volume not yet applied
+    uint32_t st_rd, st_wr;            // queue counters (difference — number of frames in it)
+    uint32_t fade_in;                 // how many frames still ramp up in volume after the start
     uint64_t rd;      // frame number currently read by DMA
     uint64_t wr;      // number of the next frame to write
     uint64_t zeroed;  // everything up to this number is already zeroed
@@ -40,7 +47,7 @@ void audio_ring_init(audio_ring_t *r);
 // Call more often than once per half-period of the ring (45 ms).
 void audio_ring_update(audio_ring_t *r, uint32_t pos);
 
-// Put n frames (pcm: alternating L,R with channels=2, or mono with channels=1).
+// Put n frames into the queue (they move into the ring in audio_ring_update/audio_ring_push) (pcm: alternating L,R with channels=2, or mono with channels=1).
 // Returns the number of frames received.
 uint32_t audio_ring_push(audio_ring_t *r, const int16_t *pcm, uint32_t n, int channels);
 
@@ -55,7 +62,13 @@ void audio_ring_period_reset(audio_ring_t *r);
 // Stream stopped (pause or break): the next push starts from the reserve.
 void audio_ring_stop(audio_ring_t *r);
 
-// How many frames lie ahead of the reader (negative — underrun).
+// How many frames lie in the ring ahead of the reader (negative — underrun).
 int32_t audio_ring_level(const audio_ring_t *r);
+
+// Total reserve: ring + queue (used for frequency adjustment and the underrun count).
+int32_t audio_ring_total(const audio_ring_t *r);
+
+// Reset everything accumulated (frequency change, break): ring and queue are empty, the next push starts from the stock.
+void audio_ring_flush(audio_ring_t *r);
 
 #endif

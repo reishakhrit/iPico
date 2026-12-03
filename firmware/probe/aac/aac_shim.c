@@ -86,9 +86,9 @@ int ff_aac_sbr_ctx_alloc_init_fixed(AACDecContext *ac, ChannelElement **che, int
     if (*che) heap_used += sizeof(ChannelElement);
     return *che ? 0 : AVERROR(ENOMEM);
 }
+// The channel element is released by FFmpeg itself (av_freep after sbr_ctx_close): here free() gave a double free and heap corruption.
 void ff_aac_sbr_ctx_close_fixed(ChannelElement *che) {
     if (che) heap_used -= sizeof(ChannelElement);
-    free(che);
 }
 int ff_aac_sbr_decode_extension_fixed(AACDecContext *ac, ChannelElement *che, GetBitContext *gb, int crc, int cnt, int id_aac,
                                       int fl960) {

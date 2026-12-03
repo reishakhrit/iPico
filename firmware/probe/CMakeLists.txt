@@ -17,6 +17,7 @@ set(PROBE_SOURCES
     main.c
     console.c
     log.c
+    rec.c
     iap.c
     rules.c
     ext.c
