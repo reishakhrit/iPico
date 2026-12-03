@@ -52,12 +52,22 @@ static uint8_t sbc_configuration[4];
 //  [0] object types: 0x80 MPEG-2 AAC LC, 0x40 MPEG-4 AAC LC (bit 0 — DRC, not used)
 //  [1] frequencies, bit 0 = 44100;  [2] bit 7 = 48000, bits 3..2: 0x08 — 1 channel, 0x04 — 2 channels
 //  [3..5] VBR (bit 7) and maximum bitrate (23 bits): 0x04E200 = 320000 bits per second
+// phone endpoint capabilities (source) are collected when we connect (BTstack explicit codec selection mode)
+static struct {
+    bool have_aac, have_sbc;
+    uint8_t aac_seid, aac_obj, aac_ch, aac_vbr;
+    uint32_t aac_freq, aac_bitrate;
+    uint8_t sbc_seid, sbc_freq, sbc_ch, sbc_block, sbc_sub, sbc_alloc, sbc_maxbp, sbc_minbp;
+} rcap;
+static bool last_cfg_aac;  // the last stream setting was AAC (to fall back to SBC on failure)
+static bool force_sbc;     // after an AAC failure (phone refused, decoder did not start), until reboot or `aac on`, we take only SBC
+
 static uint8_t aac_capabilities[6] = {0xC0, 0x01, 0x8C, 0x84, 0xE2, 0x00};
 static uint8_t aac_configuration[6];
 static avdtp_stream_endpoint_t *aac_ep;
 static uint8_t aac_seid = 0xFF;
 #ifndef PROBE_AAC_DEFAULT
-#define PROBE_AAC_DEFAULT 0  // while the iPhone selects SBC when Pico initiates the connection, AAC is off by default (see docs/aac.md)
+#define PROBE_AAC_DEFAULT 1  // AAC is offered and selected when the phone supports it; if it fails, it falls back to SBC (see docs/aac.md)
 #endif
 static bool aac_enabled = PROBE_AAC_DEFAULT;   // whether to offer AAC to the phone (aac on|off command; for comparison with SBC)
 static int aac_pending = -1;      // deferred switch (applied after the A2DP link is torn down)
@@ -197,6 +207,7 @@ static void apply_aac(bool on) {
 }
 
 void a2dp_set_aac(bool on) {
+    if (on) force_sbc = false;
     if (!ep_ready) {  // before A2DP starts — only remember (startup script)
         aac_enabled = on;
         return;
@@ -212,6 +223,55 @@ void a2dp_set_aac(bool on) {
 
 const char *a2dp_codec_name(void) {
     return active_codec == CODEC_AAC ? "AAC" : active_codec == CODEC_SBC ? "SBC" : "no";
+}
+
+static void choose_codec(uint16_t cid) {
+    // 1) AAC, if enabled, has not failed and phone offers it with suitable parameters.
+    if (aac_ep && !force_sbc && rcap.have_aac) {
+        avdtp_configuration_mpeg_aac_t cfg;
+        memset(&cfg, 0, sizeof cfg);
+        bool ok = true;
+        if (rcap.aac_obj & 0x40) cfg.object_type = AVDTP_AAC_MPEG2_LC;        // MPEG-2 AAC LC
+        else if (rcap.aac_obj & 0x20) cfg.object_type = AVDTP_AAC_MPEG4_LC;   // MPEG-4 AAC LC
+        else ok = false;
+        if (rcap.aac_freq & (1u << 4)) cfg.sampling_frequency = 44100;
+        else if (rcap.aac_freq & (1u << 3)) cfg.sampling_frequency = 48000;
+        else ok = false;
+        if (rcap.aac_ch & 0x04) cfg.channels = 2;
+        else if (rcap.aac_ch & 0x08) cfg.channels = 1;
+        else ok = false;
+        cfg.vbr = rcap.aac_vbr ? 1 : 0;
+        cfg.bit_rate = rcap.aac_bitrate ? (rcap.aac_bitrate < 320000 ? rcap.aac_bitrate : 320000) : 256000;
+        cfg.drc = false;
+        if (ok) {
+            uint8_t st = a2dp_sink_set_config_mpeg_aac(cid, aac_seid, rcap.aac_seid, &cfg);
+            log_line("MARK A2DP codec selection: AAC (phone endpoint %u, %lu Hz, %u ch., up to %lu bits per second), status 0x%02X", rcap.aac_seid,
+                     (unsigned long)cfg.sampling_frequency, cfg.channels, (unsigned long)cfg.bit_rate, st);
+            if (st == ERROR_CODE_SUCCESS) {
+                last_cfg_aac = true;
+                return;
+            }
+        } else {
+            log_line("MARK A2DP codec selection: AAC phone parameters are not suitable, use SBC");
+        }
+    }
+    // 2) SBC — as BTstack itself would do.
+    last_cfg_aac = false;
+    avdtp_stream_endpoint_t *ep = avdtp_get_source_stream_endpoint_for_media_codec_and_type(AVDTP_CODEC_SBC, AVDTP_SINK);
+    if (!rcap.have_sbc || !ep) {
+        log_line("MARK A2DP codec selection: phone does not have a suitable endpoint");
+        return;
+    }
+    avdtp_configuration_sbc_t cfg;
+    cfg.sampling_frequency = avdtp_choose_sbc_sampling_frequency(ep, rcap.sbc_freq);
+    cfg.channel_mode = avdtp_choose_sbc_channel_mode(ep, rcap.sbc_ch);
+    cfg.block_length = avdtp_choose_sbc_block_length(ep, rcap.sbc_block);
+    cfg.subbands = avdtp_choose_sbc_subbands(ep, rcap.sbc_sub);
+    cfg.allocation_method = avdtp_choose_sbc_allocation_method(ep, rcap.sbc_alloc);
+    cfg.max_bitpool_value = avdtp_choose_sbc_max_bitpool_value(ep, rcap.sbc_maxbp);
+    cfg.min_bitpool_value = avdtp_choose_sbc_min_bitpool_value(ep, rcap.sbc_minbp);
+    uint8_t st = a2dp_sink_set_config_sbc(cid, avdtp_stream_endpoint_seid(ep), rcap.sbc_seid, &cfg);
+    log_line("MARK A2DP codec selection: SBC (phone %u endpoint), status 0x%02X", rcap.sbc_seid, st);
 }
 
 static void a2dp_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet, uint16_t size) {
@@ -230,6 +290,36 @@ static void a2dp_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet,
                      a2dp_subevent_signaling_media_codec_sbc_configuration_get_min_bitpool_value(packet),
                      a2dp_subevent_signaling_media_codec_sbc_configuration_get_max_bitpool_value(packet));
             break;
+        case A2DP_SUBEVENT_SIGNALING_CONNECTION_ESTABLISHED:
+            memset(&rcap, 0, sizeof rcap);  // new setup session: phone endpoint capabilities are collected again
+            break;
+        case A2DP_SUBEVENT_SIGNALING_MEDIA_CODEC_MPEG_AAC_CAPABILITY:
+            if (!rcap.have_aac) {
+                rcap.have_aac = true;
+                rcap.aac_seid = a2dp_subevent_signaling_media_codec_mpeg_aac_capability_get_remote_seid(packet);
+                rcap.aac_obj = a2dp_subevent_signaling_media_codec_mpeg_aac_capability_get_object_type_bitmap(packet);
+                rcap.aac_freq = a2dp_subevent_signaling_media_codec_mpeg_aac_capability_get_sampling_frequency_bitmap(packet);
+                rcap.aac_ch = a2dp_subevent_signaling_media_codec_mpeg_aac_capability_get_channels_bitmap(packet);
+                rcap.aac_vbr = a2dp_subevent_signaling_media_codec_mpeg_aac_capability_get_vbr(packet);
+                rcap.aac_bitrate = a2dp_subevent_signaling_media_codec_mpeg_aac_capability_get_bit_rate(packet);
+            }
+            break;
+        case A2DP_SUBEVENT_SIGNALING_MEDIA_CODEC_SBC_CAPABILITY:
+            if (!rcap.have_sbc) {
+                rcap.have_sbc = true;
+                rcap.sbc_seid = a2dp_subevent_signaling_media_codec_sbc_capability_get_remote_seid(packet);
+                rcap.sbc_freq = a2dp_subevent_signaling_media_codec_sbc_capability_get_sampling_frequency_bitmap(packet);
+                rcap.sbc_ch = a2dp_subevent_signaling_media_codec_sbc_capability_get_channel_mode_bitmap(packet);
+                rcap.sbc_block = a2dp_subevent_signaling_media_codec_sbc_capability_get_block_length_bitmap(packet);
+                rcap.sbc_sub = a2dp_subevent_signaling_media_codec_sbc_capability_get_subbands_bitmap(packet);
+                rcap.sbc_alloc = a2dp_subevent_signaling_media_codec_sbc_capability_get_allocation_method_bitmap(packet);
+                rcap.sbc_maxbp = a2dp_subevent_signaling_media_codec_sbc_capability_get_max_bitpool_value(packet);
+                rcap.sbc_minbp = a2dp_subevent_signaling_media_codec_sbc_capability_get_min_bitpool_value(packet);
+            }
+            break;
+        case A2DP_SUBEVENT_SIGNALING_CAPABILITIES_COMPLETE:
+            choose_codec(a2dp_subevent_signaling_capabilities_complete_get_a2dp_cid(packet));
+            break;
         case A2DP_SUBEVENT_SIGNALING_MEDIA_CODEC_MPEG_AAC_CONFIGURATION:
             active_codec = CODEC_AAC;
             aac_rate = a2dp_subevent_signaling_media_codec_mpeg_aac_configuration_get_sampling_frequency(packet);
@@ -245,6 +335,10 @@ static void a2dp_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet,
             uint8_t st = a2dp_subevent_stream_established_get_status(packet);
             if (st != ERROR_CODE_SUCCESS) {
                 log_line("MARK A2DP connection failed, status 0x%02X", st);
+                if (last_cfg_aac) {
+                    force_sbc = true;  // phone refused AAC: only SBC from now on
+                    log_line("MARK A2DP AAC rejected by phone: fallback to SBC");
+                }
                 break;
             }
             a2dp_cid = a2dp_subevent_stream_established_get_a2dp_cid(packet);
@@ -259,6 +353,11 @@ static void a2dp_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet,
                 log_line(aac_active ? "MARK A2DP AAC: decoder started, memory %lu bytes" : "MARK A2DP AAC: decoder did not start (%lu)",
                          (unsigned long)aac_dec_heap_bytes());
                 decoder_ready = false;
+                if (!aac_active) {  // not enough memory or decoder error: disconnect and take SBC
+                    force_sbc = true;
+                    log_line("MARK A2DP AAC: decoder did not start, disconnecting; next is SBC");
+                    a2dp_sink_disconnect(a2dp_cid);
+                }
             } else {
                 decoder_start();
             }
