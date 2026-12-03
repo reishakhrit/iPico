@@ -4,6 +4,7 @@
 #include "console.h"
 #if PROBE_BT
 #include "a2dp.h"
+#include "aac_dec.h"
 #include "audio_out.h"
 #include "bt.h"
 #endif
@@ -57,7 +58,17 @@ int main(void) {
     // Startup script from flash: executed before USB starts, so mode/ descriptors take effect immediately.
     console_load_boot();
     console_run_boot();
-    if (wd_reset) log_line("MARK WATCHDOG: last launch hung — restart by watchdog timer");
+    if (wd_reset) {
+        watchdog_hw->scratch[1] = watchdog_hw->scratch[0];  // remember the failure mark: survives the next restarts, read by the “mark” command
+        watchdog_hw->scratch[2]++;
+#if PROBE_BT
+        a2dp_note_watchdog(watchdog_hw->scratch[0]);
+#endif                          // number of watchdog resets since power-on
+        log_line("MARK WATCHDOG: last launch hung — restart by watchdog timer");
+#if PROBE_BT
+        log_line("MARK WATCHDOG: last AAC decoder mark = 0x%lX (0x101 init entry, 0x102 before FFmpeg init, 0x103 after init, 0x104 init ready, 0x110 frame buffer, 0x111 element allocation, 0x201/0x202 frame start and end)", (unsigned long)aac_dec_last_mark());
+#endif
+    }
     log_line("USB start: mode=%s respond=%d poke=%d", usbmode_name(), usbmode_get_respond(), usbmode_get_poke());
     tud_init(0);
 #if PROBE_BT

@@ -41,6 +41,36 @@ def apply_patches():
     t = t.replace("    SR_TABLE(4096)     \\\n\n", "    SR_TABLE(4096)\n\n")
     open(p, "w", encoding="utf-8").write(NOTICE + t)
 
+def patch_text(path, pairs):
+    """Replace the fragments in the copy of the file; each fragment must occur exactly once (otherwise the FFmpeg version has changed)."""
+    t = open(path, encoding="utf-8").read()
+    for old, rep in pairs:
+        if t.count(old) != 1:
+            raise SystemExit("edit not applied (%s): %r occurs %d times" % (path, old[:50], t.count(old)))
+        t = t.replace(old, rep)
+    open(path, "w", encoding="utf-8").write(t)
+
+def apply_lc_patches():
+    """RAM savings for AAC-LC (0 LSB measurements and check — docs/aac.md): MDCT only 128 and 1024, the LTP/USAC fields are trimmed."""
+    ac = os.path.join(DST, "libavcodec", "aac")
+    c = os.path.join(ac, "aacdec.c")
+    t = open(c, encoding="utf-8").read()
+    for n in (96, 120, 480, 512, 768, 960):
+        t = re.sub(r"^    MDCT_INIT\(ac->mdct%d, .*\n" % n, "", t, flags=re.M)
+    t = re.sub(r"^    ret = av_tx_init\(&ac->mdct_ltp,.*\n    if \(ret < 0\)\n        return ret;\n", "", t, flags=re.M)
+    open(c, "w", encoding="utf-8").write(t)
+    patch_text(os.path.join(ac, "aacdec.h"), [
+        ("INTFLOAT_ALIGNED_UNION(32, prev_coeffs, 1024);", "INTFLOAT_ALIGNED_UNION(32, prev_coeffs, 8);"),
+        ("INTFLOAT_ALIGNED_UNION(32, saved,     1536);", "INTFLOAT_ALIGNED_UNION(32, saved,     1024);"),
+        ("INTFLOAT_ALIGNED_UNION(32, ret_buf,   2048);", "INTFLOAT_ALIGNED_UNION(32, ret_buf,   1024);"),
+        ("INTFLOAT_ALIGNED_UNION(16, ltp_state, 3072);", "INTFLOAT_ALIGNED_UNION(16, ltp_state, 8);"),
+        ("AACUSACLoudnessInfo album_info[64];", "AACUSACLoudnessInfo album_info[1];"),
+        ("AACUSACLoudnessInfo info[64];", "AACUSACLoudnessInfo info[1];"),
+        ("    // USAC stereo coupling data\n    AACUsacStereo us;\n", ""),
+    ])
+    patch_text(os.path.join(DST, "libavutil", "tx_priv.h"),
+               [("#define TX_MAX_DECOMPOSITIONS 512", "#define TX_MAX_DECOMPOSITIONS 32")])
+
 def main():
     if not os.path.isdir(SRC):
         print("no FFmpeg sources:", SRC); return 1
@@ -64,6 +94,7 @@ def main():
         shutil.copy2(f, out)
         total += os.path.getsize(f)
     apply_patches()
+    apply_lc_patches()
     for lic in ("LICENSE.md", "COPYING.LGPLv2.1"):
         if os.path.isfile(os.path.join(SRC, lic)):
             shutil.copy2(os.path.join(SRC, lic), os.path.join(DST, lic))

@@ -2,6 +2,10 @@
 
 #include <stdlib.h>
 #include <string.h>
+#ifdef __arm__
+#include "hardware/structs/watchdog.h"
+#include "pico/time.h"
+#endif
 
 #include "libavcodec/avcodec.h"
 #include "libavcodec/codec_internal.h"
@@ -39,6 +43,34 @@ static void run_on_big_stack(void (*fn)(void)) {
 static void run_on_big_stack(void (*fn)(void)) { fn(); }
 #endif
 
+// Stage tags: on ARM in the scratch register of the watchdog timer (they survive its reset); on Mac - the usual variable
+static uint32_t mark_host;
+void aac_dec_mark(uint32_t id) {
+#ifdef __arm__
+    watchdog_hw->scratch[0] = id;
+#else
+    mark_host = id;
+#endif
+}
+uint32_t aac_dec_last_mark(void) {
+#ifdef __arm__
+    return watchdog_hw->scratch[0];
+#else
+    return mark_host;
+#endif
+}
+static uint32_t init_us;
+uint32_t aac_dec_init_us(void) { return init_us; }
+static uint32_t stack_used;
+uint32_t aac_dec_stack_used(void) { return stack_used; }
+static void stack_measure(void) {
+#ifdef __arm__
+    uint32_t i = 0;
+    while (i < BIG_STACK_BYTES && big_stack[i] == 0xA5) i++;
+    stack_used = BIG_STACK_BYTES - i;
+#endif
+}
+
 static int rate_index(uint32_t r) {
     static const uint32_t t[] = {96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350};
     for (int i = 0; i < 13; i++) if (t[i] == r) return i;
@@ -48,6 +80,7 @@ static int rate_index(uint32_t r) {
 static struct { uint32_t rate; int ch; bool ok; } ij;
 
 static void init_job(void) {
+    aac_dec_mark(0x101);
     ij.ok = false;
     int sr = rate_index(ij.rate);
     if (sr < 0 || ij.ch < 1 || ij.ch > 2) return;
@@ -64,7 +97,10 @@ static void init_job(void) {
     asc_buf[1] = (uint8_t)(((sr & 1) << 7) | (ij.ch << 3));
     avctx.extradata = asc_buf;
     avctx.extradata_size = 2;
-    if (ff_aac_fixed_decoder.init(&avctx) < 0) {
+    aac_dec_mark(0x102);
+    int ir = ff_aac_fixed_decoder.init(&avctx);
+    aac_dec_mark(0x103);
+    if (ir < 0) {
         free(priv);
         priv = NULL;
         return;
@@ -77,7 +113,16 @@ bool aac_dec_init(uint32_t sample_rate, int channels) {
     aac_dec_close();
     ij.rate = sample_rate;
     ij.ch = channels;
+#ifdef __arm__
+    memset(big_stack, 0xA5, BIG_STACK_BYTES);  // for measuring stack usage
+    uint32_t t0 = time_us_32();
+#endif
     run_on_big_stack(init_job);
+#ifdef __arm__
+    init_us = time_us_32() - t0;
+    stack_measure();
+#endif
+    aac_dec_mark(0x104);
     return ij.ok;
 }
 
@@ -95,6 +140,7 @@ void aac_dec_close(void) {
 static struct { const uint8_t *raw; uint32_t len; int16_t *out; int max; int ret; } dj;
 
 static void decode_job(void) {
+    aac_dec_mark(0x201);
     memcpy(pkt_buf, dj.raw, dj.len);
     memset(pkt_buf + dj.len, 0, PAD);
     AVPacket pkt;
@@ -117,6 +163,7 @@ static void decode_job(void) {
         dj.out[i * 2 + 1] = (int16_t)(rch[i] >> 16);
     }
     dj.ret = n;
+    aac_dec_mark(0x202);
 }
 
 int aac_dec_decode(const uint8_t *raw, uint32_t len, int16_t *out, int max_frames) {

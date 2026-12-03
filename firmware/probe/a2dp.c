@@ -9,6 +9,7 @@
 #include "audio_out.h"
 #include "btstack.h"
 #include "log.h"
+#include "hardware/watchdog.h"
 #include "pico/time.h"
 
 #ifndef PROBE_BT_NAME
@@ -60,6 +61,7 @@ static struct {
     uint8_t sbc_seid, sbc_freq, sbc_ch, sbc_block, sbc_sub, sbc_alloc, sbc_maxbp, sbc_minbp;
 } rcap;
 static bool last_cfg_aac;  // the last stream setting was AAC (to fall back to SBC on failure)
+void a2dp_note_watchdog(uint32_t mark);
 static bool force_sbc;     // after an AAC failure (phone refused, decoder did not start), until reboot or `aac on`, we take only SBC
 
 static uint8_t aac_capabilities[6] = {0xC0, 0x01, 0x8C, 0x84, 0xE2, 0x00};
@@ -73,7 +75,10 @@ static bool aac_enabled = PROBE_AAC_DEFAULT;   // whether to offer AAC to the ph
 static int aac_pending = -1;      // deferred switch (applied after the A2DP link is torn down)
 static bool aac_active;           // AAC decoder started
 static uint32_t aac_rate, aac_ch;
-static uint32_t aac_frames_ok, aac_frames_err, aac_wrap_err;
+static uint32_t aac_br_override = 0xFFFFFFFFu;  // 0xFFFFFFFF — take the value offered by the phone
+static int aac_vbr_override = 0;                 // 0 — CBR (up to 320 kbit/s, measured 03.12.2026); -1 — as the phone proposes (VBR, ceiling ≈230); 1 — VBR forced
+static uint32_t aac_fs_override = 0;             // 0 — auto (44100, otherwise 48000), otherwise forced
+static uint32_t aac_frames_ok, aac_frames_err, aac_wrap_err, aac_frames_zero, aac_dbg_n;
 typedef enum { CODEC_NONE, CODEC_SBC, CODEC_AAC } codec_t;
 static codec_t active_codec = CODEC_NONE;
 static int16_t aac_pcm[1024 * 2];
@@ -93,6 +98,7 @@ static struct {
     uint32_t pkts, bytes, lost, slow50, frames;         // packets, bytes, lost by RTP numbers, pauses > 50 ms, SBC frames
     uint64_t int_sum_us; uint32_t int_max_us, int_n;    // gaps between packets
     uint64_t dec_sum_us; uint32_t dec_max_us, dec_n;    // decoder time per packet
+    uint32_t sz_max, sz_600, sz_800, sz_1000;            // sizes of AAC packets (diagnostics of the bitrate ceiling)
 } st;
 // Cumulative from the start of the stream (unlike st, it is not reset every 10 s)
 static struct {
@@ -157,6 +163,10 @@ static void aac_media(uint8_t *packet, uint16_t size) {
     if (!aac_active || size <= 13) return;
     media_packets++;
     media_bytes += size;
+    if (size > st.sz_max) st.sz_max = size;
+    if (size > 600) st.sz_600++;
+    if (size > 800) st.sz_800++;
+    if (size > 1000) st.sz_1000++;
     uint32_t t0 = time_us_32();
     metrics_in(packet, size, 1, t0);
     const uint8_t *raw;
@@ -165,8 +175,17 @@ static void aac_media(uint8_t *packet, uint16_t size) {
         aac_wrap_err++;
     } else {
         int n = aac_dec_decode(raw, rlen, aac_pcm, 1024);
+        aac_dec_mark(0x202);  // decoder returns control
+        if (aac_dbg_n < 4) {  // diagnostics: first stream packets (size, frame, decoder response)
+            aac_dbg_n++;
+            log_line("AACDBG packet %lu bytes, frame %lu bytes, decoder response %d, header: %02X %02X %02X %02X %02X %02X %02X %02X | %02X %02X %02X %02X %02X %02X %02X %02X",
+                     (unsigned long)size, (unsigned long)rlen, n, packet[0], packet[1], packet[2], packet[3], packet[4], packet[5], packet[6],
+                     packet[7], raw[0], raw[1], raw[2], raw[3], raw[4], raw[5], raw[6], raw[7]);
+        }
+        if (n == 0) aac_frames_zero++;
         if (n > 0) {
             audio_out_push(aac_pcm, (uint32_t)n, 2, aac_rate);  // mono is duplicated by the decoder into both channels
+            aac_dec_mark(0x203);  // PCM recorded in ring buffer
             pcm_blocks++;
             aac_frames_ok++;
         } else if (n < 0) {
@@ -206,6 +225,23 @@ static void apply_aac(bool on) {
     }
 }
 
+// Safety for the trip: if the watchdog fired while the AAC code was running (labels 0x1xx/0x2xx), play over SBC until power is turned off
+void a2dp_note_watchdog(uint32_t mark) {
+    uint32_t hi = mark >> 8;
+    if (hi == 1 || hi == 2) {
+        force_sbc = true;
+        log_line("MARK A2DP reset to AAC (label 0x%lX): only SBC until power is turned off", (unsigned long)mark);
+    }
+}
+
+void a2dp_set_aac_vbr(int v) { aac_vbr_override = v; a2dp_set_aac(true); }
+void a2dp_set_aac_fs(uint32_t hz) { aac_fs_override = hz; a2dp_set_aac(true); }
+
+void a2dp_set_aac_bitrate(uint32_t bps) {
+    aac_br_override = bps;
+    a2dp_set_aac(true);  // a new connection will apply the bitrate
+}
+
 void a2dp_set_aac(bool on) {
     if (on) force_sbc = false;
     if (!ep_ready) {  // before A2DP starts — only remember (startup script)
@@ -219,6 +255,23 @@ void a2dp_set_aac(bool on) {
     } else {
         apply_aac(on);
     }
+}
+
+// Self-test on the bench: starts the AAC decoder with an extended watchdog timer, measures time, stack and memory
+void a2dp_aac_selftest(void) {
+    if (aac_active) {
+        log_line("CMD error: aactest - AAC stream in progress");
+        return;
+    }
+    watchdog_enable(30000, true);
+    uint32_t t0 = time_us_32();
+    bool ok = aac_dec_init(44100, 2);
+    uint32_t dt = time_us_32() - t0;
+    log_line("CMD ok aactest: init %s in %lu ms; stack used %lu of 24576 bytes; decoder memory %lu bytes; mark=0x%lX",
+             ok ? "passed" : "Failed", (unsigned long)(dt / 1000), (unsigned long)aac_dec_stack_used(),
+             (unsigned long)aac_dec_heap_bytes(), (unsigned long)aac_dec_last_mark());
+    aac_dec_close();
+    watchdog_enable(3000, true);
 }
 
 const char *a2dp_codec_name(void) {
@@ -241,7 +294,11 @@ static void choose_codec(uint16_t cid) {
         else if (rcap.aac_ch & 0x08) cfg.channels = 1;
         else ok = false;
         cfg.vbr = rcap.aac_vbr ? 1 : 0;
+        if (aac_vbr_override >= 0) cfg.vbr = aac_vbr_override;
+        if (aac_fs_override == 48000 && (rcap.aac_freq & (1u << 3))) cfg.sampling_frequency = 48000;
+        if (aac_fs_override == 44100 && (rcap.aac_freq & (1u << 4))) cfg.sampling_frequency = 44100;
         cfg.bit_rate = rcap.aac_bitrate ? (rcap.aac_bitrate < 320000 ? rcap.aac_bitrate : 320000) : 256000;
+        if (aac_br_override != 0xFFFFFFFFu) cfg.bit_rate = aac_br_override;  // experiment: “aacbr” command
         cfg.drc = false;
         if (ok) {
             uint8_t st = a2dp_sink_set_config_mpeg_aac(cid, aac_seid, rcap.aac_seid, &cfg);
@@ -361,7 +418,7 @@ static void a2dp_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet,
             } else {
                 decoder_start();
             }
-            aac_frames_ok = aac_frames_err = aac_wrap_err = 0;
+            aac_frames_ok = aac_frames_err = aac_wrap_err = aac_frames_zero = aac_dbg_n = 0;
             have_seq = false;
             memset(&tot, 0, sizeof(tot));
             tot.start_ms = to_ms_since_boot(get_absolute_time());
@@ -521,9 +578,9 @@ void a2dp_stat_print(uint32_t period_us, uint32_t loop_n, uint32_t loop_avg_us, 
              (unsigned long)tot.lost, tot.pkts + tot.lost ? tot.lost * 100.0 / (tot.pkts + tot.lost) : 0.0,
              (unsigned long)tot.slow50, (unsigned long)(tot.max_gap_us / 1000u));
     if (active_codec == CODEC_AAC) {
-        log_line("STAT AAC decoder: per-packet-us avg=%lu max=%lu load=%.1f%% frames-ok=%lu errors=%lu packing-errors=%lu",
+        log_line("STAT AAC decoder: per-packet-us avg=%lu max=%lu load=%.1f%% frames-ok=%lu errors=%lu packing-errors=%lu zeros=%lu",
                  (unsigned long)dec_avg, (unsigned long)st.dec_max_us, st.dec_sum_us * 100.0 / per, (unsigned long)aac_frames_ok,
-                 (unsigned long)aac_frames_err, (unsigned long)aac_wrap_err);
+                 (unsigned long)aac_frames_err, (unsigned long)aac_wrap_err, (unsigned long)aac_frames_zero);
     } else {
         log_line("STAT SBC decoder: per-packet-us avg=%lu max=%lu load=%.1f%% bad-frames=%d zeros=%d good=%d",
                  (unsigned long)dec_avg, (unsigned long)st.dec_max_us, st.dec_sum_us * 100.0 / per, decoder_ctx.bad_frames_nr,
@@ -531,5 +588,8 @@ void a2dp_stat_print(uint32_t period_us, uint32_t loop_n, uint32_t loop_avg_us, 
     }
     log_line("STAT loop: passes=%lu avg-us=%lu max-us=%lu pauses>20 ms=%lu", (unsigned long)loop_n,
              (unsigned long)loop_avg_us, (unsigned long)loop_max_us, (unsigned long)loop_slow);
+    if (active_codec == CODEC_AAC)
+        log_line("STAT AAC packet sizes: max=%lu bytes, >600=%lu, >800=%lu, >1000=%lu", (unsigned long)st.sz_max, (unsigned long)st.sz_600,
+                 (unsigned long)st.sz_800, (unsigned long)st.sz_1000);
     memset(&st, 0, sizeof(st));
 }
