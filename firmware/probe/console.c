@@ -296,18 +296,30 @@ void console_exec(const char *text) {
         log_line("CMD ok aac=%d (acts on new connection; codec now: %s)", on, a2dp_codec_name());
     } else if (!strcmp(cmd, "aacbr")) {
         uint32_t v = !strcmp(arg, "auto") ? 0xFFFFFFFFu : (uint32_t)strtoul(arg, NULL, 10);
+        if (v != 0xFFFFFFFFu && v > 0x7FFFFFu) {  // bitrate field in AVDTP — 23 bits
+            log_line("CMD error aacbr: %s value is greater than 8388607 (23 bit field), command not executed", arg);
+            return;
+        }
         a2dp_set_aac_bitrate(v);
         log_line("CMD ok aacbr=%s (in SetConfiguration; sound reconnects)", !strcmp(arg, "auto") ? "auto" : arg);
     } else if (!strcmp(cmd, "aacvbr")) {
         a2dp_set_aac_vbr(!strcmp(arg, "auto") ? -1 : atoi(arg) ? 1 : 0);
         log_line("CMD ok aacvbr=%s (VBR flag in SetConfiguration; sound reconnects)", arg);
     } else if (!strcmp(cmd, "aacfs")) {
+        if (strcmp(arg, "auto") && strcmp(arg, "44100") && strcmp(arg, "48000")) {
+            log_line("CMD error aacfs: 44100, 48000, or auto is permissible, the command is not executed");
+            return;
+        }
         a2dp_set_aac_fs(!strcmp(arg, "auto") ? 0 : (uint32_t)strtoul(arg, NULL, 10));
         log_line("CMD ok aacfs=%s (AAC frequency; sound reconnects)", arg);
     } else if (!strcmp(cmd, "trace") && parse_onoff(arg, &on)) {
         a2dp_set_trace(on);
         log_line("CMD ok trace=%d", on);
     } else if (!strcmp(cmd, "rec")) {
+        if (!strncmp(arg, "test ", 5)) {
+            rec_test(arg + 5);
+            return;
+        }
         if (!strcmp(arg, "on")) rec_enable(true);
         else if (!strcmp(arg, "off")) rec_enable(false);
         rec_report();
