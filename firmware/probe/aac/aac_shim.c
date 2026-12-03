@@ -18,6 +18,7 @@
 #include "libavutil/tx_priv.h"
 
 #include "aac_dec_priv.h"
+#include "aac_dec.h"
 
 void av_log(void *avcl, int level, const char *fmt, ...) { (void)avcl; (void)level; (void)fmt; }
 const char *av_default_item_name(void *ptr) { (void)ptr; return "aac"; }
@@ -39,6 +40,7 @@ static int32_t pcm32[2][2048];
 
 int ff_get_buffer(AVCodecContext *avctx, AVFrame *frame, int flags) {
     (void)flags;
+    aac_dec_mark(0x110);
     int ch = avctx->ch_layout.nb_channels;
     if (frame->nb_samples > 2048 || ch > 2) {
 #ifdef AAC_SHIM_DEBUG
@@ -79,6 +81,7 @@ uint32_t aac_shim_heap_bytes(void) { return heap_used; }
 void ff_aac_sbr_init_fixed(void) {}
 int ff_aac_sbr_ctx_alloc_init_fixed(AACDecContext *ac, ChannelElement **che, int id_aac) {
     (void)ac; (void)id_aac;
+    aac_dec_mark(0x111);
     *che = calloc(1, sizeof(ChannelElement));
     if (*che) heap_used += sizeof(ChannelElement);
     return *che ? 0 : AVERROR(ENOMEM);

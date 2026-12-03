@@ -222,10 +222,10 @@ typedef struct SingleChannelElement {
     int sfo[128];                                   ///< scalefactor offsets
     INTFLOAT_UNION(sf, [128]);                      ///< scalefactors (8 windows * 16 sfb max)
     INTFLOAT_ALIGNED_UNION(32, coeffs,    1024);    ///< coefficients for IMDCT, maybe processed
-    INTFLOAT_ALIGNED_UNION(32, prev_coeffs, 1024);  ///< unscaled previous contents of coeffs[] for USAC
-    INTFLOAT_ALIGNED_UNION(32, saved,     1536);    ///< overlap
-    INTFLOAT_ALIGNED_UNION(32, ret_buf,   2048);    ///< PCM output buffer
-    INTFLOAT_ALIGNED_UNION(16, ltp_state, 3072);    ///< time signal for LTP
+    INTFLOAT_ALIGNED_UNION(32, prev_coeffs, 8);  ///< unscaled previous contents of coeffs[] for USAC
+    INTFLOAT_ALIGNED_UNION(32, saved,     1024);    ///< overlap
+    INTFLOAT_ALIGNED_UNION(32, ret_buf,   1024);    ///< PCM output buffer
+    INTFLOAT_ALIGNED_UNION(16, ltp_state, 8);    ///< time signal for LTP
     union {
         struct PredictorStateFixed *RENAME_FIXED(predictor_state);
         struct PredictorState      *predictor_state;
@@ -302,8 +302,6 @@ typedef struct ChannelElement {
     SingleChannelElement ch[2];
     // CCE specific
     ChannelCoupling coup;
-    // USAC stereo coupling data
-    AACUsacStereo us;
 } ChannelElement;
 
 typedef struct AACUSACLoudnessInfo {
@@ -403,9 +401,9 @@ typedef struct AACUSACConfig {
 
     struct {
         uint8_t nb_album;
-        AACUSACLoudnessInfo album_info[64];
+        AACUSACLoudnessInfo album_info[1];
         uint8_t nb_info;
-        AACUSACLoudnessInfo info[64];
+        AACUSACLoudnessInfo info[1];
 
         /**
          * Raw bsMethodValue (μ) of the program/anchor-loudness measurement

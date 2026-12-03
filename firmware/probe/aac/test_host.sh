@@ -11,6 +11,9 @@ for i in range(n):
     t=i/sr
     l=0.35*math.sin(2*math.pi*440*t)+0.2*math.sin(2*math.pi*(200+300*t)*t)+0.05*(random.random()-0.5)
     r=0.35*math.sin(2*math.pi*660*t)+0.2*math.sin(2*math.pi*(1000-100*t)*t)+0.05*(random.random()-0.5)
+    ph=(t%0.25)
+    click=(random.random()-0.5)*1.6*math.exp(-ph*400) if ph<0.03 else 0.0  # clicks: short windows and TNS
+    l+=click; r+=0.4*click
     e=min(1.0,t*4)*min(1.0,(5-t)*4)
     fr+=struct.pack('<hh',int(max(-1,min(1,l*e))*30000),int(max(-1,min(1,r*e))*30000))
 w=wave.open(sys.argv[1]+'/test.wav','wb'); w.setnchannels(2); w.setsampwidth(2); w.setframerate(sr); w.writeframes(bytes(fr))

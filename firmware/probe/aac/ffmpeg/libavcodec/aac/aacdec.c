@@ -1276,22 +1276,13 @@ static av_cold int init_dsp(AVCodecContext *avctx)
     if (ret < 0)                                                             \
         return ret
 
-    MDCT_INIT(ac->mdct96,   ac->mdct96_fn,     96, 1.0/96);
-    MDCT_INIT(ac->mdct120,  ac->mdct120_fn,   120, 1.0/120);
     MDCT_INIT(ac->mdct128,  ac->mdct128_fn,   128, 1.0/128);
-    MDCT_INIT(ac->mdct480,  ac->mdct480_fn,   480, 1.0/480);
-    MDCT_INIT(ac->mdct512,  ac->mdct512_fn,   512, 1.0/512);
-    MDCT_INIT(ac->mdct768,  ac->mdct768_fn,   768, 1.0/768);
-    MDCT_INIT(ac->mdct960,  ac->mdct960_fn,   960, 1.0/960);
     MDCT_INIT(ac->mdct1024, ac->mdct1024_fn, 1024, 1.0/1024);
 #undef MDCT_INIT
 
     /* LTP forward MDCT */
     scale_fixed = -1.0;
     scale_float = -32786.0*2 + 36;
-    ret = av_tx_init(&ac->mdct_ltp, &ac->mdct_ltp_fn, tx_type, 0, 1024, scalep, 0);
-    if (ret < 0)
-        return ret;
 
     return 0;
 }

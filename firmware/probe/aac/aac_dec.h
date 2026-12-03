@@ -16,4 +16,10 @@ int aac_dec_decode(const uint8_t *raw, uint32_t len, int16_t *out, int max_frame
 // How many bytes of heap the decoder takes (for STAT/ diagnostics).
 uint32_t aac_dec_heap_bytes(void);
 
+// Diagnostics: time of last initialization (us), decoder stack used (bytes), stage tag (for reset by watchdog timer)
+uint32_t aac_dec_init_us(void);
+uint32_t aac_dec_stack_used(void);
+uint32_t aac_dec_last_mark(void);   // tag of the last stage; survives a watchdog reset (ARM)
+void aac_dec_mark(uint32_t id);     // set a stage label (ARM: watchdog timer scratch register)
+
 #endif

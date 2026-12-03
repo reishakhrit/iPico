@@ -194,7 +194,7 @@ typedef struct FFTXCodeletOptions {
 #define TX_MAX_SUB 4
 
 /* Maximum number of returned results for ff_tx_decompose_length. Arbitrary. */
-#define TX_MAX_DECOMPOSITIONS 512
+#define TX_MAX_DECOMPOSITIONS 32
 
 typedef struct FFTXCodelet {
     const char    *name;          /* Codelet name, for debugging */
