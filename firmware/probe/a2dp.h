@@ -9,6 +9,7 @@
 void a2dp_start(void);   // configure A2DP and visibility; call from bt_init before Bluetooth power-on
 void a2dp_task(void);    // in the main loop: automatic audio connection to the remembered phone
 void a2dp_set_aac_bitrate(uint32_t bps);  // experiment: bitrate in SetConfiguration (0xFFFFFFFF — as the phone offers); reconnects the sound
+void a2dp_set_aac_obj(int v);              // experiment: AAC object type (0 auto, 1 MPEG-2 LC, 2 MPEG-4 LC); reconnects the sound
 void a2dp_set_aac_vbr(int v);              // experiment: VBR flag in SetConfiguration (-1 auto); reconnects the sound
 void a2dp_set_aac_fs(uint32_t hz);         // experiment: AAC frequency (0 auto); reconnects the sound
 void a2dp_note_watchdog(uint32_t mark);    // report the watchdog reset mark: after a failure in AAC — only SBC

@@ -49,3 +49,12 @@ Next steps, as planned (port to the Mac and check against the reference, LATM wr
 - **AMS**: subscription to the list of available commands, and a log of the phone's response to each command (for analyzing play/toggle).
 - **AAC matrix with a live log**: VBR/CBR 256000/320000/0 give one range of 20–30 KB/s, packet up to 763 bytes; In two configurations the sound went over SBC (Pico reset). CBR repeated after fixing the heap.
 - **Tool**: `tools/blelog_rec.sh` — continuous log recording with timestamps and a supervisor; commands via `logs/rec/cmd.fifo`; loss of the first command after reconnection is fixed in `tools/blelog.py`.
+
+## Final bitrate conclusion (03.12.2026, final day)
+- **The phone offers exactly one AAC profile**: MPEG-2 AAC LC, 44,1 kHz, stereo, VBR, up to 256000 bit/s (AVDTP trace in the morning; plus two Apple proprietary codecs, which we do not support). Therefore `aacfs 48000` and `aacobj 2` (MPEG-4 LC) are not applied: the code sets them only if the phone offered them (BR-3 and BR-4: the configuration kept 44100 and type 1). The line `MARK A2DP phone offers AAC` is now written to the log at every connection.
+- **AAC bitrate peak is strictly 256 kbit/s**: maximum packet 763–767 bytes − 12 (RTP) − 9 (LATM) − 3 (length) = frame ≤ 743 bytes = 256 kbit/s; steady-state stream on dense material ≈ 230 kbit/s (25–30 KB/s). The same for VBR 0 and 1, at bitrate 256000, 320000, 0. Confirmed by the T5 and BR-2 (live log, continuous recording) matrices.
+- **320 kbit/s AAC cannot be obtained from this iPhone over Bluetooth**; the researcher (Haiku) found neither an Apple document nor a confirmed case above 256. On a link above 320, only SBC is possible (≈328 kbit/s, measured 41,5 KB/s). Codec quality is not compared with each other by bitrate; We did not compare them by ear.
+- The Spotify Free source at ≤160 kbit/s is already narrower than the AAC 256 link: a higher quality comes from the source (Premium 320 or lossless), not from the Bluetooth bitrate.
+
+## Test status for the evening of 03.12.2026
+Most of the test cases run that evening passed. Exceptions: Pause, Play, Toggle and Next work after the AMS command buffer fix, Prev is not confirmed, and one sub-case was not performed; one case was skipped by the owner's decision; one case was reworked: the key report lines are printed at the end, and the recorder sends `rec` after each reconnection.

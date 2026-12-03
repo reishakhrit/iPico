@@ -78,6 +78,7 @@ static int aac_pending = -1;      // deferred switch (applied after the A2DP lin
 static bool aac_active;           // AAC decoder started
 static uint32_t aac_rate, aac_ch;
 static uint32_t aac_br_override = 0xFFFFFFFFu;  // 0xFFFFFFFF — take the value offered by the phone
+static int aac_obj_override = 0;                 // 0 — as before (MPEG-2 LC, if offered), 1 — MPEG-2 LC, 2 — MPEG-4 LC (experiment: aacobj command)
 static int aac_vbr_override = 0;                 // 0 — CBR (up to 320 kbit/s, measured 03.12.2026); -1 — as the phone proposes (VBR, ceiling ≈230); 1 — VBR forced
 static uint32_t aac_fs_override = 0;             // 0 — auto (44100, otherwise 48000), otherwise forced
 static uint32_t aac_frames_ok, aac_frames_err, aac_wrap_err, aac_frames_zero, aac_dbg_n;
@@ -237,6 +238,7 @@ void a2dp_note_watchdog(uint32_t mark) {
     }
 }
 
+void a2dp_set_aac_obj(int v) { aac_obj_override = v; a2dp_set_aac(true); }
 void a2dp_set_aac_vbr(int v) { aac_vbr_override = v; a2dp_set_aac(true); }
 void a2dp_set_aac_fs(uint32_t hz) { aac_fs_override = hz; a2dp_set_aac(true); }
 
@@ -284,11 +286,16 @@ const char *a2dp_codec_name(void) {
 
 static void choose_codec(uint16_t cid) {
     // 1) AAC, if enabled, has not failed and phone offers it with suitable parameters.
+    if (rcap.have_aac)
+        log_line("MARK A2DP phone offers AAC: objects 0x%02X (0x40=MPEG-2 LC, 0x20=MPEG-4 LC), frequencies 0x%02lX (0x10=44100, 0x08=48000), channels 0x%02X, VBR %d, max. bitrate %lu",
+                 rcap.aac_obj, (unsigned long)rcap.aac_freq, rcap.aac_ch, rcap.aac_vbr, (unsigned long)rcap.aac_bitrate);
     if (aac_ep && !force_sbc && rcap.have_aac) {
         avdtp_configuration_mpeg_aac_t cfg;
         memset(&cfg, 0, sizeof cfg);
         bool ok = true;
-        if (rcap.aac_obj & 0x40) cfg.object_type = AVDTP_AAC_MPEG2_LC;        // MPEG-2 AAC LC
+        if (aac_obj_override == 2 && (rcap.aac_obj & 0x20)) cfg.object_type = AVDTP_AAC_MPEG4_LC;   // experiment: force MPEG-4 AAC LC
+        else if (aac_obj_override == 1 && (rcap.aac_obj & 0x40)) cfg.object_type = AVDTP_AAC_MPEG2_LC;
+        else if (rcap.aac_obj & 0x40) cfg.object_type = AVDTP_AAC_MPEG2_LC;        // MPEG-2 AAC LC
         else if (rcap.aac_obj & 0x20) cfg.object_type = AVDTP_AAC_MPEG4_LC;   // MPEG-4 AAC LC
         else ok = false;
         if (rcap.aac_freq & (1u << 4)) cfg.sampling_frequency = 44100;

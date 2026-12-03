@@ -141,19 +141,26 @@ static void print_report(const rec_t *p, const char *title) {
     log_line("REC ===== %s: recording was %s; uptime at failure %lu ms =====", title, p->was_on ? "enabled" : "switched off",
              (unsigned long)p->uptime_ms);
     if (!p->was_on) return;
-    log_line("REC stream started at %lu ms (%lu ms before the failure), frames: %lu", (unsigned long)p->stream_ms,
-             p->stream_ms ? (unsigned long)(p->uptime_ms - p->stream_ms) : 0ul, (unsigned long)p->pkts);
-    log_line("REC last frame to decoder: %lu bytes at %lu ms; first 16 bytes: %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X",
-             (unsigned long)p->pkt_size, (unsigned long)p->pkt_ms, p->pkt_head[0], p->pkt_head[1], p->pkt_head[2], p->pkt_head[3],
-             p->pkt_head[4], p->pkt_head[5], p->pkt_head[6], p->pkt_head[7], p->pkt_head[8], p->pkt_head[9], p->pkt_head[10],
-             p->pkt_head[11], p->pkt_head[12], p->pkt_head[13], p->pkt_head[14], p->pkt_head[15]);
-    if (p->fault)
-        log_line("REC Hardware failure: PC=0x%08lX LR=0x%08lX SP=0x%08lX PSR=0x%08lX CFSR=0x%08lX HFSR=0x%08lX MMFAR=0x%08lX BFAR=0x%08lX",
-                 (unsigned long)p->f_pc, (unsigned long)p->f_lr, (unsigned long)p->f_sp, (unsigned long)p->f_psr,
-                 (unsigned long)p->f_cfsr, (unsigned long)p->f_hfsr, (unsigned long)p->f_mmfar, (unsigned long)p->f_bfar);
-    else
-        log_line("REC: no hardware failure: this is a hang or a watchdog reset");
-    {   // tags and PC, one line each (the report must fit into the 4 KB of log history)
+    // Order matters: when a Mac connects it gets only the last ~4 KB of history, so the text tail of the log goes first.
+    // (its loss is not critical), and the most important (failure registers, tags, PC, the last frame) is printed at the end.
+    uint32_t n = p->text_n < REC_TEXT ? p->text_n : REC_TEXT;
+    uint32_t start = p->text_n - n;
+    char line[160];
+    uint32_t ll = 0, lines_total = 0;
+    for (uint32_t i = start; i < start + n; i++)
+        if (p->text[i % REC_TEXT] == '\n') lines_total++;
+    uint32_t skip = lines_total > 10 ? lines_total - 10 : 0, seen = 0;
+    for (uint32_t i = start; i < start + n; i++) {
+        char c = p->text[i % REC_TEXT];
+        if (c == '\n') {
+            line[ll] = 0;
+            if (seen++ >= skip) log_line("REC T| %s", line);
+            ll = 0;
+        } else if (c != '\r' && ll < sizeof line - 1) {
+            line[ll++] = c;
+        }
+    }
+    {   // tags and PC, one line each
         uint32_t cnt = p->mark_n < 12 ? p->mark_n : 12;
         char b[260];
         int len = 0;
@@ -173,28 +180,19 @@ static void print_report(const rec_t *p, const char *title) {
         }
         log_line("REC PC samples (old → new): %s", pc_cnt ? b : "no");
     }
-    // log text tail: last lines before the crash (including those that did not get out over Bluetooth)
-    uint32_t n = p->text_n < REC_TEXT ? p->text_n : REC_TEXT;
-    uint32_t start = p->text_n - n;
-    char line[160];
-    uint32_t ll = 0, shown = 0, lines_total = 0;
-    for (uint32_t i = start; i < start + n; i++)
-        if (p->text[i % REC_TEXT] == '\n') lines_total++;
-    uint32_t skip = lines_total > 10 ? lines_total - 10 : 0, seen = 0;
-    for (uint32_t i = start; i < start + n; i++) {
-        char c = p->text[i % REC_TEXT];
-        if (c == '\n') {
-            line[ll] = 0;
-            if (seen++ >= skip) {
-                log_line("REC T| %s", line);
-                shown++;
-            }
-            ll = 0;
-        } else if (c != '\r' && ll < sizeof line - 1) {
-            line[ll++] = c;
-        }
-    }
-    log_line("REC ===== end of report, log lines shown by %lu =====", (unsigned long)shown);
+    log_line("REC stream started at %lu ms (%lu ms before the failure), frames: %lu", (unsigned long)p->stream_ms,
+             p->stream_ms ? (unsigned long)(p->uptime_ms - p->stream_ms) : 0ul, (unsigned long)p->pkts);
+    log_line("REC last frame to decoder: %lu bytes at %lu ms; first 16 bytes: %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X",
+             (unsigned long)p->pkt_size, (unsigned long)p->pkt_ms, p->pkt_head[0], p->pkt_head[1], p->pkt_head[2], p->pkt_head[3],
+             p->pkt_head[4], p->pkt_head[5], p->pkt_head[6], p->pkt_head[7], p->pkt_head[8], p->pkt_head[9], p->pkt_head[10],
+             p->pkt_head[11], p->pkt_head[12], p->pkt_head[13], p->pkt_head[14], p->pkt_head[15]);
+    if (p->fault)
+        log_line("REC Hardware failure: PC=0x%08lX LR=0x%08lX SP=0x%08lX PSR=0x%08lX CFSR=0x%08lX HFSR=0x%08lX MMFAR=0x%08lX BFAR=0x%08lX",
+                 (unsigned long)p->f_pc, (unsigned long)p->f_lr, (unsigned long)p->f_sp, (unsigned long)p->f_psr,
+                 (unsigned long)p->f_cfsr, (unsigned long)p->f_hfsr, (unsigned long)p->f_mmfar, (unsigned long)p->f_bfar);
+    else
+        log_line("REC: no hardware failure: this is a hang or a watchdog reset");
+    log_line("REC ===== end of report =====");
 }
 
 void rec_report(void) {
