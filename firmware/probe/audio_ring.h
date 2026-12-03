@@ -12,9 +12,9 @@
 #define AUDIO_STAGE_FRAMES 16384u // queue in front of the ring (power of two), 64 KB: receives bursts of packets, holds the total reserve
 #define AUDIO_RING_FILL 4096u     // keep the ring buffer filled to this level (93 ms); the rest of the stock waits in the queue.
 #define AUDIO_RING_TARGET AUDIO_RING_FILL  // for test tone: keep the ring filled to the FILL level
-#define AUDIO_TOTAL_PREBUF 6600u  // total reserve (ring buffer and queue) at start and after underrun (150 ms): delivery pauses up to ~130 ms do not cause underrun
-#define AUDIO_TOTAL_TARGET 6600u  // We smoothly adjust the output frequency to this common level
-#define AUDIO_TOTAL_HARD 14000u   // above — emergency discard of incoming (until then the frequency is adjusted, frames are not lost)
+#define AUDIO_TOTAL_PREBUF 9000u  // total reserve (ring buffer and queue) at start and after underrun (204 ms): delivery pauses up to ~140 ms (measured in T4) do not cause underrun
+#define AUDIO_TOTAL_TARGET 9000u  // We smoothly adjust the output frequency to this common level
+#define AUDIO_TOTAL_HARD 18000u   // above — emergency discard of incoming (until then the frequency is adjusted, frames are not lost); no more than queue + FILL
 #define AUDIO_FADE_FRAMES 256u    // smooth start and stop (≈6 ms), no click at the border between sound and silence
 
 typedef struct {

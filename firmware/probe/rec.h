@@ -14,6 +14,7 @@ void rec_text(const char *s, uint32_t n);     // from log_line: a copy of the la
 void rec_mark(uint32_t id);                   // stage tag with time
 void rec_pkt(uint32_t size, const uint8_t *head);  // frame that is going to the decoder now (before the call)
 void rec_stream_start(void);                  // stream start
+void rec_test(const char *what);              // Recorder check: “fault” — intentional hardware failure, “hang” — endless loop
 void rec_report(void);                        // report on the previous launch (if any) and status
 
 #endif

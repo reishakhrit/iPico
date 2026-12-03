@@ -206,6 +206,28 @@ void rec_report(void) {
         log_line("REC: no data about the previous launch (power was cycled or the recorder was off)");
 }
 
+void rec_test(const char *what) {
+    if (!on) {
+        log_line("REC Test: Recorder turned off, first \"rec on\"");
+        return;
+    }
+    if (!strcmp(what, "fault")) {
+        log_line("REC Test: Intentional hardware failure (read at wrong 0x00015006 address), Pico will reboot");
+        rec_mark(0x998);
+        __asm volatile("" ::: "memory");
+        volatile uint32_t *p = (volatile uint32_t *)0x00015006u;
+        (void)*p;
+    } else if (!strcmp(what, "hang")) {
+        log_line("REC Test: intentional hang (endless loop), watchdog reset in ~3 s");
+        rec_mark(0x999);
+        __asm volatile("" ::: "memory");  // otherwise the compiler discards the label record as “dead” before the infinite loop
+        for (;;) {
+        }
+    } else {
+        log_line("REC Test: unknown test \"%s\" (fault | hang)", what);
+    }
+}
+
 void rec_init(bool wd_reset) {
     bool valid = R.magic == REC_MAGIC;
     have_prev = false;

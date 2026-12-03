@@ -499,12 +499,15 @@ void bt_task(void) {
                 log_line("MARK BT AMS subscription to the list of available commands");
             }
         } else if (pending_cmd >= 0 && (chars_found & 1)) {
-            uint8_t c = (uint8_t)pending_cmd;
+            // BTstack remembers the data pointer and can send later (radio is busy): the buffer must live after leaving the function.
+            // (Previously, there was a local variable here: phone could get a junk byte instead of a command code.)
+            static uint8_t cmd_buf;
+            cmd_buf = (uint8_t)pending_cmd;
             pending_cmd = -1;
-            if (!gatt_client_write_value_of_characteristic(gatt_handler, con, ch_remote.value_handle, 1, &c)) {
+            if (!gatt_client_write_value_of_characteristic(gatt_handler, con, ch_remote.value_handle, 1, &cmd_buf)) {
                 gatt_busy = true;
-                cmd_in_flight = c;
-                log_line("MARK BT command to phone %u", c);
+                cmd_in_flight = cmd_buf;
+                log_line("MARK BT command to phone %u", cmd_buf);
             }
         } else if (fetch_ent != 0xFF && (chars_found & 4)) {
             if (fetch_step == 1) {
