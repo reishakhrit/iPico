@@ -10,6 +10,7 @@
 #define ENABLE_CLASSIC  // A2DP (SBC) sound only; no hands-free profiles (pico_btstack_classic also specifies)
 #endif
 #define ENABLE_LE_PERIPHERAL
+#define ENABLE_A2DP_EXPLICIT_CONFIG  // On our connection the application selects the codec (a2dp.c: AAC, otherwise SBC), not BTstack.
 #define ENABLE_LE_SECURE_CONNECTIONS
 #define ENABLE_CROSS_TRANSPORT_KEY_DERIVATION  // Classic pairing gives both the LE key (AMS) and vice versa.
 #define ENABLE_MICRO_ECC_FOR_LE_SECURE_CONNECTIONS
