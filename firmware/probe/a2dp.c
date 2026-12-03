@@ -1,7 +1,11 @@
 #include "a2dp.h"
 
+#include <stdarg.h>
+#include <stdio.h>
 #include <string.h>
 
+#include "aac_dec.h"
+#include "aac_latm.h"
 #include "audio_out.h"
 #include "btstack.h"
 #include "log.h"
@@ -16,9 +20,53 @@
 #define COD_AUDIO_SPEAKER 0x240414
 
 static uint8_t sdp_sink_record[150];
+static bool trace_on = false;  // codec selection diagnostics: print AVDTP signaling (trace on|off command)
+
+// HCI packet receiver: from ACL packets we select AVDTP signaling (dynamic L2CAP channel, header: transaction, packet type, type
+// messages, then the signal number 1..0x0D) and print to the log. RTP media packets are filtered out by signal number and length.
+static void trace_reset(void) {}
+static void trace_message(int level, const char *format, va_list argptr) { (void)level; (void)format; (void)argptr; }
+static void trace_packet(uint8_t packet_type, uint8_t in, uint8_t *p, uint16_t len) {
+    if (!trace_on || packet_type != HCI_ACL_DATA_PACKET || len < 10) return;
+    uint16_t cid = (uint16_t)(p[6] | (p[7] << 8));
+    if (cid < 0x40) return;
+    const uint8_t *d = p + 8;
+    uint16_t dl = (uint16_t)(len - 8);
+    if (dl < 2 || dl > 56) return;
+    uint8_t sig = d[1] & 0x3F;
+    if (sig < 1 || sig > 0x0D) return;
+    static const char *mt[] = {"request", "?", "reply", "refusal"};
+    char hex[3 * 28 + 1];
+    uint16_t n = dl > 28 ? 28 : dl, o = 0;
+    for (uint16_t i = 0; i < n; i++) o += (uint16_t)snprintf(hex + o, sizeof(hex) - o, "%02X ", d[i]);
+    log_line("TRACE AVDTP %s cid=0x%04X %s signal=%u: %s", in ? "from-phone" : "to-phone", cid, mt[d[0] & 3], sig, hex);
+}
+static const hci_dump_t trace_impl = {.reset = trace_reset, .log_packet = trace_packet, .log_message = trace_message};
+void a2dp_set_trace(bool on) { trace_on = on; }
+static bool ep_ready;  // A2DP launched (a2dp_start executed)
 // accepts any SBC parameters (frequencies, channel modes, blocks, subbands), bitpool 2–53
 static uint8_t sbc_capabilities[] = {0xFF, 0xFF, 2, 53};
 static uint8_t sbc_configuration[4];
+
+// AAC-LC (FFmpeg decoder, see docs/aac.md). Information element of the A2DP codec (6 bytes):
+//  [0] object types: 0x80 MPEG-2 AAC LC, 0x40 MPEG-4 AAC LC (bit 0 — DRC, not used)
+//  [1] frequencies, bit 0 = 44100;  [2] bit 7 = 48000, bits 3..2: 0x08 — 1 channel, 0x04 — 2 channels
+//  [3..5] VBR (bit 7) and maximum bitrate (23 bits): 0x04E200 = 320000 bits per second
+static uint8_t aac_capabilities[6] = {0xC0, 0x01, 0x8C, 0x84, 0xE2, 0x00};
+static uint8_t aac_configuration[6];
+static avdtp_stream_endpoint_t *aac_ep;
+static uint8_t aac_seid = 0xFF;
+#ifndef PROBE_AAC_DEFAULT
+#define PROBE_AAC_DEFAULT 0  // while the iPhone selects SBC when Pico initiates the connection, AAC is off by default (see docs/aac.md)
+#endif
+static bool aac_enabled = PROBE_AAC_DEFAULT;   // whether to offer AAC to the phone (aac on|off command; for comparison with SBC)
+static int aac_pending = -1;      // deferred switch (applied after the A2DP link is torn down)
+static bool aac_active;           // AAC decoder started
+static uint32_t aac_rate, aac_ch;
+static uint32_t aac_frames_ok, aac_frames_err, aac_wrap_err;
+typedef enum { CODEC_NONE, CODEC_SBC, CODEC_AAC } codec_t;
+static codec_t active_codec = CODEC_NONE;
+static int16_t aac_pcm[1024 * 2];
 
 static btstack_sbc_decoder_bluedroid_t decoder_ctx;
 static const btstack_sbc_decoder_t *decoder;
@@ -61,14 +109,8 @@ static void decoder_start(void) {
     decoder_ready = true;
 }
 
-// Media packet: 12 bytes RTP + 1 byte SBC header + SBC frames
-static void media_handler(uint8_t seid, uint8_t *packet, uint16_t size) {
-    (void)seid;
-    if (!decoder_ready || size <= 13) return;
-    media_packets++;
-    media_bytes += size;
-    uint32_t t0 = time_us_32();
-    // radio metrics: RTP number (bytes 2–3), interval between packets
+// Radio metrics (RTP number, intervals) — common for SBC and AAC
+static void metrics_in(const uint8_t *packet, uint16_t size, uint32_t frames, uint32_t t0) {
     uint16_t seq = (uint16_t)((packet[2] << 8) | packet[3]);
     if (have_seq) {
         uint16_t gap = (uint16_t)(seq - last_seq - 1u);
@@ -90,12 +132,86 @@ static void media_handler(uint8_t seid, uint8_t *packet, uint16_t size) {
     st.pkts++;
     tot.pkts++;
     st.bytes += size;
-    st.frames += packet[12] & 0x0F;
-    decoder->decode_signed_16(&decoder_ctx, 0, packet + 13, (uint16_t)(size - 13));
+    st.frames += frames;
+}
+
+static void metrics_out(uint32_t t0) {
     uint32_t dt = time_us_32() - t0;
     st.dec_sum_us += dt;
     st.dec_n++;
     if (dt > st.dec_max_us) st.dec_max_us = dt;
+}
+
+// AAC packet: 12 bytes RTP + LATM (frame length, then the raw AAC-LC frame)
+static void aac_media(uint8_t *packet, uint16_t size) {
+    if (!aac_active || size <= 13) return;
+    media_packets++;
+    media_bytes += size;
+    uint32_t t0 = time_us_32();
+    metrics_in(packet, size, 1, t0);
+    const uint8_t *raw;
+    uint32_t rlen;
+    if (!aac_latm_from_rtp(packet, size, &raw, &rlen)) {
+        aac_wrap_err++;
+    } else {
+        int n = aac_dec_decode(raw, rlen, aac_pcm, 1024);
+        if (n > 0) {
+            audio_out_push(aac_pcm, (uint32_t)n, 2, aac_rate);  // mono is duplicated by the decoder into both channels
+            pcm_blocks++;
+            aac_frames_ok++;
+        } else if (n < 0) {
+            aac_frames_err++;
+        }
+    }
+    metrics_out(t0);
+}
+
+// Media packet: SBC — 12 bytes RTP + 1 byte SBC header + SBC frames; AAC — see aac_media
+static void media_handler(uint8_t seid, uint8_t *packet, uint16_t size) {
+    if (seid == aac_seid) {
+        aac_media(packet, size);
+        return;
+    }
+    if (!decoder_ready || size <= 13) return;
+    media_packets++;
+    media_bytes += size;
+    uint32_t t0 = time_us_32();
+    metrics_in(packet, size, packet[12] & 0x0F, t0);
+    decoder->decode_signed_16(&decoder_ctx, 0, packet + 13, (uint16_t)(size - 13));
+    metrics_out(t0);
+}
+
+static void apply_aac(bool on) {
+    aac_enabled = on;
+    if (on && !aac_ep) {
+        aac_ep = a2dp_sink_create_stream_endpoint(AVDTP_AUDIO, AVDTP_CODEC_MPEG_2_4_AAC, aac_capabilities, sizeof(aac_capabilities),
+                                                 aac_configuration, sizeof(aac_configuration));
+        aac_seid = aac_ep ? avdtp_local_seid(aac_ep) : 0xFF;
+        log_line(aac_ep ? "MARK A2DP AAC offered to phone (seid %u)" : "MARK A2DP AAC: Endpoint not created", aac_seid);
+    } else if (!on && aac_ep) {
+        a2dp_sink_finalize_stream_endpoint(aac_ep);
+        aac_ep = NULL;
+        aac_seid = 0xFF;
+        log_line("MARK A2DP AAC disabled: phone is offered SBC only");
+    }
+}
+
+void a2dp_set_aac(bool on) {
+    if (!ep_ready) {  // before A2DP starts — only remember (startup script)
+        aac_enabled = on;
+        return;
+    }
+    if (a2dp_cid != 0) {  // the setting can be changed only with a new connection: disconnect; it is applied after the disconnect.
+        aac_pending = on ? 1 : 0;
+        a2dp_sink_disconnect(a2dp_cid);
+        log_line("MARK A2DP AAC switch %s: disconnecting, the phone will reconnect by itself", on ? "on" : "off");
+    } else {
+        apply_aac(on);
+    }
+}
+
+const char *a2dp_codec_name(void) {
+    return active_codec == CODEC_AAC ? "AAC" : active_codec == CODEC_SBC ? "SBC" : "no";
 }
 
 static void a2dp_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet, uint16_t size) {
@@ -106,12 +222,24 @@ static void a2dp_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet,
         case A2DP_SUBEVENT_SIGNALING_MEDIA_CODEC_SBC_CONFIGURATION:
             rate_hz = a2dp_subevent_signaling_media_codec_sbc_configuration_get_sampling_frequency(packet);
             channels = a2dp_subevent_signaling_media_codec_sbc_configuration_get_num_channels(packet);
+            active_codec = CODEC_SBC;
             log_line("MARK A2DP SBC: %lu Hz, channels %u, blocks %u, subbands %u, bitpool %u–%u",
                      (unsigned long)rate_hz, channels,
                      a2dp_subevent_signaling_media_codec_sbc_configuration_get_block_length(packet),
                      a2dp_subevent_signaling_media_codec_sbc_configuration_get_subbands(packet),
                      a2dp_subevent_signaling_media_codec_sbc_configuration_get_min_bitpool_value(packet),
                      a2dp_subevent_signaling_media_codec_sbc_configuration_get_max_bitpool_value(packet));
+            break;
+        case A2DP_SUBEVENT_SIGNALING_MEDIA_CODEC_MPEG_AAC_CONFIGURATION:
+            active_codec = CODEC_AAC;
+            aac_rate = a2dp_subevent_signaling_media_codec_mpeg_aac_configuration_get_sampling_frequency(packet);
+            aac_ch = a2dp_subevent_signaling_media_codec_mpeg_aac_configuration_get_num_channels(packet);
+            rate_hz = aac_rate;
+            channels = (uint8_t)aac_ch;
+            log_line("MARK A2DP AAC: %lu Hz, channels %u, object type %u, VBR %u, max bitrate %lu bits per second", (unsigned long)aac_rate,
+                     (unsigned)aac_ch, a2dp_subevent_signaling_media_codec_mpeg_aac_configuration_get_object_type(packet),
+                     a2dp_subevent_signaling_media_codec_mpeg_aac_configuration_get_vbr(packet),
+                     (unsigned long)a2dp_subevent_signaling_media_codec_mpeg_aac_configuration_get_bit_rate(packet));
             break;
         case A2DP_SUBEVENT_STREAM_ESTABLISHED: {
             uint8_t st = a2dp_subevent_stream_established_get_status(packet);
@@ -126,7 +254,15 @@ static void a2dp_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet,
         }
         case A2DP_SUBEVENT_STREAM_STARTED:
             stream_state = "playing";
-            decoder_start();
+            if (active_codec == CODEC_AAC) {
+                aac_active = aac_dec_init(aac_rate, (int)aac_ch);
+                log_line(aac_active ? "MARK A2DP AAC: decoder started, memory %lu bytes" : "MARK A2DP AAC: decoder did not start (%lu)",
+                         (unsigned long)aac_dec_heap_bytes());
+                decoder_ready = false;
+            } else {
+                decoder_start();
+            }
+            aac_frames_ok = aac_frames_err = aac_wrap_err = 0;
             have_seq = false;
             memset(&tot, 0, sizeof(tot));
             tot.start_ms = to_ms_since_boot(get_absolute_time());
@@ -135,12 +271,16 @@ static void a2dp_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet,
         case A2DP_SUBEVENT_STREAM_SUSPENDED:
             stream_state = "pause";
             decoder_ready = false;
+            aac_active = false;
+            aac_dec_close();
             audio_out_stop();
             log_line("MARK A2DP pause");
             break;
         case A2DP_SUBEVENT_STREAM_RELEASED:
             stream_state = "closed";
             decoder_ready = false;
+            aac_active = false;
+            aac_dec_close();
             audio_out_stop();
             log_line("MARK A2DP stream closed");
             break;
@@ -148,6 +288,14 @@ static void a2dp_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet,
             stream_state = "no connection";
             a2dp_cid = 0;
             decoder_ready = false;
+            aac_active = false;
+            aac_dec_close();
+            active_codec = CODEC_NONE;
+            if (aac_pending >= 0) {
+                int want = aac_pending;
+                aac_pending = -1;
+                apply_aac(want != 0);
+            }
             audio_out_stop();
             log_line("MARK A2DP connection with phone lost");
             break;
@@ -189,14 +337,18 @@ static void hci_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet, 
 }
 
 void a2dp_start(void) {
+    hci_dump_init(&trace_impl);
     sdp_init();
     a2dp_sink_init();
     a2dp_sink_register_packet_handler(&a2dp_handler);
     a2dp_sink_register_media_handler(&media_handler);
+    // AAC is registered before SBC: some sources take the first suitable endpoint from the list.
+    if (aac_enabled) apply_aac(true);
     avdtp_stream_endpoint_t *ep = a2dp_sink_create_stream_endpoint(
         AVDTP_AUDIO, AVDTP_CODEC_SBC, sbc_capabilities, sizeof(sbc_capabilities), sbc_configuration,
         sizeof(sbc_configuration));
     if (!ep) log_line("MARK A2DP error: no SBC endpoint");
+    ep_ready = true;
 
     memset(sdp_sink_record, 0, sizeof(sdp_sink_record));
     a2dp_sink_create_sdp_record(sdp_sink_record, sdp_create_service_record_handle(), AVDTP_SINK_FEATURE_MASK_HEADPHONE,
@@ -250,7 +402,8 @@ void a2dp_task(void) {
 }
 
 void a2dp_status(void) {
-    log_line("A2DP stream=%s cid=0x%04X %lu Hz channels=%u packets=%lu bytes=%lu pcm-blocks=%lu", stream_state, a2dp_cid,
+    log_line("A2DP stream=%s codec=%s AAC_ offered=%d cid=0x%04X %lu Hz channels=%u packets=%lu bytes=%lu pcm-blocks=%lu", stream_state,
+             a2dp_codec_name(), aac_ep != NULL, a2dp_cid,
              (unsigned long)rate_hz, channels, (unsigned long)media_packets, (unsigned long)media_bytes,
              (unsigned long)pcm_blocks);
 }
@@ -260,17 +413,23 @@ void a2dp_stat_print(uint32_t period_us, uint32_t loop_n, uint32_t loop_avg_us, 
     uint32_t per = period_us ? period_us : 1;
     uint32_t dec_avg = st.dec_n ? (uint32_t)(st.dec_sum_us / st.dec_n) : 0;
     uint32_t int_avg = st.int_n ? (uint32_t)(st.int_sum_us / st.int_n) : 0;
-    log_line("STAT radio: packets=%lu (%.1f/s) lost=%lu interval-us avg=%lu max=%lu pauses>50 ms=%lu SBC/ frames per packet=%.1f bytes per s=%lu",
-             (unsigned long)st.pkts, st.pkts * 1e6 / per, (unsigned long)st.lost, (unsigned long)int_avg,
+    log_line("STAT radio (%s): packets=%lu (%.1f/s) lost=%lu interval-us avg=%lu max=%lu pauses>50 ms=%lu frames per packet=%.1f bytes per s=%lu",
+             a2dp_codec_name(), (unsigned long)st.pkts, st.pkts * 1e6 / per, (unsigned long)st.lost, (unsigned long)int_avg,
              (unsigned long)st.int_max_us, (unsigned long)st.slow50, st.pkts ? (double)st.frames / st.pkts : 0.0,
              (unsigned long)((uint64_t)st.bytes * 1000000u / per));
     log_line("STAT total since stream start (%lu s): packets=%lu lost=%lu (%.3f%%) pauses>50 ms=%lu longest-pause=%lu ms",
              (unsigned long)((to_ms_since_boot(get_absolute_time()) - tot.start_ms) / 1000u), (unsigned long)tot.pkts,
              (unsigned long)tot.lost, tot.pkts + tot.lost ? tot.lost * 100.0 / (tot.pkts + tot.lost) : 0.0,
              (unsigned long)tot.slow50, (unsigned long)(tot.max_gap_us / 1000u));
-    log_line("STAT decoder: per-packet-us avg=%lu max=%lu load=%.1f%% bad-frames=%d zeros=%d good=%d",
-             (unsigned long)dec_avg, (unsigned long)st.dec_max_us, st.dec_sum_us * 100.0 / per, decoder_ctx.bad_frames_nr,
-             decoder_ctx.zero_frames_nr, decoder_ctx.good_frames_nr);
+    if (active_codec == CODEC_AAC) {
+        log_line("STAT AAC decoder: per-packet-us avg=%lu max=%lu load=%.1f%% frames-ok=%lu errors=%lu packing-errors=%lu",
+                 (unsigned long)dec_avg, (unsigned long)st.dec_max_us, st.dec_sum_us * 100.0 / per, (unsigned long)aac_frames_ok,
+                 (unsigned long)aac_frames_err, (unsigned long)aac_wrap_err);
+    } else {
+        log_line("STAT SBC decoder: per-packet-us avg=%lu max=%lu load=%.1f%% bad-frames=%d zeros=%d good=%d",
+                 (unsigned long)dec_avg, (unsigned long)st.dec_max_us, st.dec_sum_us * 100.0 / per, decoder_ctx.bad_frames_nr,
+                 decoder_ctx.zero_frames_nr, decoder_ctx.good_frames_nr);
+    }
     log_line("STAT loop: passes=%lu avg-us=%lu max-us=%lu pauses>20 ms=%lu", (unsigned long)loop_n,
              (unsigned long)loop_avg_us, (unsigned long)loop_max_us, (unsigned long)loop_slow);
     memset(&st, 0, sizeof(st));

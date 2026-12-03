@@ -54,13 +54,32 @@ probe_target(probe_respond 0 1 0)
 probe_target(probe_ident   0 1 1)
 probe_target(probe_pl2303  1 1 0)
 
+# AAC-LC decoder: integer decoder from FFmpeg (LGPL 2.1+, license texts in aac/ffmpeg/LICENSE.md), a trimmed-down port; see docs/aac.md
+set(AAC_DIR ${CMAKE_CURRENT_LIST_DIR}/aac)
+set(AAC_FF ${AAC_DIR}/ffmpeg)
+add_library(ffaac STATIC
+    ${AAC_DIR}/aac_dec.c ${AAC_DIR}/aac_latm.c ${AAC_DIR}/aac_shim.c
+    ${AAC_FF}/libavcodec/aac/aacdec_fixed.c ${AAC_FF}/libavcodec/aac/aacdec.c ${AAC_FF}/libavcodec/aactab.c
+    ${AAC_FF}/libavcodec/aac/aacdec_tab.c ${AAC_FF}/libavcodec/cbrt_data.c ${AAC_FF}/libavcodec/cbrt_tablegen_common.c
+    ${AAC_FF}/libavcodec/kbdwin.c ${AAC_FF}/libavcodec/mathtables.c ${AAC_FF}/libavcodec/vlc.c
+    ${AAC_FF}/libavcodec/mpeg4audio.c ${AAC_FF}/libavcodec/mpeg4audio_sample_rates.c
+    ${AAC_FF}/libavutil/tx.c ${AAC_FF}/libavutil/tx_int32.c ${AAC_FF}/libavutil/fixed_dsp.c ${AAC_FF}/libavutil/mem.c
+    ${AAC_FF}/libavutil/error.c ${AAC_FF}/libavutil/refstruct.c ${AAC_FF}/libavutil/reverse.c ${AAC_FF}/libavutil/log2_tab.c
+    ${AAC_FF}/libavutil/mathematics.c ${AAC_FF}/libavutil/rational.c)
+target_include_directories(ffaac PUBLIC ${AAC_DIR})
+target_include_directories(ffaac PRIVATE ${AAC_FF})
+target_compile_definitions(ffaac PRIVATE HAVE_AV_CONFIG_H USE_FIXED=1)
+# int32_t in newlib on ARM is long, while FFmpeg expects int: the size is the same, so these diagnostics for the FFmpeg code are not errors.
+target_compile_options(ffaac PRIVATE -w -O2 -Wno-error=incompatible-pointer-types -Wno-error=int-conversion)
+target_link_libraries(ffaac PRIVATE pico_stdlib)
+
 # Bluetooth in probe_uni: LE (Apple Media Service + a log over the Nordic UART service) and Classic (A2DP → I2S audio only).
 # The name over the air and in GATT is set by BT_NAME: it is "MINI iPod" everywhere, so that the iPhone does not get confused.
 function(probe_bt NAME BT_NAME)
     target_sources(${NAME} PRIVATE bt.c a2dp.c audio_ring.c audio_out.c)
     target_compile_definitions(${NAME} PRIVATE PROBE_BT=1 CYW43_LWIP=0 PROBE_BT_NAME="${BT_NAME}")  # polling from the main loop, without lwIP
     target_link_libraries(${NAME} PRIVATE pico_cyw43_arch_poll pico_btstack_ble pico_btstack_classic pico_btstack_sbc_decoder
-        pico_btstack_cyw43 hardware_pio hardware_dma)
+        pico_btstack_cyw43 hardware_pio hardware_dma ffaac)
     pico_generate_pio_header(${NAME} ${CMAKE_CURRENT_LIST_DIR}/i2s_out.pio)
     set(GATT_DIR ${CMAKE_CURRENT_BINARY_DIR}/gatt_${NAME})
     configure_file(${CMAKE_CURRENT_LIST_DIR}/bt_profile.gatt.in ${GATT_DIR}/bt_profile.gatt @ONLY)
