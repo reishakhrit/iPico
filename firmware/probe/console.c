@@ -1,6 +1,7 @@
 #include "console.h"
 #include "ext.h"
 #if PROBE_BT
+#include "a2dp.h"
 #include "audio_out.h"
 #include "bt.h"
 #endif
@@ -64,7 +65,7 @@ static bool parse_hexnum(const char *a, unsigned long max, unsigned long *v) {
 static void help(void) {
     log_line("HELP general: status | mode ipod|pl2303|combo | reconnect [ms] | bootsel | quiet on|off | respond on|off");
     log_line("HELP Bluetooth Log: tools/blelog.py on Mac connects to MINI iPod (Nordic UART service); lines typed there are the same commands");
-    log_line("HELP sound: audio (state) | pins (I2S pin check) | pat <hex>|off (ring = constant word) | tone <Hz>|0 (test: sine into I2S without Bluetooth) | vol <0..100> | amp 0|1|z (GP22 of the Audio Pack board by hand; z — release)");
+    log_line("HELP sound: codec (SBC/AAC now) | aac on|off (offer AAC; for comparison with SBC) | audio (state) | pins (I2S pin check) | pat <hex>|off (ring = constant word) | tone <Hz>|0 (test: sine into I2S without Bluetooth) | vol <0..100> | amp 0|1|z (GP22 of the Audio Pack board by hand; z — release)");
     log_line("HELP bt: bt [status] | bt forget | bt autoplay on|off | bt cmd <0 play,1 pause,2 toggle,3 next,4 prev>;  iAP: mini on|off | meta [field value] | poke on|off | id | send <hex lingo cmd …> | raw <hex bytes as is>");
     log_line("HELP rules: rule <prefix> => <packet> [| <packet>…] [delay <ms>] [once] [+std] | rule list|del <n>|clear");
     log_line("HELP descriptors: vid|pid|bcd|bcdusb <hex> | serial on|off|<text> | str <n> <text>");
@@ -287,6 +288,14 @@ void console_exec(const char *text) {
         else if (!strncmp(arg, "cmd ", 4)) log_line(bt_send_command((uint8_t)atoi(arg + 4)) ? "CMD ok bt cmd" : "CMD error: AMS is not ready");
         else bt_status();
 #endif
+    } else if (!strcmp(cmd, "aac") && parse_onoff(arg, &on)) {
+        a2dp_set_aac(on);
+        log_line("CMD ok aac=%d (acts on new connection; codec now: %s)", on, a2dp_codec_name());
+    } else if (!strcmp(cmd, "trace") && parse_onoff(arg, &on)) {
+        a2dp_set_trace(on);
+        log_line("CMD ok trace=%d", on);
+    } else if (!strcmp(cmd, "codec")) {
+        log_line("CMD ok codec=%s", a2dp_codec_name());
     } else if (!strcmp(cmd, "audio")) {
         audio_out_status();
     } else if (!strcmp(cmd, "pat") && *arg) {
