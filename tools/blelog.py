@@ -12,6 +12,7 @@ Ctrl+C — exit. When the connection breaks, the script reconnects itself.
 macOS will ask for Bluetooth permission for Terminal at the first launch.
 """
 import asyncio
+import threading
 import codecs
 import datetime
 import os
@@ -49,13 +50,31 @@ async def send(client, text):
         await client.write_gatt_char(NUS_RX, data[i : i + 20], response=False)
 
 
+_stdin_q = None
+
+
+def start_stdin_reader(loop):
+    """One console input thread for the whole process: commands are not lost on reconnect (earlier the old thread swallowed the first command after it)."""
+    global _stdin_q
+    _stdin_q = asyncio.Queue()
+
+    def run():
+        while True:
+            line = sys.stdin.readline()
+            if line == "":
+                loop.call_soon_threadsafe(_stdin_q.put_nowait, None)
+                return
+            loop.call_soon_threadsafe(_stdin_q.put_nowait, line.rstrip("\n"))
+
+    threading.Thread(target=run, daemon=True).start()
+
+
 async def stdin_lines():
-    loop = asyncio.get_running_loop()
     while True:
-        line = await loop.run_in_executor(None, sys.stdin.readline)
-        if line == "":
+        line = await _stdin_q.get()
+        if line is None:
             return
-        yield line.rstrip("\n")
+        yield line
 
 
 async def session(first_cmds, logf, once=None):
@@ -100,6 +119,7 @@ async def main():
     global NAME
     args = sys.argv[1:]
     once = None
+    start_stdin_reader(asyncio.get_running_loop())
     while len(args) >= 2 and args[0] in ("--name", "--once"):
         if args[0] == "--name":
             NAME = args[1]

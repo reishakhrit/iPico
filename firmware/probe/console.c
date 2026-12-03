@@ -2,6 +2,7 @@
 #include "ext.h"
 #if PROBE_BT
 #include "a2dp.h"
+#include "rec.h"
 #include "hardware/watchdog.h"
 #include "aac_dec.h"
 #include "audio_out.h"
@@ -306,6 +307,10 @@ void console_exec(const char *text) {
     } else if (!strcmp(cmd, "trace") && parse_onoff(arg, &on)) {
         a2dp_set_trace(on);
         log_line("CMD ok trace=%d", on);
+    } else if (!strcmp(cmd, "rec")) {
+        if (!strcmp(arg, "on")) rec_enable(true);
+        else if (!strcmp(arg, "off")) rec_enable(false);
+        rec_report();
     } else if (!strcmp(cmd, "mark")) {
         log_line("CMD ok mark=0x%lX (last label AAC); last reset by watchdog timer: label 0x%lX, resets since power-on: %lu", (unsigned long)aac_dec_last_mark(), (unsigned long)watchdog_hw->scratch[1], (unsigned long)watchdog_hw->scratch[2]);
     } else if (!strcmp(cmd, "aactest")) {

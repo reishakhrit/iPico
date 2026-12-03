@@ -90,6 +90,9 @@ static bool adv_slow;  // advertising 1 s while the phone is connected (30 ms of
 static bool service_found;
 static gatt_client_service_t svc;
 static gatt_client_characteristic_t ch_remote, ch_update, ch_attr;
+static gatt_client_notification_t notif_rc;  // RemoteCommand notifications: list of commands available now
+static bool rc_subscribed;
+static int cmd_in_flight = -1;               // command written to the phone, response to the write not yet received
 static uint8_t chars_found;
 static gatt_client_notification_t notif_update;
 static btstack_packet_callback_registration_t hci_cb, sm_cb;
@@ -164,6 +167,7 @@ static void step(void) {
             break;
         case ST_CHARS:
             chars_found = 0;
+            rc_subscribed = false;
             err = gatt_client_discover_characteristics_for_service(gatt_handler, con, &svc);
             st = ST_W_CHARS;
             break;
@@ -199,6 +203,11 @@ static void step(void) {
     }
 }
 
+static const char *ams_cmd_name(uint8_t c) {
+    static const char *n[] = {"Play", "Pause", "Toggle", "Next", "Prev", "VolUp", "VolDown", "Repeat", "Shuffle", "SkipFwd", "SkipBack", "Like", "Dislike", "Bookmark"};
+    return c < sizeof n / sizeof n[0] ? n[c] : "?";
+}
+
 static void gatt_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet, uint16_t size) {
     (void)packet_type;
     (void)channel;
@@ -218,6 +227,15 @@ static void gatt_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet,
         }
         case GATT_EVENT_NOTIFICATION: {
             ams_update_t u;
+            if (gatt_event_notification_get_value_handle(packet) == ch_remote.value_handle) {  // phone reports which commands are available now
+                const uint8_t *v = gatt_event_notification_get_value(packet);
+                uint16_t n = gatt_event_notification_get_value_length(packet);
+                char b[160];
+                int len = 0;
+                for (uint16_t i = 0; i < n && len < (int)sizeof b - 24; i++) len += snprintf(b + len, sizeof b - (size_t)len, "%u=%s ", v[i], ams_cmd_name(v[i]));
+                log_line("MARK BT AMS Available commands (%u): %s", n, n ? b : "the list is empty");
+                break;
+            }
             if (gatt_event_notification_get_value_handle(packet) == ch_update.value_handle &&
                 ams_parse_update(gatt_event_notification_get_value(packet),
                                  gatt_event_notification_get_value_length(packet), &u))
@@ -266,7 +284,12 @@ static void gatt_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet,
                     break;
                 default: break;
             }
-            if (att) log_line("MARK BT ATT status 0x%02X", att);
+            if (cmd_in_flight >= 0 && st == ST_READY) {
+                log_line("MARK BT AMS response to %d (%s): ATT status 0x%02X%s", cmd_in_flight, ams_cmd_name((uint8_t)cmd_in_flight), att, att ? "- phone rejected." : "- accepted");
+                cmd_in_flight = -1;
+            } else if (att) {
+                log_line("MARK BT ATT status 0x%02X", att);
+            }
             break;
         }
         default:
@@ -468,11 +491,19 @@ void bt_task(void) {
     }
     if (st == ST_OFF || con == HCI_CON_HANDLE_INVALID || gatt_busy) return;
     if (st == ST_READY) {
-        if (pending_cmd >= 0 && (chars_found & 1)) {
+        if (!rc_subscribed && (chars_found & 1)) {  // once after connecting: subscribe to the list of available commands
+            gatt_client_listen_for_characteristic_value_updates(&notif_rc, gatt_handler, con, &ch_remote);
+            if (!gatt_client_write_client_characteristic_configuration(gatt_handler, con, &ch_remote, GATT_CLIENT_CHARACTERISTICS_CONFIGURATION_NOTIFICATION)) {
+                gatt_busy = true;
+                rc_subscribed = true;
+                log_line("MARK BT AMS subscription to the list of available commands");
+            }
+        } else if (pending_cmd >= 0 && (chars_found & 1)) {
             uint8_t c = (uint8_t)pending_cmd;
             pending_cmd = -1;
             if (!gatt_client_write_value_of_characteristic(gatt_handler, con, ch_remote.value_handle, 1, &c)) {
                 gatt_busy = true;
+                cmd_in_flight = c;
                 log_line("MARK BT command to phone %u", c);
             }
         } else if (fetch_ent != 0xFF && (chars_found & 4)) {

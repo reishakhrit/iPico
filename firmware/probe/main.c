@@ -4,6 +4,7 @@
 #include "console.h"
 #if PROBE_BT
 #include "a2dp.h"
+#include "rec.h"
 #include "aac_dec.h"
 #include "audio_out.h"
 #include "bt.h"
@@ -49,6 +50,7 @@ int main(void) {
     bool wd_reset = watchdog_caused_reboot();
     log_line("==== iPod probe %s | build %s %s | UART 115200 | help — list of commands ====", PROBE_NAME, __DATE__,
              __TIME__);
+    rec_init(wd_reset);  // report on the previous launch, if it ended with a reset
     rules_init(clock_us);
     ext_init(on_ctrl);
     ipod_usb_init(PROBE_RESPOND != 0, PROBE_POKE != 0);
@@ -58,6 +60,10 @@ int main(void) {
     // Startup script from flash: executed before USB starts, so mode/ descriptors take effect immediately.
     console_load_boot();
     console_run_boot();
+    if (watchdog_hw->scratch[3] != 0x57445447u) {  // power was turned on again: registers are random, zero them
+        watchdog_hw->scratch[1] = watchdog_hw->scratch[2] = 0;
+        watchdog_hw->scratch[3] = 0x57445447u;
+    }
     if (wd_reset) {
         watchdog_hw->scratch[1] = watchdog_hw->scratch[0];  // remember the failure mark: survives the next restarts, read by the “mark” command
         watchdog_hw->scratch[2]++;

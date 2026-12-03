@@ -1,4 +1,5 @@
 #include "a2dp.h"
+#include "rec.h"
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -62,6 +63,7 @@ static struct {
 } rcap;
 static bool last_cfg_aac;  // the last stream setting was AAC (to fall back to SBC on failure)
 void a2dp_note_watchdog(uint32_t mark);
+static bool aac_explicit;  // AAC requested by the console command (aac on, aacbr, aacvbr, aacfs): on refusal we do not fall back to SBC silently, but report an error.
 static bool force_sbc;     // after an AAC failure (phone refused, decoder did not start), until reboot or `aac on`, we take only SBC
 
 static uint8_t aac_capabilities[6] = {0xC0, 0x01, 0x8C, 0x84, 0xE2, 0x00};
@@ -174,6 +176,7 @@ static void aac_media(uint8_t *packet, uint16_t size) {
     if (!aac_latm_from_rtp(packet, size, &raw, &rlen)) {
         aac_wrap_err++;
     } else {
+        rec_pkt(rlen, raw);  // recorder: frame that is going to the decoder now
         int n = aac_dec_decode(raw, rlen, aac_pcm, 1024);
         aac_dec_mark(0x202);  // decoder returns control
         if (aac_dbg_n < 4) {  // diagnostics: first stream packets (size, frame, decoder response)
@@ -243,6 +246,7 @@ void a2dp_set_aac_bitrate(uint32_t bps) {
 }
 
 void a2dp_set_aac(bool on) {
+    aac_explicit = on;  // user command
     if (on) force_sbc = false;
     if (!ep_ready) {  // before A2DP starts — only remember (startup script)
         aac_enabled = on;
@@ -393,8 +397,12 @@ static void a2dp_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet,
             if (st != ERROR_CODE_SUCCESS) {
                 log_line("MARK A2DP connection failed, status 0x%02X", st);
                 if (last_cfg_aac) {
-                    force_sbc = true;  // phone refused AAC: only SBC from now on
-                    log_line("MARK A2DP AAC rejected by phone: fallback to SBC");
+                    if (aac_explicit) {
+                        log_line("ERROR AAC: phone refused the specified parameters (status 0x%02X); SBC is not enabled: explicit AAC mode", st);
+                    } else {
+                        force_sbc = true;  // phone refused AAC: only SBC from now on
+                        log_line("MARK A2DP AAC rejected by phone: fallback to SBC");
+                    }
                 }
                 break;
             }
@@ -410,9 +418,13 @@ static void a2dp_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet,
                 log_line(aac_active ? "MARK A2DP AAC: decoder started, memory %lu bytes" : "MARK A2DP AAC: decoder did not start (%lu)",
                          (unsigned long)aac_dec_heap_bytes());
                 decoder_ready = false;
-                if (!aac_active) {  // not enough memory or decoder error: disconnect and take SBC
-                    force_sbc = true;
-                    log_line("MARK A2DP AAC: decoder did not start, disconnecting; next is SBC");
+                if (!aac_active) {  // not enough memory or decoder error: disconnect
+                    if (aac_explicit) {
+                        log_line("ERROR AAC: decoder did not start, connection dropped; SBC is not enabled: explicit AAC mode");
+                    } else {
+                        force_sbc = true;
+                        log_line("MARK A2DP AAC: decoder did not start, disconnecting; next is SBC");
+                    }
                     a2dp_sink_disconnect(a2dp_cid);
                 }
             } else {
@@ -422,6 +434,7 @@ static void a2dp_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet,
             have_seq = false;
             memset(&tot, 0, sizeof(tot));
             tot.start_ms = to_ms_since_boot(get_absolute_time());
+            rec_stream_start();
             log_line("MARK A2DP stream started");
             break;
         case A2DP_SUBEVENT_STREAM_SUSPENDED:

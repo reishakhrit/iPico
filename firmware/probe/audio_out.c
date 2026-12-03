@@ -131,6 +131,7 @@ void audio_out_push(const int16_t *pcm, uint32_t frames, int channels, uint32_t 
     if (!ready || tone_hz || pattern_mode) return;
     if (rate_hz && rate_hz != cur_rate) {
         cur_rate = rate_hz;
+        audio_ring_flush(&ring);  // Frequency change: old frames of a different frequency must not play
         apply_rate(ring.adj);
         log_line("MARK AUDIO frequency %lu Hz", (unsigned long)cur_rate);
     }
