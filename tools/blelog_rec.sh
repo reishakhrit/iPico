@@ -12,10 +12,15 @@ FIFO=$D/cmd.fifo
 exec 3<>$FIFO   # keep the command channel open so that blelog does not receive the end of the file
 
 stamp() {
-  python3 -u -c 'import sys,time
+  FIFO_PATH=$FIFO python3 -u -c 'import sys,time,os,threading
+fifo=os.environ["FIFO_PATH"]
+def send():
+    try:
+        with open(fifo,"w") as f: f.write("rec\n")  # report on the previous launch: after reconnect it is read in full, not as a cut-off history
+    except Exception: pass
 for l in sys.stdin:
-    sys.stdout.write(time.strftime("%H:%M:%S ")+l)
-    sys.stdout.flush()'
+    sys.stdout.write(time.strftime("%H:%M:%S ")+l); sys.stdout.flush()
+    if "log goes below" in l: threading.Timer(4, send).start()'
 }
 
 echo "$(date +%H:%M:%S) [REC] recording started $(date '+%F'), file $F" >> $F

@@ -305,6 +305,14 @@ void console_exec(const char *text) {
     } else if (!strcmp(cmd, "aacvbr")) {
         a2dp_set_aac_vbr(!strcmp(arg, "auto") ? -1 : atoi(arg) ? 1 : 0);
         log_line("CMD ok aacvbr=%s (VBR flag in SetConfiguration; sound reconnects)", arg);
+    } else if (!strcmp(cmd, "aacobj")) {
+        int v = !strcmp(arg, "auto") ? 0 : atoi(arg);
+        if (v != 0 && v != 1 && v != 2) {
+            log_line("CMD error aacobj: allowed 1 (MPEG-2 LC), 2 (MPEG-4 LC) or auto, command not executed");
+            return;
+        }
+        a2dp_set_aac_obj(v);
+        log_line("CMD ok aacobj=%s (AAC object type; sound reconnects)", arg);
     } else if (!strcmp(cmd, "aacfs")) {
         if (strcmp(arg, "auto") && strcmp(arg, "44100") && strcmp(arg, "48000")) {
             log_line("CMD error aacfs: 44100, 48000, or auto is permissible, the command is not executed");
