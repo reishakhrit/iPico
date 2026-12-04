@@ -17,6 +17,8 @@ static const char *map_cp(uint32_t cp) {
     if (cp == 0x491) return "g";  // ґ
     if (cp >= 0x386 && cp <= 0x3CE) return tr_greek[cp - 0x386];
     if (cp >= 0x5D0 && cp <= 0x5EA) return tr_hebrew[cp - 0x5D0];
+    if (cp >= 0x10D0 && cp <= 0x10F6) return tr_georgian[cp - 0x10D0];     // Georgian (mkhedruli)
+    if (cp >= 0x1C90 && cp <= 0x1CB6) return tr_georgian_up[cp - 0x1C90];  // Georgian (mtavruli, capital)
     if (cp >= 0x591 && cp <= 0x5C7) return "";   // Hebrew vowel marks
     if (cp >= 0x300 && cp <= 0x36F) return "";   // combining diacritics
     if (cp == 0xB7 || cp == 0x2022) return "-";  // «·», «•»

@@ -1,10 +1,13 @@
 #include "rec.h"
 
+#include <stddef.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "hardware/irq.h"
 #include "hardware/timer.h"
+#include "crashlog.h"
 #include "hardware/watchdog.h"
 #include "log.h"
 #include "pico/time.h"
@@ -32,6 +35,13 @@ typedef struct {
     uint32_t text_n;                      // total bytes written to the text
     char text[REC_TEXT];
 } rec_t;
+
+// Flash failure log: rec_t header (without text) + the last CRASH_TEXT bytes of the log text (one record = one sector, filled almost entirely).
+#define CRASH_HEAD offsetof(rec_t, text)
+#define CRASH_TEXT (CRASHLOG_PAYLOAD_MAX - CRASH_HEAD)  // Everything left in the sector goes to the tail of the log text.
+_Static_assert(CRASH_HEAD + CRASH_TEXT <= CRASHLOG_PAYLOAD_MAX, "Failure log entry does not fit into the sector");
+static uint8_t crash_pay[CRASH_HEAD + CRASH_TEXT];
+static rec_t view;  // unpacked journal record for printing
 
 static rec_t R __attribute__((section(".uninitialized_data.rec")));
 static rec_t prev;  // snapshot of the previous launch (ordinary memory)
@@ -137,7 +147,7 @@ void rec_stream_start(void) {
     R.pkts = 0;
 }
 
-static void print_report(const rec_t *p, const char *title) {
+static void print_report(const rec_t *p, const char *title, uint32_t max_lines) {
     log_line("REC ===== %s: recording was %s; uptime at failure %lu ms =====", title, p->was_on ? "enabled" : "switched off",
              (unsigned long)p->uptime_ms);
     if (!p->was_on) return;
@@ -149,7 +159,7 @@ static void print_report(const rec_t *p, const char *title) {
     uint32_t ll = 0, lines_total = 0;
     for (uint32_t i = start; i < start + n; i++)
         if (p->text[i % REC_TEXT] == '\n') lines_total++;
-    uint32_t skip = lines_total > 10 ? lines_total - 10 : 0, seen = 0;
+    uint32_t skip = lines_total > max_lines ? lines_total - max_lines : 0, seen = 0;
     for (uint32_t i = start; i < start + n; i++) {
         char c = p->text[i % REC_TEXT];
         if (c == '\n') {
@@ -195,11 +205,63 @@ static void print_report(const rec_t *p, const char *title) {
     log_line("REC ===== end of report =====");
 }
 
+// Save a crash report to flash (called at boot, only after a failure).
+static void crash_persist(const rec_t *p) {
+    // protection against a failure loop at boot: the same failure within the first 20 s of work is not written again (flash wear)
+    const crashlog_hdr_t *last = crashlog_find(0);
+    if (last && last->len >= CRASH_HEAD && p->uptime_ms < 20000u) {
+        const rec_t *q = (const rec_t *)crashlog_payload(last);
+        if (q->fault == p->fault && q->f_pc == p->f_pc && q->f_lr == p->f_lr) {
+            log_line("REC failure log: the same failure is already recorded, we do not write again");
+            return;
+        }
+    }
+    memcpy(crash_pay, p, CRASH_HEAD);
+    uint32_t n = p->text_n < REC_TEXT ? p->text_n : REC_TEXT;
+    uint32_t t = n < CRASH_TEXT ? n : CRASH_TEXT;
+    for (uint32_t i = 0; i < t; i++) crash_pay[CRASH_HEAD + i] = (uint8_t)p->text[(p->text_n - t + i) % REC_TEXT];
+    bool ok = crashlog_save(crash_pay, (uint32_t)(CRASH_HEAD + t));
+    log_line("REC fault log: %s", ok ? "flash record saved" : "Error writing to flash");
+}
+
+// Command “crashlog”: list of records and the report of the newest; “crashlog N” — record number N; “crashlog clear” — erase.
+void rec_crashlog_show(const char *arg) {
+    if (!strcmp(arg, "clear")) {
+        crashlog_clear();
+        log_line("CMD ok crashlog: log of failures erased");
+        return;
+    }
+    uint32_t seqs[CRASHLOG_SLOTS];
+    uint32_t n = crashlog_list(seqs);
+    log_line("CRASHLOG recordings in flash: %lu (from %u)", (unsigned long)n, (unsigned)CRASHLOG_SLOTS);
+    for (uint32_t i = 0; i < n; i++) {
+        const crashlog_hdr_t *h = crashlog_find(seqs[i]);
+        if (!h || h->len < CRASH_HEAD) continue;
+        const rec_t *q = (const rec_t *)crashlog_payload(h);
+        log_line("CRASHLOG No.%lu: uptime %lu ms, %s PC=0x%08lX", (unsigned long)h->seq, (unsigned long)q->uptime_ms,
+                 q->fault ? "Hardware failure" : "hang / watchdog", (unsigned long)q->f_pc);
+    }
+    uint32_t want = *arg ? (uint32_t)strtoul(arg, NULL, 10) : 0;
+    const crashlog_hdr_t *h = crashlog_find(want);
+    if (!h || h->len < CRASH_HEAD) {
+        log_line("CRASHLOG: no records");
+        return;
+    }
+    memset(&view, 0, sizeof view);
+    memcpy(&view, crashlog_payload(h), CRASH_HEAD);
+    uint32_t tail = h->len - (uint32_t)CRASH_HEAD;
+    memcpy(view.text, crashlog_payload(h) + CRASH_HEAD, tail);
+    view.text_n = tail;
+    char title[64];
+    snprintf(title, sizeof title, "Crash log, record No.%lu", (unsigned long)h->seq);
+    print_report(&view, title, 60);  // the command outputs live, not from the connection history: more lines are possible
+}
+
 void rec_report(void) {
     log_line("REC state: recording %s; frames in stream %lu; tags %lu; samples %lu", on ? "enabled" : "switched off", (unsigned long)R.pkts,
              (unsigned long)R.mark_n, (unsigned long)R.pc_n);
     if (have_prev)
-        print_report(&prev, "Previous launch (watchdog reset or failure)");
+        print_report(&prev, "Previous launch (watchdog reset or failure)", 10);
     else
         log_line("REC: no data about the previous launch (power was cycled or the recorder was off)");
 }
@@ -236,9 +298,10 @@ void rec_init(bool wd_reset) {
     memset(&R, 0, sizeof R);
     R.magic = REC_MAGIC;
     on = false;
-    if (have_prev)
-        print_report(&prev, "Previous launch (watchdog reset or failure)");
-    else if (wd_reset)
+    if (have_prev) {
+        print_report(&prev, "Previous launch (watchdog reset or failure)", 10);
+        if (prev.was_on) crash_persist(&prev);
+    } else if (wd_reset)
         log_line("REC reset by watchdog timer, but recorder data is invalid (0x%08lX magic): RAM did not survive", 0ul);
     rec_enable(REC_DEFAULT != 0);
 }

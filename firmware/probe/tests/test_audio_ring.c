@@ -129,11 +129,14 @@ int main(void) {
     CHECK(lw(out[AUDIO_TOTAL_PREBUF + 400]) == 2, "Volume rounding: %d (waiting for 2)", lw(out[AUDIO_TOTAL_PREBUF + 400]));
 
     // Underrun: the writer went silent — silence instead of the old sound, counter +1, new block again with reserve
+    // total reserve after the start and one block of 128 frames: PREBUF + 128; reads with a reserve above it
+    const uint32_t queued = AUDIO_TOTAL_PREBUF + 128u;
     audio_ring_init(&r);
     pos = 0;
     out_n = 0;
     block(7, 7, 128, 2);
-    drain(12000);
+    CHECK(audio_ring_total(&r) == (int32_t)queued, "reserve before underrun %d (waiting for %u)", audio_ring_total(&r), queued);
+    drain(queued + 512);
     CHECK(audio_ring_total(&r) <= 0, "waiting for underrun, total level %d", audio_ring_total(&r));
     uint32_t nonzero = 0;
     for (uint32_t i = 0; i < AUDIO_RING_FRAMES; i++) nonzero += r.buf[i] != 0;
@@ -211,6 +214,38 @@ int main(void) {
     CHECK(r.lvl_min <= r.lvl_max && r.lvl_max > 0, "min/max level %d/%d", r.lvl_min, r.lvl_max);
     audio_ring_period_reset(&r);
     CHECK(r.jumps == 0 && r.lost_frames == 0 && r.peak == 0, "period reset");
+
+    // Correction freeze (ADJ-0): with on servo returns exactly adj and does not depend on the level; with off — the usual adjustment
+    audio_ring_init(&r);
+    pos = 0;
+    for (int i = 0; i < 20; i++) block(5, 5, 128, 2);  // level above target
+    CHECK(audio_ring_total(&r) > (int32_t)AUDIO_TOTAL_TARGET, "Freeze: level above target %d", audio_ring_total(&r));
+    for (int i = 0; i < 20; i++) audio_ring_servo(&r);  // level filter catches up, the usual correction is noticeably > 0
+    audio_ring_freeze(false, 0.0f);
+    float free_hi = audio_ring_servo(&r);
+    CHECK(free_hi > 0.0015f, "%.5f correction without freeze at high level (waiting for > 0)", free_hi);
+    audio_ring_freeze(true, 0.001f);
+    CHECK(audio_ring_servo(&r) == 0.001f && r.adj == 0.001f, "Freezing, high level: servo %.6f adj %.6f (waiting for 0,001)",
+          audio_ring_servo(&r), r.adj);
+    // low level: correction is still exactly adj
+    int32_t t0 = audio_ring_total(&r);
+    drain((uint32_t)(t0 - (int32_t)AUDIO_TOTAL_TARGET + 1000));  // Total reserve drops to target − 1000
+    CHECK(audio_ring_total(&r) < (int32_t)AUDIO_TOTAL_TARGET, "Freeze: level below target %d", audio_ring_total(&r));
+    int frozen_ok = 1;
+    for (int i = 0; i < 30; i++) {  // level filter goes below target, freeze correction is still 0,001
+        frozen_ok = frozen_ok && audio_ring_servo(&r) == 0.001f && r.adj == 0.001f;
+    }
+    CHECK(frozen_ok, "Freeze, low level: correction is not equal to 0,001");
+    // off: back to the usual adjustment (below the target — correction is negative and equals the formula from the filter)
+    audio_ring_freeze(false, 0.0f);
+    float free_lo = audio_ring_servo(&r);
+    float expect = (r.filt - (float)AUDIO_TOTAL_TARGET) * 2.5e-6f;
+    if (expect > 0.005f) expect = 0.005f;
+    if (expect < -0.005f) expect = -0.005f;
+    CHECK(free_lo < 0 && free_lo != 0.001f, "After freeze, correction %.6f (waiting for negative)", free_lo);
+    CHECK(free_lo - expect < 1e-7f && expect - free_lo < 1e-7f, "after freeze, correction %.7f, formula %.7f", free_lo, expect);
+    CHECK(r.adj == free_lo, "after freeze r->adj %.7f != return %.7f", r.adj, free_lo);
+    audio_ring_freeze(false, 0.0f);  // At the end of the test, the freeze is off.
 
     if (failures) {
         printf("%d failures\n", failures);

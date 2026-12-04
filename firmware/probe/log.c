@@ -1,4 +1,5 @@
 #include "log.h"
+#include "loglevel.h"
 #include "rec.h"
 
 #include <stdarg.h>
@@ -68,6 +69,7 @@ void log_line(const char *fmt, ...) {
     int m = vsnprintf(line + n, sizeof(line) - n - 2, fmt, ap);
     va_end(ap);
     if (m < 0) m = 0;
+    if (!loglevel_pass(line + n)) return;  // logging level: the string is not needed at the current level
     n += (uint32_t)m;
     if (n > sizeof(line) - 3) n = sizeof(line) - 3;
     line[n++] = '\r';
@@ -77,6 +79,7 @@ void log_line(const char *fmt, ...) {
 }
 
 void log_trace(char dir, const uint8_t *data, uint16_t len) {
+    if (loglevel_get() < 2) return;  // byte dumps of USB — debug only
     static const char hex[] = "0123456789ABCDEF";
     char line[16 + 2 + 3 * 256 + 2];
     uint32_t n = stamp(line, sizeof(line));

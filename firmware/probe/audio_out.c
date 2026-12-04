@@ -121,6 +121,12 @@ void audio_out_pattern(bool on, uint32_t word) {
     }
 }
 
+void audio_out_adj_freeze(bool on, int ppm) {
+    audio_ring_freeze(on, (float)ppm * 1e-6f);
+    if (on) log_line("CMD ok adjfreeze=on, permanent correction %d ppm", ppm);
+    else log_line("CMD ok adjfreeze=off (normal adjustment)");
+}
+
 void audio_out_tone(uint32_t hz) {
     tone_hz = hz;
     if (hz == 0) audio_ring_stop(&ring);

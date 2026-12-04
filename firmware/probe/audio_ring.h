@@ -12,9 +12,9 @@
 #define AUDIO_STAGE_FRAMES 16384u // queue in front of the ring (power of two), 64 KB: receives bursts of packets, holds the total reserve
 #define AUDIO_RING_FILL 4096u     // keep the ring buffer filled to this level (93 ms); the rest of the stock waits in the queue.
 #define AUDIO_RING_TARGET AUDIO_RING_FILL  // for test tone: keep the ring filled to the FILL level
-#define AUDIO_TOTAL_PREBUF 9000u  // total reserve (ring buffer and queue) at start and after underrun (204 ms): delivery pauses up to ~140 ms (measured in T4) do not cause underrun
-#define AUDIO_TOTAL_TARGET 9000u  // We smoothly adjust the output frequency to this common level
-#define AUDIO_TOTAL_HARD 18000u   // above — emergency discard of incoming (until then the frequency is adjusted, frames are not lost); no more than queue + FILL
+#define AUDIO_TOTAL_PREBUF 13230u // total reserve (ring buffer and queue) at start and after underrun (300 ms; was 9000 = 204 ms): maximum delivery pause 179 ms (T4), in the car the conditions are worse
+#define AUDIO_TOTAL_TARGET 13230u // We smoothly adjust the output frequency to this common level
+#define AUDIO_TOTAL_HARD 20000u   // above — emergency discard of incoming (until then the frequency is adjusted, frames are not lost); no more than queue + FILL
 #define AUDIO_FADE_FRAMES 256u    // smooth start and stop (≈6 ms), no click at the border between sound and silence
 
 typedef struct {
@@ -55,6 +55,8 @@ uint32_t audio_ring_push(audio_ring_t *r, const int16_t *pcm, uint32_t n, int ch
 // Call about once every 100 ms. Returns the share of change in output speed: + — output speeds up (ring overflowing),
 // − — slow down (ring buffer empties); limited to ±0,5 %. No stream returns 0.
 float audio_ring_servo(audio_ring_t *r);
+// Frequency-correction freeze (ADJ-0): on — the correction is constant and equal to adj (fraction, 0 — no correction), off — normal adjustment.
+void audio_ring_freeze(bool on, float adj);
 
 // Reset the period metrics (min/max level, jumps, emergency-discarded frames, peak).
 void audio_ring_period_reset(audio_ring_t *r);
