@@ -156,6 +156,14 @@ void audio_ring_flush(audio_ring_t *r) {
     r->adj = 0;
 }
 
+static bool adj_frozen;  // freeze of the correction for the ADJ-0 measurement (adjfreeze command): the correction is constant, the level filter keeps counting
+static float adj_fixed;
+
+void audio_ring_freeze(bool on, float adj) {
+    adj_frozen = on;
+    adj_fixed = adj;
+}
+
 float audio_ring_servo(audio_ring_t *r) {
     if (!r->active) {
         r->adj = 0;
@@ -163,6 +171,10 @@ float audio_ring_servo(audio_ring_t *r) {
     }
     float lvl = (float)audio_ring_total(r);
     r->filt += (lvl - r->filt) * 0.1f;  // smoothing ~1 s (calls once in 100 ms)
+    if (adj_frozen) {
+        r->adj = adj_fixed;
+        return adj_fixed;
+    }
     float c = (r->filt - (float)AUDIO_TOTAL_TARGET) * 2.5e-6f;  // 1000 extra frames = +0,25 %
     if (c > 0.005f) c = 0.005f;
     if (c < -0.005f) c = -0.005f;

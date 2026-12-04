@@ -18,6 +18,8 @@ set(PROBE_SOURCES
     console.c
     log.c
     rec.c
+    crashlog.c
+    loglevel.c
     iap.c
     rules.c
     ext.c

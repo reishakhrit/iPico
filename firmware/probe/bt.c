@@ -80,8 +80,38 @@ static bt_state_t st = ST_OFF;
 static hci_con_handle_t con = HCI_CON_HANDLE_INVALID;      // phone (AMS)
 static hci_con_handle_t log_con = HCI_CON_HANDLE_INVALID;  // Mac: log and console over the Nordic UART service
 static bool log_sub;                                       // Mac subscribed to the log (notifications enabled)
-static hci_con_handle_t cand = HCI_CON_HANDLE_INVALID;     // a new connection, whose it is (phone or Mac) — is not yet clear
-static uint32_t cand_deadline_ms;
+// New connections: whose they are — phone or Mac — is not clear yet (up to two: phone and Mac can connect almost simultaneously;
+// One variable lost the first connection, and the phone was not recognized (bug B4).
+#define CAND_MAX 2
+static hci_con_handle_t cands[CAND_MAX] = {HCI_CON_HANDLE_INVALID, HCI_CON_HANDLE_INVALID};
+static uint32_t cand_deadline[CAND_MAX];
+
+static int cand_find(hci_con_handle_t h) {
+    for (int i = 0; i < CAND_MAX; i++)
+        if (cands[i] == h && h != HCI_CON_HANDLE_INVALID) return i;
+    return -1;
+}
+static void cand_add(hci_con_handle_t h, uint32_t deadline_ms) {
+    int i = cands[0] == HCI_CON_HANDLE_INVALID ? 0 : cands[1] == HCI_CON_HANDLE_INVALID ? 1 : 0;
+    cands[i] = h;
+    cand_deadline[i] = deadline_ms;
+}
+static void cand_remove(hci_con_handle_t h) {
+    int i = cand_find(h);
+    if (i >= 0) cands[i] = HCI_CON_HANDLE_INVALID;
+}
+// Phone found: the remaining unclear connections are Mac (log); waiting for its subscription.
+static void cand_rest_are_log(void) {
+    for (int i = 0; i < CAND_MAX; i++) {
+        if (cands[i] == HCI_CON_HANDLE_INVALID) continue;
+        if (log_con == HCI_CON_HANDLE_INVALID) {
+            log_con = cands[i];
+            log_sub = false;
+            log_line("MARK BT 0x%04X connection: log (phone already found)", log_con);
+        }
+        cands[i] = HCI_CON_HANDLE_INVALID;
+    }
+}
 #define CAND_WAIT_MS 1000  // we wait this long for the log subscription before we count the connection as the phone and ask for pairing
 static btstack_context_callback_registration_t nus_req;
 static bool nus_req_pending;
@@ -321,19 +351,19 @@ static void hci_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet, 
                 } else {
                     // Whose link is it? Mac subscribes to the log at once; the phone starts encryption itself (if paired).
                     // or does nothing — then after CAND_WAIT_MS we ask for pairing
-                    cand = h;
-                    cand_deadline_ms = to_ms_since_boot(get_absolute_time()) + CAND_WAIT_MS;
+                    cand_add(h, to_ms_since_boot(get_absolute_time()) + CAND_WAIT_MS);
                     log_line("MARK BT 0x%04X connection: waiting for encryption or log subscription", h);
                 }
             }
             break;
         case HCI_EVENT_ENCRYPTION_CHANGE:
         case HCI_EVENT_ENCRYPTION_CHANGE_V2:
-            if (hci_event_encryption_change_get_connection_handle(packet) == cand &&
+            if (con == HCI_CON_HANDLE_INVALID && cand_find(hci_event_encryption_change_get_connection_handle(packet)) >= 0 &&
                 hci_event_encryption_change_get_encryption_enabled(packet)) {
-                // communication with encryption: phone (paired)
-                con = cand;
-                cand = HCI_CON_HANDLE_INVALID;
+                // encrypted communication: phone (paired); other unclear connections — Mac (log)
+                con = hci_event_encryption_change_get_connection_handle(packet);
+                cand_remove(con);
+                cand_rest_are_log();
                 st = ST_W4_ENCRYPTION;
                 gatt_busy = false;
             }
@@ -357,9 +387,9 @@ static void hci_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet, 
                 log_sub = false;
                 nus_req_pending = false;
                 log_ble_attach(false);
-            } else if (h == cand) {
+            } else if (cand_find(h) >= 0) {
                 log_line("MARK BT 0x%04X communication closed pending investigation (cause 0x%02X)", h, why);
-                cand = HCI_CON_HANDLE_INVALID;
+                cand_remove(h);
             }
             break;
         }
@@ -399,7 +429,7 @@ static void nus_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet, 
         case GATTSERVICE_SUBEVENT_SPP_SERVICE_CONNECTED: {
             hci_con_handle_t h = gattservice_subevent_spp_service_connected_get_con_handle(packet);
             if (h == con) break;  // phone does not request the log
-            if (h == cand) cand = HCI_CON_HANDLE_INVALID;
+            cand_remove(h);
             log_con = h;
             log_sub = true;
             nus_req_pending = false;
@@ -476,9 +506,11 @@ void bt_task(void) {
         }
     }
     // a new connection from which no encryption nor log subscription came within CAND_WAIT_MS — phone: please pair
-    if (cand != HCI_CON_HANDLE_INVALID && (int32_t)(to_ms_since_boot(get_absolute_time()) - cand_deadline_ms) >= 0) {
-        con = cand;
-        cand = HCI_CON_HANDLE_INVALID;
+    for (int i = 0; i < CAND_MAX && con == HCI_CON_HANDLE_INVALID; i++) {
+        if (cands[i] == HCI_CON_HANDLE_INVALID || (int32_t)(to_ms_since_boot(get_absolute_time()) - cand_deadline[i]) < 0) continue;
+        con = cands[i];
+        cands[i] = HCI_CON_HANDLE_INVALID;
+        cand_rest_are_log();
         log_line("MARK BT 0x%04X connection — phone, encryption request", con);
         st = ST_W4_ENCRYPTION;
         gatt_busy = false;
@@ -540,6 +572,11 @@ void bt_on_ctrl(const char *action, uint32_t arg) {
     }
     if (!strcmp(action, "ext_off")) {
         autoplay_done = false;  // The next time the mode is turned on — auto-run again
+        return;
+    }
+    if (!strcmp(action, "held")) {  // ext.c responded to pending name requests (see TITLE_HOLD in ext.c)
+        log_line("MARK EXT deferred title requests sent: mask=0x%02lX title=\"%s\" artist=\"%s\"",
+                 (unsigned long)arg, ext_player.title, ext_player.artist);
         return;
     }
     if (!strcmp(action, "play")) bt_send_command(AMS_CMD_PLAY);

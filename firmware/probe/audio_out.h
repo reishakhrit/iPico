@@ -16,6 +16,7 @@ void audio_out_stop(void);  // flow stopped (pause, break)
 
 void audio_out_set_volume(uint32_t percent);  // 0..100
 uint32_t audio_out_get_volume(void);
+void audio_out_adj_freeze(bool on, int ppm);  // frequency adjustment freeze (ADJ-0): on — constant correction ppm (0 — none), off — normal
 void audio_out_tone(uint32_t hz);  // test sine directly into I2S (0 — off); the A2DP stream is ignored at that time
 void audio_out_amp(int mode);  // 0 — GP22 low, 1 — high, -1 — release (input without pull-up)
 void audio_out_pattern(bool on, uint32_t word);  // diagnostics: the ring buffer is filled with a constant word, ring logic disabled

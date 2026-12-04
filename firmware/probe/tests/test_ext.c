@@ -23,6 +23,7 @@ static uint16_t outn[64];
 static int nout;
 static char last_ctrl[16];
 static uint32_t last_arg;
+static uint32_t last_held;  // Deferred request mask (action "held" from ext.c release_held)
 
 static void cap(const uint8_t *d, uint16_t n) {
     if (nout < 64) {
@@ -33,6 +34,10 @@ static void cap(const uint8_t *d, uint16_t n) {
 }
 static void nolog(const char *f, ...) { (void)f; }
 static void on_ctrl(const char *a, uint32_t arg) {
+    if (!strcmp(a, "held")) {  // Delayed requests: do not overwrite last_ctrl (head unit action)
+        last_held = arg;
+        return;
+    }
     snprintf(last_ctrl, sizeof(last_ctrl), "%s", a);
     last_arg = arg;
 }
@@ -137,22 +142,70 @@ int main(void) {
     ext_set_track(&c, 9, 0);  // new name
     CHECK(nout == 2 && pay(0)[3] == 0x00 && pay(0)[5] == 0x37 && pay(1)[2] == 0x27 && pay(1)[7] == 9,
           "name received → ACK 00 + 27 01");
-    // timeout without a name
-    car(&c, sel, sizeof(sel));
+    // name, artist and album requests during “in progress” get no reply until the name arrives
+    // (state: pause; ticks do not send the position and do not interfere with counting the answers; changing the track does not affect this)
+    const uint8_t title_req[] = {0x04, 0x00, 0x20, 0, 0, 0, 3};
+    const uint8_t artist_req[] = {0x04, 0x00, 0x22, 0, 0, 0, 3};
+    const uint8_t album_req[] = {0x04, 0x00, 0x24, 0, 0, 0, 3};
+    ext_tick(&c, 20000000);  // clock: track change starts at 20,000 s (timeout at 23,000 s)
+    const uint8_t sel2[] = {0x04, 0x00, 0x37, 0, 0, 0, 3};
+    car(&c, sel2, sizeof(sel2));
+    ext_set_state(&c, 2);
+    CHECK(nout == 1 && pay(0)[3] == 0x06 && pay(0)[4] == 0x37, "0x37 → “in progress” (packets %d)", nout);
+    car(&c, title_req, sizeof(title_req));
+    CHECK(nout == 0, "name during “in progress” — no reply (packets %d)", nout);
+    car(&c, artist_req, sizeof(artist_req));
+    CHECK(nout == 0, "performer during “in progress” — no reply (packets %d)", nout);
+    car(&c, album_req, sizeof(album_req));
+    CHECK(nout == 0, "album during “in progress” — no reply (packets %d)", nout);
+    // new name (with new artist and album): replies go before ACK 00 and 27 01, with new data
+    ext_set_text('t', "Next Song");
+    ext_set_text('a', "Artist2");
+    ext_set_text('l', "Album2");
     nout = 0;
-    ext_tick(&c, 10000000);
-    ext_tick(&c, 12000000);
-    CHECK(nout >= 2 && pay(0)[3] == 0x00 && pay(1)[2] == 0x27 && pay(1)[3] == 0x01, "timeout → ACK 00 + 27 01");
+    last_held = 0;
+    ext_set_track(&c, 3, 0);
+    CHECK(nout == 5, "after name: packets %d (waiting for 5)", nout);
+    CHECK(pay(0)[2] == 0x21 && !strcmp((const char *)pay(0) + 3, "Next Song"), "The first name is 0x21 (new)");
+    CHECK(pay(1)[2] == 0x23 && !strcmp((const char *)pay(1) + 3, "Artist2"), "second: performer 0x23 (new)");
+    CHECK(pay(2)[2] == 0x25 && !strcmp((const char *)pay(2) + 3, "Album2"), "The third album is 0x25 (new)");
+    CHECK(pay(3)[2] == 0x01 && pay(3)[3] == 0x00 && pay(3)[5] == 0x37, "then ACK 00 on 0x37");
+    CHECK(pay(4)[2] == 0x27 && pay(4)[3] == 0x01 && pay(4)[7] == 3, "last 27 01 index 3");
+    CHECK(last_held == 7, "callback held: mask %u (waiting for 7 = title|artist|album)", last_held);
+
+    // timeout: no response until 3000 ms; on expiry — reply with current data, then ACK 00 and 27 01
+    ext_tick(&c, 40000000);
+    const uint8_t sel3[] = {0x04, 0x00, 0x37, 0, 0, 0, 5};
+    car(&c, sel3, sizeof(sel3));  // Deadline = 40,000 s + PENDING_MS (3000 ms)
+    ext_set_state(&c, 2);
+    CHECK(nout == 1 && pay(0)[3] == 0x06, "0x37 #2 → “in progress” (packets %d)", nout);
+    car(&c, title_req, sizeof(title_req));
+    CHECK(nout == 0, "timeout: name while waiting — no reply (packets %d)", nout);
+    ext_tick(&c, 42999000);  // 2999 ms — still early
+    CHECK(nout == 0, "no response at 2999 ms (packets %d)", nout);
+    ext_tick(&c, 43000000);  // exactly 3000 ms — release
+    CHECK(nout == 3, "at 3000 ms: packets %d (waiting for 3: name, ACK 00, 27 01)", nout);
+    CHECK(pay(0)[2] == 0x21 && !strcmp((const char *)pay(0) + 3, "Next Song"), "on timeout — current name 0x21");
+    CHECK(pay(1)[2] == 0x01 && pay(1)[3] == 0x00 && pay(1)[5] == 0x37, "on timeout — ACK 00 on 0x37");
+    CHECK(pay(2)[2] == 0x27 && pay(2)[3] == 0x01 && pay(2)[7] == 5, "on timeout — 27 01 index 5");
+
+    // without an active change, the request is answered at once; automatic track change (ext_set_track without a request) is also at once
+    car(&c, title_req, sizeof(title_req));
+    CHECK(nout == 1 && pay(0)[2] == 0x21 && !strcmp((const char *)pay(0) + 3, "Next Song"), "no change — reply at once (packets %d)", nout);
+    nout = 0;
+    ext_set_track(&c, 4, 0);
+    CHECK(nout == 1 && pay(0)[2] == 0x27 && pay(0)[3] == 0x01 && pay(0)[7] == 4, "auto track change — 27 01 at once (packets %d)", nout);
+
     const uint8_t play[] = {0x04, 0x00, 0x29, 0x0A};
     car(&c, play, sizeof(play));
     CHECK(ext_player.state == 1 && !strcmp(last_ctrl, "play"), "play");
-    // position once per second while playing
+    // Position once per second while playing (clock beyond track-change ticks)
     nout = 0;
-    ext_tick(&c, 30000000);  // clock goes beyond previous test ticks
+    ext_tick(&c, 50000000);
     ext_set_pos(0);
     nout = 0;
-    ext_tick(&c, 31000000);
-    ext_tick(&c, 31500000);  // less than a second — no notification
+    ext_tick(&c, 51000000);
+    ext_tick(&c, 51500000);  // less than a second — no notification
     CHECK(nout == 1 && pay(0)[2] == 0x27 && pay(0)[3] == 0x04 && ext_player.pos_ms == 1000, "27 04 position once per second, pos=%lu", (unsigned long)ext_player.pos_ms);
     if (0) CHECK(nout == 2 && pay(1)[2] == 0x27 && pay(1)[3] == 0x04 && ext_player.pos_ms == 1000, "27 04 position once per second, pos=%lu", (unsigned long)ext_player.pos_ms);
     // stop → 27 00

@@ -2,6 +2,7 @@
 #include "ext.h"
 #if PROBE_BT
 #include "a2dp.h"
+#include "loglevel.h"
 #include "rec.h"
 #include "hardware/watchdog.h"
 #include "aac_dec.h"
@@ -69,6 +70,8 @@ static void help(void) {
     log_line("HELP general: status | mode ipod|pl2303|combo | reconnect [ms] | bootsel | quiet on|off | respond on|off");
     log_line("HELP Bluetooth Log: tools/blelog.py on Mac connects to MINI iPod (Nordic UART service); lines typed there are the same commands");
     log_line("HELP sound: aactest (diagnosis of decoder AAC) | codec (SBC/AAC now) | aac on|off (offer AAC; for comparison with SBC) | audio (state) | pins (I2S pin check) | pat <hex>|off (ring = constant word) | tone <Hz>|0 (test: sine into I2S without Bluetooth) | vol <0..100> | amp 0|1|z (GP22 of the Audio Pack board by hand; z — release)");
+    log_line("HELP log: log level 0|1|2 (0 car, default; 1 extended info; 2 debug: STAT, alive, USB dumps)");
+    log_line("HELP diagnostics: rec [on|off|test fault|hang] (recorder) | crashlog [N|clear] (flash log of failures) | adjfreeze off|<ppm> (freeze frequency adjustment, for ADJ-0)");
     log_line("HELP bt: bt [status] | bt forget | bt autoplay on|off | bt cmd <0 play,1 pause,2 toggle,3 next,4 prev>;  iAP: mini on|off | meta [field value] | poke on|off | id | send <hex lingo cmd …> | raw <hex bytes as is>");
     log_line("HELP rules: rule <prefix> => <packet> [| <packet>…] [delay <ms>] [once] [+std] | rule list|del <n>|clear");
     log_line("HELP descriptors: vid|pid|bcd|bcdusb <hex> | serial on|off|<text> | str <n> <text>");
@@ -255,6 +258,9 @@ void console_exec(const char *text) {
         usbmode_reconnect((uint32_t)(ms < 100 ? 100 : ms > 10000 ? 10000 : ms));
     } else if (!strcmp(cmd, "bootsel")) {
         bootsel();
+    } else if (!strcmp(cmd, "log") && !strncmp(arg, "level ", 6) && arg[6] >= '0' && arg[6] <= '2') {
+        loglevel_set((uint8_t)(arg[6] - '0'));
+        log_line("CMD ok log level=%u (0 car, 1 extended info, 2 debug)", (unsigned)loglevel_get());
     } else if (!strcmp(cmd, "quiet") && parse_onoff(arg, &on)) {
         log_set_quiet(on);
         log_line("CMD ok quiet=%d", on);
@@ -331,6 +337,8 @@ void console_exec(const char *text) {
         if (!strcmp(arg, "on")) rec_enable(true);
         else if (!strcmp(arg, "off")) rec_enable(false);
         rec_report();
+    } else if (!strcmp(cmd, "crashlog")) {
+        rec_crashlog_show(arg);
     } else if (!strcmp(cmd, "mark")) {
         log_line("CMD ok mark=0x%lX (last label AAC); last reset by watchdog timer: label 0x%lX, resets since power-on: %lu", (unsigned long)aac_dec_last_mark(), (unsigned long)watchdog_hw->scratch[1], (unsigned long)watchdog_hw->scratch[2]);
     } else if (!strcmp(cmd, "aactest")) {
@@ -350,6 +358,9 @@ void console_exec(const char *text) {
         audio_out_probe22();
     } else if (!strcmp(cmd, "pins")) {
         audio_out_pins();
+    } else if (!strcmp(cmd, "adjfreeze") && *arg) {  // adjfreeze off | adjfreeze <ppm> (0 — no correction)
+        if (!strcmp(arg, "off")) audio_out_adj_freeze(false, 0);
+        else audio_out_adj_freeze(true, atoi(arg));
     } else if (!strcmp(cmd, "tone") && *arg) {
         audio_out_tone((uint32_t)atoi(arg));
     } else if (!strcmp(cmd, "vol") && *arg) {

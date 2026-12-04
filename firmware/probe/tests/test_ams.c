@@ -45,6 +45,18 @@ int main(void) {
     CHECK(!strcmp(o, "Sokratis"), "греческий: %s", o);
     ams_to_ascii((const uint8_t *)"שלום", strlen("שלום"), o, sizeof(o));
     CHECK(!strcmp(o, "shlvm"), "иврит: %s", o);
+    // Georgian: mhedruli (lowercase per tr_georgian), mtavruli (uppercase per tr_georgian_up), composite letters
+    ams_to_ascii((const uint8_t *)"ქართული", strlen("ქართული"), o, sizeof(o));
+    CHECK(!strcmp(o, "kartuli"), "грузинский: %s", o);
+    ams_to_ascii((const uint8_t *)"ᲥᲐᲠᲗᲣᲚᲘ", strlen("ᲥᲐᲠᲗᲣᲚᲘ"), o, sizeof(o));
+    CHECK(!strcmp(o, "KARTULI"), "мтаврули: %s", o);
+    ams_to_ascii((const uint8_t *)"Tbilisi - თბილისი_1", strlen("Tbilisi - თბილისი_1"), o, sizeof(o));
+    CHECK(!strcmp(o, "Tbilisi - tbilisi_1"), "смесь с латиницей, дефисом, подчёркиванием: %s", o);
+    ams_to_ascii((const uint8_t *)"ჟღშხძ", strlen("ჟღშხძ"), o, sizeof(o));
+    CHECK(!strcmp(o, "zhghshkhdz"), "составные грузинские буквы (ჟ ღ შ ხ ძ): %s", o);
+    // An unknown symbol (U+2603, 3 bytes) gives a "_" and does not break adjacent symbols.
+    ams_to_ascii((const uint8_t *)"a\xE2\x98\x83" "b", 5, o, sizeof(o));
+    CHECK(!strcmp(o, "a_b"), "неизвестный U+2603: %s", o);
 
     ams_update_t u;
     CHECK(upd("\x00\x01\x00", "1,1.000,123.456", &u) && u.state == 1 && u.ms == 123456, "PlaybackInfo: %d %lu",
