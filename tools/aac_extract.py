@@ -24,8 +24,19 @@ def resolve(cur, name):
             return os.path.normpath(p)
     return None
 
-NOTICE = ("/* Third-Party Modified Version of FFmpeg (LGPL 2.1+): modified for the iPod- controller project 03.12.2026 —\n"
-          "excluded Fourier sizes 8192…131072 and their tables (≈ 258 KB RAM), AAC does not need them. The change is made by tools/aac_extract.py. */\n")
+MODIFIED_DATE = "03.12.2026"  # date of the change (commit 18d2632)
+
+def notice(what):
+    """LGPL 2.1 section 2a: a prominent notice of the change at the top of each modified file."""
+    return ("/* Third-Party Modified Version of FFmpeg (LGPL 2.1+): modified for the iPod-controller project " + MODIFIED_DATE + " —\n"
+            "   " + what + " The change is made by tools/aac_extract.py. */\n")
+
+def add_notice(path, what):
+    """Puts the notice at the top of the file once (a second run must not add it again)."""
+    t = open(path, encoding="utf-8").read()
+    if "Third-Party Modified Version" in t:
+        return
+    open(path, "w", encoding="utf-8").write(notice(what) + t)
 
 def apply_patches():
     """Edits of the FFmpeg copy: we remove the large Fourier tables that the AAC decoder does not need."""
@@ -39,7 +50,7 @@ def apply_patches():
         t = re.sub(r"^\s*&TX_NAME\(ff_tx_fft%d_ns_def\),\n" % n, "", t, flags=re.M)
     # The last line of the list of SR_POW2_TABLES ended with “\”: make sure that the macro does not break down.
     t = t.replace("    SR_TABLE(4096)     \\\n\n", "    SR_TABLE(4096)\n\n")
-    open(p, "w", encoding="utf-8").write(NOTICE + t)
+    open(p, "w", encoding="utf-8").write(notice("excluded FFT sizes 8192…131072 and their tables (≈ 258 KB RAM), AAC does not need them.") + t)
 
 def patch_text(path, pairs):
     """Replace the fragments in the copy of the file; each fragment must occur exactly once (otherwise the FFmpeg version has changed)."""
@@ -59,7 +70,9 @@ def apply_lc_patches():
         t = re.sub(r"^    MDCT_INIT\(ac->mdct%d, .*\n" % n, "", t, flags=re.M)
     t = re.sub(r"^    ret = av_tx_init\(&ac->mdct_ltp,.*\n    if \(ret < 0\)\n        return ret;\n", "", t, flags=re.M)
     open(c, "w", encoding="utf-8").write(t)
-    patch_text(os.path.join(ac, "aacdec.h"), [
+    add_notice(c, "removed the MDCT initialization for the sizes 96, 120, 480, 512, 768 and 960 and the initialization of the LTP transform (mdct_ltp); only sizes 128 and 1024 are kept for AAC-LC.")
+    h = os.path.join(ac, "aacdec.h")
+    patch_text(h, [
         ("INTFLOAT_ALIGNED_UNION(32, prev_coeffs, 1024);", "INTFLOAT_ALIGNED_UNION(32, prev_coeffs, 8);"),
         ("INTFLOAT_ALIGNED_UNION(32, saved,     1536);", "INTFLOAT_ALIGNED_UNION(32, saved,     1024);"),
         ("INTFLOAT_ALIGNED_UNION(32, ret_buf,   2048);", "INTFLOAT_ALIGNED_UNION(32, ret_buf,   1024);"),
@@ -68,8 +81,10 @@ def apply_lc_patches():
         ("AACUSACLoudnessInfo info[64];", "AACUSACLoudnessInfo info[1];"),
         ("    // USAC stereo coupling data\n    AACUsacStereo us;\n", ""),
     ])
-    patch_text(os.path.join(DST, "libavutil", "tx_priv.h"),
-               [("#define TX_MAX_DECOMPOSITIONS 512", "#define TX_MAX_DECOMPOSITIONS 32")])
+    add_notice(h, "reduced the buffers prev_coeffs, saved, ret_buf and ltp_state, cut the album_info and info arrays of AACUSACLoudnessInfo to one element and removed the USAC stereo coupling member (us).")
+    tp = os.path.join(DST, "libavutil", "tx_priv.h")
+    patch_text(tp, [("#define TX_MAX_DECOMPOSITIONS 512", "#define TX_MAX_DECOMPOSITIONS 32")])
+    add_notice(tp, "lowered TX_MAX_DECOMPOSITIONS from 512 to 32.")
 
 def main():
     if not os.path.isdir(SRC):
