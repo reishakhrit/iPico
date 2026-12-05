@@ -18,11 +18,11 @@ This project is not affiliated with Apple or BMW/MINI. Product names are used on
 
 ## Status and limits
 
-- The firmware runs only on the Raspberry Pi Pico 2 W. The Bluetooth stack and the wireless driver it uses are licensed for Raspberry Pi hardware only (see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
+- The firmware is built for the Raspberry Pi Pico 2 W (the default board in `env.sh` and `firmware/probe/CMakeLists.txt`). The Bluetooth stack (BTstack) is under a general non-commercial licence from BlueKitchen. Raspberry Pi grants an additional licence for use with its own hardware (Pico W and Pico 2 W). The wireless driver (CYW43) has its own non-commercial terms and a Raspberry Pi licence. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 - Tested so far with one MINI Countryman R60 (2012) and one iPhone.
 - Bluetooth calls (HFP/HSP) are not supported. The box only receives audio. The phone's microphone is not used.
-- Music starts with the head unit's Play button. The box does not start playback by itself.
-- The box decodes SBC. An AAC-LC decoder (FFmpeg-based) is part of the build; the step that makes the iPhone choose AAC is not finished yet. See [docs/aac.md](docs/aac.md).
+- Music starts with the head unit's Play button. By default the box does not start playback by itself (autoplay is off; `bt autoplay on` makes the box send Play when iPod mode is switched on).
+- The main codec is AAC-LC, decoded by an FFmpeg-based fixed-point decoder. AAC is offered by default (`PROBE_AAC_DEFAULT` is 1). The iPhone offers one AAC profile (MPEG-2 AAC LC, 44.1 kHz, stereo, up to 256 kbit/s). SBC is the fallback: if AAC fails (the phone refuses or the decoder does not start), the box uses SBC until reboot or `aac on`. See [docs/aac.md](docs/aac.md).
 
 ## Hardware
 
@@ -45,6 +45,7 @@ Pico 2 W pin      Function                         Connected to
 GP9               I2S data (DATA)                  Pico Audio Pack
 GP10              I2S bit clock (BCK)              Pico Audio Pack
 GP11              I2S word clock (LRCK)            Pico Audio Pack
+GP22              Pack MUTE (output, set by `amp 0|1|z`)  Pico Audio Pack (meaning of 0/1 on the Pack not verified here)
 GP0 (UART0 TX)    Log and console, 115200 baud    USB-UART adapter RX (optional)
 GP1 (UART0 RX)    Console input                    USB-UART adapter TX (optional)
 GND               Ground                           USB-UART adapter GND (optional)
@@ -129,8 +130,8 @@ The firmware writes a log and accepts console commands on UART0 at 115200 baud. 
 Useful console commands (`help` prints all of them):
 
 - `status` shows the state of the box.
-- `mode ipod|pl2303` selects the USB mode.
-- `reconnect [ms]` disconnects and reconnects the USB device.
+- `mode ipod|pl2303|combo` selects the USB mode.
+- `reconnect [ms]` disconnects and reconnects the USB device. The default delay is 1000 ms; the value is limited to 100-10000 ms.
 - `bootsel` restarts the Pico in BOOTSEL mode.
 - `rule`, `boot` and `pid`/`serial` set reply rules, the start-up script and USB identity.
 
@@ -149,5 +150,3 @@ The script builds and runs the tests in `firmware/probe/tests/`, and prints one 
 The code and documents written for this project are released under the MIT License. See [LICENSE](LICENSE).
 
 The firmware also contains or is built with third-party code under other licenses: the Pico SDK (BSD 3-Clause), TinyUSB (MIT), BTstack and the CYW43 driver (both with Raspberry Pi terms), and the FFmpeg AAC decoder (LGPL 2.1 or later). The full texts and the source locations are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-
-The AAC codec is covered by patents in some countries. This project grants no patent licence.
