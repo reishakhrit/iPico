@@ -1,3 +1,5 @@
+/* Third-Party Modified Version of FFmpeg (LGPL 2.1+): modified for the iPod-controller project 03.12.2026 —
+   reduced the buffers prev_coeffs, saved, ret_buf and ltp_state, cut the album_info and info arrays of AACUSACLoudnessInfo to one element and removed the USAC stereo coupling member (us). The change is made by tools/aac_extract.py. */
 /*
  * AAC decoder definitions and structures
  * Copyright (c) 2005-2006 Oded Shimon ( ods15 ods15 dyndns org )
