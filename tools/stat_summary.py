@@ -12,13 +12,13 @@ import sys
 
 def parse(path):
     periods = {}
-    ts_re = re.compile(r"^\s*(\d+)\s+STAT (\S+):(.*)$")
+    ts_re = re.compile(r"^\s*(\d+)\s+STAT (.+?):(.*)$")  # kinds may have words and parentheses
     with open(path, encoding="utf-8", errors="replace") as f:
         for line in f:
             m = ts_re.match(line.rstrip("\n"))
             if not m:
                 continue
-            ts, kind, rest = int(m.group(1)), m.group(2), m.group(3)
+            ts, kind, rest = int(m.group(1)), re.sub(r"\s*\(.*?\)", "", m.group(2)).strip(), m.group(3)
             key = ts // 5_000_000  # four lines of the period are printed in a row, the difference < 5 s
             periods.setdefault(key, {})[kind] = rest
     return [periods[k] for k in sorted(periods)]
@@ -56,15 +56,15 @@ def main(argv):
             m = re.search(r"max=(\d+)", r)
             maxint.append(int(m.group(1)) if m else 0)
             pkts.append(num(r, "packets"))
-        d = p.get("decoder")
+        d = p.get("AAC decoder") or p.get("SBC decoder") or p.get("decoder")
         if d:
             dec_load.append(float(re.search(r"load=([\d.]+)%", d).group(1)))
             dec_max.append(int(re.search(r"max=(\d+)", d).group(1)))
-        c = p.get("cycle")
+        c = p.get("loop")
         if c:
             loop_max.append(int(re.search(r"max-us=(\d+)", c).group(1)))
             loop_slow.append(num(c, r"pauses>20 ms"))
-        k = p.get("ring buffer")
+        k = p.get("ring")
         if k:
             m = re.search(r"level=\[(-?\d+)\.\.(-?\d+)\]", k)
             if m:
@@ -77,7 +77,7 @@ def main(argv):
         return 1
     tot = sum(lost)
     print(f"packets lost: total {int(tot)}, average {tot / n:.1f} per 10 s, maximum per period {int(max(lost))};"
-          f"lossless periods: {sum(1 for x in lost if x == 0)} of {n}")
+          f" lossless periods: {sum(1 for x in lost if x == 0)} of {n}")
     print(f"pauses between packets >50 ms: total {int(sum(gaps50))}; longest pause {max(maxint) / 1000:.0f} ms")
     if under:
         print(f"ring underruns: {int(under[0])} → {int(under[-1])} (during the measurement period +{int(under[-1] - under[0])});"

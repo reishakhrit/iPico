@@ -20,8 +20,8 @@ static bool is_retry(const char *m) {
 
 uint8_t loglevel_of(const char *m) {
     if (starts(m, "STAT ") || starts(m, "alive ") || starts(m, "AACDBG") || starts(m, "USB ")) return 2;
-    if (is_retry(m) || starts(m, "MARK A2DP phone offers") || starts(m, "MARK A2DP AAC is offered") ||
-        starts(m, "MARK A2DP sink is set up") || starts(m, "MARK BT AMS characteristics"))
+    if (is_retry(m) || starts(m, "MARK A2DP phone offers") ||
+        starts(m, "MARK A2DP sink is configured") || starts(m, "MARK BT AMS characteristics"))
         return 1;
     return 0;
 }
