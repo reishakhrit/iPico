@@ -34,4 +34,10 @@ for t in $TESTS; do
     echo "FAIL  $name"; grep -i "fail\|error" $OUT/$name.log | head -8; fail=1
   fi
 done
+# STAT summary test (IPICO-153): firmware STAT lines through tools/stat_summary.py.
+if python3 tools/test_stat_summary.py > $OUT/test_stat_summary.log 2>&1; then
+  echo "OK    test_stat_summary ($(grep -c . $OUT/test_stat_summary.log) output lines)"
+else
+  echo "FAIL  test_stat_summary"; head -20 $OUT/test_stat_summary.log; fail=1
+fi
 exit $fail

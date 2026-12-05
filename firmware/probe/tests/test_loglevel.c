@@ -35,11 +35,10 @@ int main(void) {
     check_of("USB rx 04:0029", 2);
 
     // 1. loglevel_of: level 1
-    check_of("MARK A2DP Autoconnection 1 of 5", 1);
-    check_of("MARK A2DP connection failed (0x08)", 1);
+    check_of("MARK A2DP Autoconnection to 0x0041: status 0x08 (attempt 1)", 1);
+    check_of("MARK A2DP connection failed, status 0x08", 1);
     check_of("MARK A2DP phone offers SBC codec", 1);
-    check_of("MARK A2DP AAC is offered", 1);
-    check_of("MARK A2DP sink is set up", 1);
+    check_of("MARK A2DP sink is configured", 1);
     check_of("MARK BT AMS characteristics found", 1);
 
     // 1. loglevel_of: level 0 (head unit)
@@ -47,20 +46,20 @@ int main(void) {
     check_of("CMD ok quiet=1", 0);
     check_of("iap< 04:0029", 0);
     check_of("MARK CTRL track 3", 0);
-    check_of("REC ===== start of recording", 0);
+    check_of("REC ===== report: recording was stopped; uptime at failure 100 ms =====", 0);
     check_of("MARK WATCHDOG reset", 0);
     check_of("MARK A2DP phone connection established", 0);
 
     // 2. loglevel_pass at 0: auto-connect repeats are only the first failure
     loglevel_set(0);
     CHECK(loglevel_get() == 0, "loglevel_set(0): level %u", loglevel_get());
-    CHECK(loglevel_pass("MARK A2DP Autoconnection 1 of 5"), "0 level: the first repeat must pass");
-    CHECK(!loglevel_pass("MARK A2DP Autoconnection 2 of 5"), "0 level: second repeat must be suppressed");
-    CHECK(!loglevel_pass("MARK A2DP connection failed (0x08)"), "0 level: “failed” after suppression — suppressed");
-    CHECK(!loglevel_pass("MARK A2DP Autoconnection 3 of 5"), "0 level: repeat before “installed” suppressed");
+    CHECK(loglevel_pass("MARK A2DP Autoconnection to 0x0041: status 0x08 (attempt 1)"), "0 level: the first repeat must pass");
+    CHECK(!loglevel_pass("MARK A2DP Autoconnection to 0x0041: status 0x08 (attempt 2)"), "0 level: second repeat must be suppressed");
+    CHECK(!loglevel_pass("MARK A2DP connection failed, status 0x08"), "0 level: “failed” after suppression — suppressed");
+    CHECK(!loglevel_pass("MARK A2DP Autoconnection to 0x0041: status 0x08 (attempt 3)"), "0 level: repeat before “installed” suppressed");
     CHECK(loglevel_pass("MARK A2DP phone connection established"), "0 level: \"installed\" passes");
-    CHECK(loglevel_pass("MARK A2DP Autoconnection 1 of 5"), "0 level: after “installed” the first repeat passes again");
-    CHECK(!loglevel_pass("MARK A2DP Autoconnection 2 of 5"), "0 level: second one suppressed again");
+    CHECK(loglevel_pass("MARK A2DP Autoconnection to 0x0041: status 0x08 (attempt 1)"), "0 level: after “installed” the first repeat passes again");
+    CHECK(!loglevel_pass("MARK A2DP Autoconnection to 0x0041: status 0x08 (attempt 2)"), "0 level: second one suppressed again");
 
     // 2. level 0: strings of levels 1 and 2 do not pass, level 0 passes
     CHECK(!loglevel_pass("MARK A2DP phone offers SBC codec"), "0 level: “phone offers” (1 level) does not pass");
@@ -73,18 +72,18 @@ int main(void) {
 
     // 3. loglevel_set resets repeat suppression state
     loglevel_set(0);
-    CHECK(loglevel_pass("MARK A2DP Autoconnection 1 of 5"), "reset: first repeat after loglevel_set passes");
-    CHECK(!loglevel_pass("MARK A2DP Autoconnection 2 of 5"), "reset: second repeat suppressed");
+    CHECK(loglevel_pass("MARK A2DP Autoconnection to 0x0041: status 0x08 (attempt 1)"), "reset: first repeat after loglevel_set passes");
+    CHECK(!loglevel_pass("MARK A2DP Autoconnection to 0x0041: status 0x08 (attempt 2)"), "reset: second repeat suppressed");
     loglevel_set(0);
-    CHECK(loglevel_pass("MARK A2DP connection failed (0x08)"), "reset again: first failure passes again");
+    CHECK(loglevel_pass("MARK A2DP connection failed, status 0x08"), "reset again: first failure passes again");
 
     // 4. level 1: levels 0 and 1 pass, all repeats; level 2 does not
     loglevel_set(1);
     CHECK(loglevel_get() == 1, "loglevel_set(1): level %u", loglevel_get());
-    CHECK(loglevel_pass("MARK A2DP Autoconnection 1 of 5"), "1 level: repeat 1 passes");
-    CHECK(loglevel_pass("MARK A2DP Autoconnection 2 of 5"), "1 level: repeat 2 passes");
-    CHECK(loglevel_pass("MARK A2DP Autoconnection 3 of 5"), "1 level: repeat 3 passes");
-    CHECK(loglevel_pass("MARK A2DP connection failed (0x08)"), "1 level: \"failed\" passes");
+    CHECK(loglevel_pass("MARK A2DP Autoconnection to 0x0041: status 0x08 (attempt 1)"), "1 level: repeat 1 passes");
+    CHECK(loglevel_pass("MARK A2DP Autoconnection to 0x0041: status 0x08 (attempt 2)"), "1 level: repeat 2 passes");
+    CHECK(loglevel_pass("MARK A2DP Autoconnection to 0x0041: status 0x08 (attempt 3)"), "1 level: repeat 3 passes");
+    CHECK(loglevel_pass("MARK A2DP connection failed, status 0x08"), "1 level: \"failed\" passes");
     CHECK(loglevel_pass("MARK A2DP phone offers SBC codec"), "1 level: “phone offers” passes");
     CHECK(loglevel_pass("MARK BT AMS 2/2 \"x\""), "1 level: 0 level passes");
     CHECK(!loglevel_pass("STAT ring buffer 12/256"), "1 level: STAT does not pass");
@@ -97,7 +96,7 @@ int main(void) {
     CHECK(loglevel_pass("alive 1234"), "2 level: alive passes");
     CHECK(loglevel_pass("AACDBG bitrate 256"), "2 level: AACDBG passes");
     CHECK(loglevel_pass("USB rx 04:0029"), "2 level: USB passes");
-    CHECK(loglevel_pass("MARK A2DP Autoconnection 2 of 5"), "2 level: repeat passes");
+    CHECK(loglevel_pass("MARK A2DP Autoconnection to 0x0041: status 0x08 (attempt 2)"), "2 level: repeat passes");
     CHECK(loglevel_pass("MARK WATCHDOG reset"), "2 level: WATCHDOG passes");
 
     // 6. loglevel_set limits the level from above (2)
