@@ -1,0 +1,153 @@
+# iPico
+
+iPico is a small box that lets the stock head unit of a MINI Countryman R60 (2012) play music from an iPhone. It uses a Raspberry Pi Pico 2 W and a Pimoroni Pico Audio Pack.
+
+The box does three things:
+
+- **Track titles.** The firmware reads the artist, album and track names of the music playing on the iPhone and sends them to the head unit, as an iPod would. The end-to-end test with an iPhone in the car is not yet recorded in the repository.
+- **Steering wheel buttons.** Next, previous and play/pause work from the steering wheel and from the head unit.
+- **Sound.** The iPhone sends its audio over Bluetooth (A2DP). The box sends it to the head unit's AUX input.
+
+This is a hobby project, not a product. It is published so that other owners of the same car can build one.
+
+## Why this project exists
+
+As far as the author knows, no ready-made device does this. The USB and AUX adapters the author tried took only power from the USB socket. The others were plain receivers. The author found no such device from Apple or from BMW/MINI. So the only way to get track names, steering wheel control and sound together was to build one. The result is a small box on a Pico 2 W, with two cables: one to the car's USB socket and one to the AUX input. The project is open, so that anyone with the same car can check, change or build on it.
+
+This project is not affiliated with Apple or BMW/MINI. Product names are used only to describe compatibility. "iPod mode" is the name of a head unit feature.
+
+## Status and limits
+
+- The firmware runs only on the Raspberry Pi Pico 2 W. The Bluetooth stack and the wireless driver it uses are licensed for Raspberry Pi hardware only (see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
+- Tested so far with one MINI Countryman R60 (2012) and one iPhone.
+- Bluetooth calls (HFP/HSP) are not supported. The box only receives audio. The phone's microphone is not used.
+- Music starts with the head unit's Play button. The box does not start playback by itself.
+- The box decodes SBC. An AAC-LC decoder (FFmpeg-based) is part of the build; the step that makes the iPhone choose AAC is not finished yet. See [docs/aac.md](docs/aac.md).
+
+## Hardware
+
+| Part | Notes |
+|---|---|
+| Raspberry Pi Pico 2 W | With pin header. The firmware is built for this board. |
+| Pimoroni Pico Audio Pack (PIM544) | Stereo DAC with a 3.5 mm jack. It plugs onto the Pico. |
+| USB cable, A to micro-B, with data lines | From the car's USB socket to the Pico's USB port. |
+| 3.5 mm AUX cable | From the Pack's jack to the car's AUX input. |
+| USB-UART adapter (optional) | Only for reading the log over a cable. The log can also be read over Bluetooth. Check that its logic level is 3.3 V before you connect it. |
+
+The box takes its power from the car's USB socket.
+
+### Wiring
+
+Most connections are made by the Pack itself. The firmware uses these pins:
+
+```text
+Pico 2 W pin      Function                         Connected to
+GP9               I2S data (DATA)                  Pico Audio Pack
+GP10              I2S bit clock (BCK)              Pico Audio Pack
+GP11              I2S word clock (LRCK)            Pico Audio Pack
+GP0 (UART0 TX)    Log and console, 115200 baud    USB-UART adapter RX (optional)
+GP1 (UART0 RX)    Console input                    USB-UART adapter TX (optional)
+GND               Ground                           USB-UART adapter GND (optional)
+USB connector     To the head unit                 Car USB socket (USB A to micro-B cable)
+Pack jack         Audio out                        Car AUX input (3.5 mm cable)
+```
+
+Check the orientation of the Pico on the Pack before you power it. The connector has no key, and a board turned by 180 degrees gives no sound.
+
+## Enclosure
+
+There are two options.
+
+1. **The design in this repository.** The 3D models are in `hardware/enclosures/printable/`: `case_lower.stl` and `case_upper.stl`. The picture is `hardware/enclosures/printable/case.png`. The files are licensed under the MIT License, like the rest of the project.
+
+   ![Printable enclosure](hardware/enclosures/printable/case.png)
+
+2. **A ready design by another author.** The Printables model [Pico Audio Case](https://www.printables.com/model/636010-pico-audio-case) by eaftechguy is licensed under CC BY 4.0 (Creative Commons Attribution 4.0). It is not part of this repository and its files are not copied here.
+
+## Build and flash the firmware
+
+### Build
+
+You need:
+
+- the Pico SDK version 2.3.1, with its submodules, in a folder of your choice;
+- the Arm GNU toolchain 14.2 (arm-none-eabi);
+- CMake and make.
+
+The build reads two paths from `env.sh`: `PICO_SDK_PATH` and `PICO_TOOLCHAIN_PATH`. They point to `$HOME/pico/pico-sdk` and to a macOS toolchain folder. Change them if your folders are different.
+
+From the repository root:
+
+```bash
+source env.sh
+cmake -S firmware/probe -B firmware/probe/build
+make -C firmware/probe/build
+```
+
+The firmware files are written to `firmware/probe/build/`. The main one is `probe_uni.uf2`. The build was run on macOS. Linux and Windows were not tested.
+
+### Flash (BOOTSEL)
+
+The Pico is flashed by copying a `.uf2` file to it, like a USB drive.
+
+1. Unplug the Pico. Hold the BOOTSEL button and plug it into the computer's USB port. Release the button.
+2. A drive named `RP2350` appears.
+3. Copy `firmware/probe/build/probe_uni.uf2` to that drive. The Pico restarts with the new firmware.
+
+On macOS, the command is:
+
+```bash
+cp firmware/probe/build/probe_uni.uf2 /Volumes/RP2350/
+```
+
+On Linux and Windows, copy the file to the `RP2350` drive with the file manager. The mount point or drive letter depends on the system. These steps were not tested.
+
+Once the firmware runs, you can enter BOOTSEL mode without the button. Send the `bootsel` command over the console (see below). Over Bluetooth, `tools/.venv/bin/python tools/blelog.py --once 8 bootsel` does the same (see the Log and console section).
+
+## Log and console
+
+The firmware writes a log and accepts console commands on UART0 at 115200 baud. Two ways to connect:
+
+- **Over a USB-UART adapter.** Connect it to GP0, GP1 and GND, and open the port with a serial terminal. On macOS, with picocom (installed separately):
+
+  ```bash
+  picocom -b 115200 -g logs/2026-12-06-test.log /dev/cu.usbmodem<number>
+  ```
+
+  Replace the port name with yours. The `logs/` folder is ignored by git.
+
+- **Over Bluetooth LE.** Run `tools/blelog.py` in a virtual environment with the `bleak` package installed:
+
+  ```bash
+  python3 -m venv tools/.venv
+  tools/.venv/bin/pip install bleak
+  tools/.venv/bin/python tools/blelog.py
+  ```
+
+  The script finds the device named "MINI iPod", shows the log and sends what you type as console commands. Ctrl+C exits. The first time, macOS asks for Bluetooth permission for the terminal.
+
+Useful console commands (`help` prints all of them):
+
+- `status` shows the state of the box.
+- `mode ipod|pl2303` selects the USB mode.
+- `reconnect [ms]` disconnects and reconnects the USB device.
+- `bootsel` restarts the Pico in BOOTSEL mode.
+- `rule`, `boot` and `pid`/`serial` set reply rules, the start-up script and USB identity.
+
+## Tests
+
+The host tests run on a Mac without the Pico:
+
+```bash
+zsh tools/run_tests.sh
+```
+
+The script builds and runs the tests in `firmware/probe/tests/`, and prints one `OK` or `FAIL` line per test. It exits with 0 only if all tests pass. It needs a C compiler (`cc`) and `python3`.
+
+## License
+
+The code and documents written for this project are released under the MIT License. See [LICENSE](LICENSE).
+
+The firmware also contains or is built with third-party code under other licenses: the Pico SDK (BSD 3-Clause), TinyUSB (MIT), BTstack and the CYW43 driver (both with Raspberry Pi terms), and the FFmpeg AAC decoder (LGPL 2.1 or later). The full texts and the source locations are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+The AAC codec is covered by patents in some countries. This project grants no patent licence.
