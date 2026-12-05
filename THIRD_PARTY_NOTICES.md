@@ -254,7 +254,7 @@ What is used: the integer (fixed-point) AAC-LC decoder and the FFmpeg helper fil
 
 Repository: the copied and modified FFmpeg files are in `firmware/probe/aac/ffmpeg/`. The license texts are in the same folder: `COPYING.LGPLv2.1` (LGPL 2.1) and `LICENSE.md` (FFmpeg license notice). The FFmpeg notice in `LICENSE.md` says that the GPL applies only to optional parts that are not used here (`--enable-gpl`).
 
-Modifications: some files are modified by `tools/aac_extract.py`. The developer adds change notices to the modified files (open item, not done yet).
+Modifications: some files are modified by `tools/aac_extract.py`. Each modified file carries a notice of the change at its top (LGPL-2.1 section 2a); the script adds these notices.
 
 Corresponding source: the unmodified FFmpeg 9.1 source is the official archive `ffmpeg-9.1.tar.xz`, from the URL given in `docs/aac.md`. The modified files are the ones in `firmware/probe/aac/ffmpeg/`.
 
@@ -266,7 +266,3 @@ How to rebuild the FFmpeg copy and the firmware:
 4. Build the firmware as described in the README (`source env.sh`, then CMake in `firmware/probe`).
 
 The LGPL 2.1 allows relinking with a modified version of the library: the firmware is built from the static library `ffaac` (in `firmware/probe/CMakeLists.txt`), and the build steps above rebuild it from the repository sources.
-
-## Patent notice
-
-The AAC audio format is covered by patents held by several companies. Depending on the country, a patent licence may be needed for decoding or for distributing products that decode AAC. This project grants no patent licence. Check your own situation before you sell or distribute devices built from this code.
