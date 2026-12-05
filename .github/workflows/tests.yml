@@ -1,0 +1,27 @@
+# Host unit tests (IPICO-132). Runs the same command as on a developer machine:
+# zsh tools/run_tests.sh  (8 suites, C compiler + python3 only; firmware builds need the Pico SDK and are not run here).
+name: tests
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  host-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4.2.2
+
+      - name: Install zsh (the test runner is a zsh script)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y zsh
+
+      - name: Run the host tests
+        run: zsh tools/run_tests.sh
