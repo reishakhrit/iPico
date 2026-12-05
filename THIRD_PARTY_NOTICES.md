@@ -709,7 +709,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ### SEGGER RTT
 
-- Where used: `3rd-party/segger-rtt/SEGGER_RTT_printf.c` is listed in `pico_btstack_base` (`CMakeLists.txt` line 32). `SEGGER_RTT.c` is added only when `PICO_STDIO_RTT` is set (lines 66-67); `firmware/probe/CMakeLists.txt` does not set it. The linker map of a build of the current sources shows `SEGGER_RTT.c` and `SEGGER_RTT_printf.c` present in the firmware image.
+- Where used: `3rd-party/segger-rtt/SEGGER_RTT_printf.c` is listed in `pico_btstack_base` (`CMakeLists.txt` line 32). `SEGGER_RTT.c` is added unless the RTT stdio option `PICO_STDIO_RTT` is enabled (lines 66-67); `firmware/probe/CMakeLists.txt` does not enable it, so both files are compiled in. The linker map of a build of the current sources shows `SEGGER_RTT.c` and `SEGGER_RTT_printf.c` present in the firmware image.
 - Full text (from `3rd-party/segger-rtt/License.txt`):
 
 ```text
