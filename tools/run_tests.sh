@@ -1,7 +1,7 @@
 #!/bin/zsh
-# White-box autotests (host, Mac): builds and runs firmware/probe/tests/test_*.c without a model.
-# Usage:  zsh tools/run_tests.sh        Exit code 0 means everything passed. Prints one line per test; on failure, the tail of the output.
-# A new test is added as a line to the TESTS list below: name | firmware sources separated by spaces [| extra cc flags].
+# White-box autotests (host, Mac): build and run firmware/probe/tests/test_*.c without a model involved.
+# Usage:  zsh tools/run_tests.sh        Exit code 0 — all passed. Prints one line per test; on failure — the tail of the output.
+# The new test is added as a line in the TESTS list below: name | firmware sources separated by spaces [| extra cc flags].
 # Extra flags (optional), for example hardware stubs: "-I firmware/probe/tests/stubs".
 cd "${0:A:h}/.." || exit 1
 P=firmware/probe
@@ -26,7 +26,7 @@ for t in $TESTS; do
   files=()
   for s in $srcs; do files+=($P/$s); done
   if ! cc -std=c11 -Wall -Wextra -I $P $extra $files $P/tests/$name.c -o $OUT/$name > $OUT/$name.build 2>&1; then
-    echo "FAIL  $name: does not build"; tail -5 $OUT/$name.build; fail=1; continue
+    echo "FAIL $name: does not build"; tail -5 $OUT/$name.build; fail=1; continue
   fi
   if $OUT/$name > $OUT/$name.log 2>&1; then
     echo "OK    $name ($(grep -c . $OUT/$name.log) output lines)"
