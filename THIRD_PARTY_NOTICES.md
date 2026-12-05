@@ -14,6 +14,13 @@ The firmware image also contains, or is built with, the third-party components l
 | CYW43 driver | Driver for the wireless chip of Pico W and Pico 2 W | Not vendored; comes with the Pico SDK | BSD-like license with a non-commercial clause, plus a Raspberry Pi licence (`LICENSE.RP`) |
 | CYW43 Bluetooth firmware | Firmware image loaded into the wireless chip | Not vendored; `cyw43_btfw_43439.h` in the Pico SDK | No license text found in the files (not verified) |
 | FFmpeg 9.1, AAC decoder | AAC-LC decoding (fixed-point build) | `firmware/probe/aac/ffmpeg/` (copy of FFmpeg source, some files modified) | LGPL-2.1 or later |
+| Bluedroid SBC decoder | Part of BTstack (`pico_btstack_sbc_decoder`) | Not vendored; `lib/btstack/3rd-party/bluedroid` in the Pico SDK | Apache-2.0 |
+| micro-ecc | Part of BTstack (`pico_btstack_base`) | Not vendored; `lib/btstack/3rd-party/micro-ecc` in the Pico SDK | BSD 2-Clause |
+| yxml | Part of BTstack (`pico_btstack_base`) | Not vendored; `lib/btstack/3rd-party/yxml` in the Pico SDK | MIT |
+| md5 | Part of BTstack (`pico_btstack_base`) | Not vendored; `lib/btstack/3rd-party/md5` in the Pico SDK | Public domain with BSD-style conditions (as stated in its header) |
+| Rijndael | Part of BTstack (`pico_btstack_base`) | Not vendored; `lib/btstack/3rd-party/rijndael` in the Pico SDK | Public domain (as stated in its header) |
+| SEGGER RTT printf | Part of BTstack (`pico_btstack_base`); present in the firmware image (linker map) | Not vendored; `lib/btstack/3rd-party/segger-rtt` in the Pico SDK | SEGGER license (text below) |
+| ipod-gadget, ipod (Andrew Onyshchuk), espod (Martin ROGER) | Values and behaviour carried over into the iAP and USB code (no copied code lines of substance found; see the section below) | Referenced in comments of `firmware/probe/iap.h`, `iap.c`, `ipod_usb.c`, `usb_descriptors.c`, `ext.h` | MIT |
 
 ## Raspberry Pi hardware terms (BTstack and CYW43)
 
@@ -269,7 +276,7 @@ The LGPL 2.1 allows relinking with a modified version of the library: the firmwa
 
 ## Upstream projects whose values and behaviour are carried over (MIT)
 
-The firmware carries over values and behaviour from the three MIT-licensed projects below. The references in the source files name them. Whether any code lines are copied from them is not verified.
+The firmware carries over values and behaviour from the three MIT-licensed projects below. The references in the source files name them. A comparison of `iap.c` and `ipod_usb.c` with the public upstream sources by the developer (2026-12-06) found no copied code lines of substance. Copied values: the device name, the version and the serial value in `iap.c`; the 208-byte high-speed HID report descriptor in `usb_descriptors.c` is byte-identical to the one in the upstream gadget. Whether the iAP logic is a re-implementation or a close translation was not judged.
 
 ### oandrew/ipod-gadget
 
@@ -363,17 +370,18 @@ SOFTWARE.
 
 ## BTstack third-party sources
 
-BTstack (the Bluetooth stack in the Pico SDK) includes the third-party sources below. The list and their licenses are in the upstream file `3rd-party/README.md` of the SDK. The firmware links them through `pico_btstack_base`, which is a dependency of `pico_btstack_ble` and `pico_btstack_classic` (`src/rp2_common/pico_btstack/CMakeLists.txt`, lines 104 and 177), and `firmware/probe/CMakeLists.txt` line 84 links those targets. Whether each object file ends up in the firmware image is not verified here; the developer confirms it.
+BTstack (the Bluetooth stack in the Pico SDK) includes the third-party sources below. The list and their licenses are in the upstream file `3rd-party/README.md` of the SDK. The firmware links them through `pico_btstack_base`, which is a dependency of `pico_btstack_ble` and `pico_btstack_classic` (`src/rp2_common/pico_btstack/CMakeLists.txt`, lines 104 and 177), and `firmware/probe/CMakeLists.txt` line 84 links those targets. Checked in the linker map of a build of the current sources (2026-12-06): the Bluedroid SBC decoder (14 objects; the SBC encoder is not present), micro-ecc, yxml, md5, rijndael and SEGGER RTT (`SEGGER_RTT.c` and `SEGGER_RTT_printf.c`) are present in the firmware image.
 
 ### Bluedroid SBC decoder (Apache-2.0)
 
 - Where used: `pico_btstack_sbc_decoder` (`src/rp2_common/pico_btstack/CMakeLists.txt`, lines 271-287) builds `src/classic/btstack_sbc_decoder_bluedroid.c` and 14 files in `3rd-party/bluedroid/decoder/srce/`. The firmware links `pico_btstack_sbc_decoder`; the encoder in `3rd-party/bluedroid/encoder/` is not in that target.
-- Copyright lines in the source headers (each file also carries the Apache License 2.0 header; checked: all 14 files contain it). The copyright lines that occur in the files:
+- Copyright lines in the source headers (each file also carries the Apache License 2.0 header; checked: all 14 files contain it). The copyright lines that occur in the files (the 2002-2007 line is a string constant in `decoder-private.c`):
 
 ```text
 Copyright (C) 2014 The Android Open Source Project
 Copyright 2002 - 2004 Open Interface North America, Inc. All rights reserved.
 Copyright 2003 - 2004 Open Interface North America, Inc. All rights reserved.
+Copyright 2002-2007 Open Interface North America, Inc. All rights reserved
 Copyright 2006 Open Interface North America, Inc. All rights reserved.
 ```
 
@@ -699,9 +707,9 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 // Author:  Philip J. Erdelsky
 ```
 
-### SEGGER RTT (unverified: linked or not)
+### SEGGER RTT
 
-- Where used: `3rd-party/segger-rtt/SEGGER_RTT_printf.c` is listed in `pico_btstack_base` (`CMakeLists.txt` line 32). `SEGGER_RTT.c` is added only when `PICO_STDIO_RTT` is set (lines 66-67); `firmware/probe/CMakeLists.txt` does not set it. Whether `SEGGER_RTT_printf.c` ends up in the firmware image is not verified; the developer is checking.
+- Where used: `3rd-party/segger-rtt/SEGGER_RTT_printf.c` is listed in `pico_btstack_base` (`CMakeLists.txt` line 32). `SEGGER_RTT.c` is added only when `PICO_STDIO_RTT` is set (lines 66-67); `firmware/probe/CMakeLists.txt` does not set it. The linker map of a build of the current sources shows `SEGGER_RTT.c` and `SEGGER_RTT_printf.c` present in the firmware image.
 - Full text (from `3rd-party/segger-rtt/License.txt`):
 
 ```text
