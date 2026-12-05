@@ -1,3 +1,5 @@
+/* Third-Party Modified Version of FFmpeg (LGPL 2.1+): modified for the iPod-controller project 03.12.2026 —
+   removed the MDCT initialization for the sizes 96, 120, 480, 512, 768 and 960 and the initialization of the LTP transform (mdct_ltp); only sizes 128 and 1024 are kept for AAC-LC. The change is made by tools/aac_extract.py. */
 /*
  * Common parts of the AAC decoders
  * Copyright (c) 2005-2006 Oded Shimon ( ods15 ods15 dyndns org )
