@@ -1,3 +1,5 @@
+/* Third-Party Modified Version of FFmpeg (LGPL 2.1+): modified for the iPod-controller project 03.12.2026 —
+   lowered TX_MAX_DECOMPOSITIONS from 512 to 32. The change is made by tools/aac_extract.py. */
 /*
  * This file is part of FFmpeg.
  *
