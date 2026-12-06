@@ -59,7 +59,8 @@ static void test_volume_boundaries(void) {
 static void test_volume_clamp(void) {
     ams_update_t u;
     CHECK(vol_update("1.5", &u) && u.permille == 1000, "1.5 clamps to 1000, got %d", u.permille);
-    CHECK(vol_update("-0.2", &u) && u.permille == 0, "-0.2 clamps to 0, got %d", u.permille);
+    // A negative volume is not a valid phone volume: -1 (a 0 here would give the 4x makeup cap).
+    CHECK(vol_update("-0.2", &u) && u.permille == -1, "-0.2 -> -1, got %d", u.permille);
 }
 
 // Malformed text: the update is accepted, but it carries no volume (-1). Never a wrong number.
@@ -74,11 +75,12 @@ static void test_volume_malformed(void) {
     CHECK(vol_update("-x", &u) && u.permille == -1, "sign without a number -x -> -1, got %d", u.permille);
 }
 
-// A value cut by the MTU (the flags bit is set): the flag must be kept in the update.
+// A value cut by the MTU (the flags bit is set): the flag is kept, and the volume is not trusted (-1).
 static void test_volume_truncated_flag(void) {
     ams_update_t u;
     uint8_t b[] = {AMS_ENT_PLAYER, AMS_PLAYER_VOLUME, 0x01, '0', '.', '5'};
     CHECK(ams_parse_update(b, sizeof b, &u) && u.truncated, "truncated flag is kept");
+    CHECK(u.permille == -1, "truncated volume 0.5 -> -1, got %d", u.permille);
 }
 
 // Other attributes and entities do not set a volume: permille is -1.
