@@ -38,6 +38,10 @@ static void test_volume_normal(void) {
     CHECK(vol_update("0.80", &u) && u.permille == 800, "0.80 -> 800, got %d", u.permille);
     CHECK(vol_update("0.20", &u) && u.permille == 200, "0.20 -> 200, got %d", u.permille);
     CHECK(vol_update("0.05", &u) && u.permille == 50, "0.05 -> 50, got %d", u.permille);
+    // Forms the developer accepts: leading sign or point; rounded to permille
+    CHECK(vol_update("+0.5", &u) && u.permille == 500, "+0.5 -> 500, got %d", u.permille);
+    CHECK(vol_update(".5", &u) && u.permille == 500, ".5 -> 500, got %d", u.permille);
+    CHECK(vol_update("0.0005", &u) && u.permille == 1, "0.0005 rounds to 1, got %d", u.permille);
 }
 
 // Boundaries: 0, 1, and values written with trailing zeros.
@@ -67,6 +71,7 @@ static void test_volume_malformed(void) {
     CHECK(vol_update("0,50", &u) && u.permille == -1, "comma decimal 0,50 -> -1, got %d", u.permille);
     CHECK(vol_update("1.0x", &u) && u.permille == -1, "trailing character 1.0x -> -1, got %d", u.permille);
     CHECK(vol_update("0.", &u) && u.permille == -1, "incomplete 0. -> -1, got %d", u.permille);
+    CHECK(vol_update("-x", &u) && u.permille == -1, "sign without a number -x -> -1, got %d", u.permille);
 }
 
 // A value cut by the MTU (the flags bit is set): the flag must be kept in the update.
