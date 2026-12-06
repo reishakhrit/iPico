@@ -82,7 +82,8 @@ static int volume_to_permille(const char *s) {
     }
     if (!digits || *p) return -1;  // "x", "", "0,50", "1.0x"
     double v = strtod(s, NULL);
-    if (neg || v <= 0) return 0;
+    if (neg) return -1;  // a negative volume is malformed, not silence
+    if (v <= 0) return 0;
     if (v >= 1.0) return 1000;
     return (int)(v * 1000.0 + 0.5);
 }
@@ -105,7 +106,7 @@ bool ams_parse_update(const uint8_t *v, size_t n, ams_update_t *u) {
     } else if (u->entity == AMS_ENT_TRACK && u->attr == AMS_TRACK_DURATION) {
         u->ms = secs_to_ms(u->text);
     } else if (u->entity == AMS_ENT_PLAYER && u->attr == AMS_PLAYER_VOLUME) {
-        u->permille = volume_to_permille(u->text);
+        u->permille = u->truncated ? -1 : volume_to_permille(u->text);  // a trimmed value is not trusted
     } else if (u->entity == AMS_ENT_QUEUE && (u->attr == AMS_QUEUE_INDEX || u->attr == AMS_QUEUE_COUNT)) {
         u->number = (uint32_t)strtoul(u->text, NULL, 10);
     }

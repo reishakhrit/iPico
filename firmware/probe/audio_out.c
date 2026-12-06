@@ -197,8 +197,8 @@ void audio_out_amp(int mode) {
 }
 
 void audio_out_status(void) {
-    log_line("AUDIO peak=%lu tone=%lu ready=%d rate=%lu volume=%lu%% level=%ld active=%d in=%llu underruns=%lu overruns=%lu adjustment=%+.3f%%",
-             (unsigned long)ring.peak, (unsigned long)tone_hz, ready, (unsigned long)cur_rate, (unsigned long)audio_out_get_volume(), (long)audio_ring_level(&ring),
+    log_line("AUDIO peak=%lu tone=%lu ready=%d rate=%lu volume=%lu%% gain=%lu/256 level=%ld active=%d in=%llu underruns=%lu overruns=%lu adjustment=%+.3f%%",
+             (unsigned long)ring.peak, (unsigned long)tone_hz, ready, (unsigned long)cur_rate, (unsigned long)audio_out_get_volume(), (unsigned long)ring.volume, (long)audio_ring_level(&ring),
              ring.active, (unsigned long long)ring.frames_in, (unsigned long)ring.underruns,
              (unsigned long)ring.overruns, (double)(ring.adj * 100.0f));
     ring.peak = 0;  // the peak is counted between displays
