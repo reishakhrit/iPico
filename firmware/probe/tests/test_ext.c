@@ -1,5 +1,5 @@
 // Tests ext.c (iPod emulation for MINI) on top of iap.c, serial transport:
-// cc -std=c11 -Wall -Wextra -I firmware/probe firmware/probe/iap.c firmware/probe/ext.c \
+// cc -std=c11 -Wall -Wextra -I firmware/probe firmware/probe/iap.c firmware/probe/ext.c
 //    firmware/probe/tests/test_ext.c -o /tmp/test_ext && /tmp/test_ext
 #include <stdarg.h>
 #include <stdio.h>
