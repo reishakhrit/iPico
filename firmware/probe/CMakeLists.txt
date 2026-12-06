@@ -11,6 +11,10 @@ include(pico_sdk_import.cmake)
 project(probe C CXX ASM)
 set(CMAKE_C_STANDARD 11)
 
+# Build switches (IPICO-130). Build 0.9 is a test build: the makeup gain (vol auto) is off. Change with -DPROBE_MAKEUP_GAIN=1.
+set(PROBE_MAKEUP_GAIN 0 CACHE STRING "Makeup gain for vol auto (0 or 1)")
+add_compile_definitions(PROBE_MAKEUP_GAIN=${PROBE_MAKEUP_GAIN})
+
 pico_sdk_init()
 
 set(PROBE_SOURCES

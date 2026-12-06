@@ -1,4 +1,5 @@
 #include "console.h"
+#include "version.h"
 #include "ext.h"
 #if PROBE_BT
 #include "a2dp.h"
@@ -66,11 +67,18 @@ static bool parse_hexnum(const char *a, unsigned long max, unsigned long *v) {
     return end != a && *v <= max;
 }
 
+// The makeup switch is listed only when it is compiled in (PROBE_MAKEUP_GAIN, audio_out.h).
+#if PROBE_MAKEUP_GAIN
+#define HELP_MAKEUP " | vol auto on|off (makeup gain for a quiet phone, default off)"
+#else
+#define HELP_MAKEUP ""
+#endif
+
 static void help(void) {
     log_line("HELP general: status | mode ipod|pl2303|combo | reconnect [ms] | bootsel | quiet on|off | respond on|off");
     log_line("HELP Bluetooth Log: tools/blelog.py on Mac connects to MINI iPod (Nordic UART service); lines typed there are the same commands");
     log_line("HELP sound: aactest (diagnosis of decoder AAC) | codec (SBC/AAC now) | aac on|off (offer AAC; for comparison with SBC) | audio (state) | pins (I2S pin check) | pat <hex>|off (ring = constant word)");
-    log_line("HELP sound (cont.): tone <Hz>|0 (test: sine into I2S without Bluetooth) | vol <0..100> | vol auto on|off (makeup gain for a quiet phone, default off) | amp 0|1|z (GP22 of the Audio Pack board by hand; z — release)");
+    log_line("HELP sound (cont.): tone <Hz>|0 (test: sine into I2S without Bluetooth) | vol <0..100>" HELP_MAKEUP " | amp 0|1|z (GP22 of the Audio Pack board by hand; z — release)");
     log_line("HELP log: log level 0|1|2 (0 car, default; 1 extended info; 2 debug: STAT, alive, USB dumps)");
     log_line("HELP diagnostics: rec [on|off|test fault|hang] (recorder) | crashlog [N|clear] (flash log of failures) | adjfreeze off|<ppm> (freeze frequency adjustment, for ADJ-0)");
     log_line("HELP bt: bt [status] | bt forget | bt autoplay on|off | bt cmd <0 play,1 pause,2 toggle,3 next,4 prev>;  iAP: mini on|off | meta [field value] | poke on|off | id | send <hex lingo cmd …> | raw <hex bytes as is>");
@@ -90,6 +98,7 @@ static void status(void) {
              rules_pending(), boot.n, (unsigned long)rx, (unsigned long)tx, (unsigned long)drop);
     if (usbmode_get() != USBMODE_IPOD) pl_print();
     if (usbmode_get() != USBMODE_PL2303) usbdesc_print();
+    log_line("STATUS version %s", PROBE_VERSION);
     int pv = bt_phone_volume();
     if (pv < 0) log_line("STATUS phone volume: unknown");
     else log_line("STATUS phone volume=%d permille", pv);
@@ -367,9 +376,11 @@ void console_exec(const char *text) {
         else audio_out_adj_freeze(true, atoi(arg));
     } else if (!strcmp(cmd, "tone") && *arg) {
         audio_out_tone((uint32_t)atoi(arg));
+#if PROBE_MAKEUP_GAIN
     } else if (!strcmp(cmd, "vol") && (!strcmp(arg, "auto on") || !strcmp(arg, "auto off"))) {
         audio_out_set_makeup(!strcmp(arg, "auto on"));
         log_line("CMD ok vol auto=%s", audio_out_get_makeup() ? "on" : "off");
+#endif
     } else if (!strcmp(cmd, "vol") && *arg) {
         audio_out_set_volume((uint32_t)atoi(arg));
         log_line("CMD ok vol=%lu%%", (unsigned long)audio_out_get_volume());

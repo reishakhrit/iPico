@@ -4,6 +4,11 @@
 #ifndef AUDIO_OUT_H
 #define AUDIO_OUT_H
 
+// Makeup gain (vol auto on|off) is a build switch, off in build 0.9: the box sets the phone volume instead (IPICO-130).
+#ifndef PROBE_MAKEUP_GAIN
+#define PROBE_MAKEUP_GAIN 0
+#endif
+
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -16,8 +21,10 @@ void audio_out_stop(void);  // flow stopped (pause, break)
 
 void audio_out_set_volume(uint32_t percent);  // 0..100
 uint32_t audio_out_get_volume(void);
+#if PROBE_MAKEUP_GAIN
 void audio_out_set_makeup(bool on);            // makeup gain for a quiet phone (console: vol auto on|off), default off
 bool audio_out_get_makeup(void);
+#endif
 void audio_out_set_phone_volume(int permille); // the phone's volume (AMS) in permille, -1 — not known
 void audio_out_adj_freeze(bool on, int ppm);  // frequency adjustment freeze (ADJ-0): on — constant correction ppm (0 — none), off — normal
 void audio_out_tone(uint32_t hz);  // test sine directly into I2S (0 — off); the A2DP stream is ignored at that time
