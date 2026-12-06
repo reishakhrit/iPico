@@ -135,6 +135,13 @@ Useful console commands (`help` prints all of them):
 - `bootsel` restarts the Pico in BOOTSEL mode.
 - `rule`, `boot` and `pid`/`serial` set reply rules, the start-up script and USB identity.
 
+## Volume
+
+- The box has no control of the phone's volume and does not change it. Master has no code that reads or sets the phone volume. AVRCP is not enabled (`MAX_NR_AVRCP_CONNECTIONS 0` in `firmware/probe/btstack_config.h`). The only name for the phone's volume is `AMS_PLAYER_VOLUME` in `firmware/probe/ams.h`, and no subscription uses it.
+- The box sends the audio it receives, so a very low volume on the iPhone gives very little sound. Set the iPhone volume to about 70-80 % before you connect, and use the car's volume control. The 70-80 % figure is a team recommendation that has not been tested in the car. Whether the iPhone also attenuates the Bluetooth stream itself is not verified.
+- Console `vol 0..100` sets a software gain in the box (`audio_out_set_volume` in `firmware/probe/audio_out.c`). 100 is unchanged and is the default (`firmware/probe/audio_ring.c`). Values above 100 are limited to 100. `vol` needs a value.
+- Work in progress, not a feature: reading the phone volume and an optional automatic gain are being tested. Neither is in the firmware on master.
+
 ## Tests
 
 The host tests run on a Mac without the Pico:
