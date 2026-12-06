@@ -65,12 +65,22 @@ static uint32_t secs_to_ms(const char *s) {
     return v > 0 ? (uint32_t)(v * 1000.0 + 0.5) : 0;
 }
 
-// Player Volume: decimal text "0.0".."1.0" → permille 0..1000 (clamped); -1 when the text is not a number.
+// Player Volume: decimal text "0.0".."1.0" → permille 0..1000 (clamped). -1 when the whole text is not a number:
+// the form is [sign] digits [ "." digits ], with a dot (not a comma), digits after the dot, and nothing after the number.
 static int volume_to_permille(const char *s) {
     const char *p = s;
     bool neg = false;
     if (*p == '+' || *p == '-') neg = *p++ == '-';
-    if (!(*p >= '0' && *p <= '9') && !(*p == '.' && p[1] >= '0' && p[1] <= '9')) return -1;
+    bool digits = false;
+    while (*p >= '0' && *p <= '9') p++, digits = true;
+    if (*p == '.') {
+        p++;
+        bool frac = false;
+        while (*p >= '0' && *p <= '9') p++, frac = true;
+        if (!frac) return -1;  // "0." is incomplete
+        digits = true;
+    }
+    if (!digits || *p) return -1;  // "x", "", "0,50", "1.0x"
     double v = strtod(s, NULL);
     if (neg || v <= 0) return 0;
     if (v >= 1.0) return 1000;

@@ -4,6 +4,7 @@
 #include <stdio.h>
 
 #include "audio_ring.h"
+#include "gain.h"
 #include "hardware/clocks.h"
 #include "hardware/dma.h"
 #include "hardware/gpio.h"
@@ -151,24 +152,16 @@ void audio_out_stop(void) {
 }
 
 // Makeup gain (IPICO-130), off by default. The phone's own volume lowers the level of the A2DP stream. When the phone
-// volume p (permille, 0..1000) is below MAKEUP_REF_PERMILLE, the gain is raised by REF/p, up to 4x (MAKEUP_MAX_Q8).
+// volume p (permille, 0..1000) is below MAKEUP_REF_PERMILLE, the gain is raised by REF/p, up to 4x (gain.c).
 // The gain is kept in Q8 (256 = 1x) and multiplied with the user volume: g = user * (REF/p), clamped to 0..1024.
 #define MAKEUP_REF_PERMILLE 800   // reference level in permille. PLACEHOLDER: 80 % or 100 % is still open in IPICO-130
-#define MAKEUP_MAX_Q8 1024        // upper limit of the makeup gain: 4x (256 = 1x)
 static uint32_t user_g = 256;     // user volume in Q8 (percent * 256 / 100), as before
 static bool makeup_on;            // console: vol auto on|off (default off)
 static int phone_permille = -1;   // the phone's volume (AMS), -1 — not known
 
 static void apply_volume(void) {
-    uint32_t g = user_g;
-    if (makeup_on && phone_permille >= 0 && phone_permille < MAKEUP_REF_PERMILLE) {
-        // ratio REF/p in Q8: at p = 0 the limit applies; at p = REF it is 1x (no change)
-        uint32_t m = phone_permille == 0 ? MAKEUP_MAX_Q8 : (uint32_t)MAKEUP_REF_PERMILLE * 256u / (uint32_t)phone_permille;
-        if (m > MAKEUP_MAX_Q8) m = MAKEUP_MAX_Q8;
-        g = g * m / 256u;
-        if (g > MAKEUP_MAX_Q8) g = MAKEUP_MAX_Q8;
-    }
-    ring.volume = g;
+    uint32_t makeup = makeup_on ? makeup_gain_q8(phone_permille, MAKEUP_REF_PERMILLE) : GAIN_UNITY;
+    ring.volume = combine_gain_q8(user_g, makeup);
 }
 
 void audio_out_set_volume(uint32_t percent) {
