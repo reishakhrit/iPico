@@ -69,7 +69,8 @@ static bool parse_hexnum(const char *a, unsigned long max, unsigned long *v) {
 static void help(void) {
     log_line("HELP general: status | mode ipod|pl2303|combo | reconnect [ms] | bootsel | quiet on|off | respond on|off");
     log_line("HELP Bluetooth Log: tools/blelog.py on Mac connects to MINI iPod (Nordic UART service); lines typed there are the same commands");
-    log_line("HELP sound: aactest (diagnosis of decoder AAC) | codec (SBC/AAC now) | aac on|off (offer AAC; for comparison with SBC) | audio (state) | pins (I2S pin check) | pat <hex>|off (ring = constant word) | tone <Hz>|0 (test: sine into I2S without Bluetooth) | vol <0..100> | amp 0|1|z (GP22 of the Audio Pack board by hand; z — release)");
+    log_line("HELP sound: aactest (diagnosis of decoder AAC) | codec (SBC/AAC now) | aac on|off (offer AAC; for comparison with SBC) | audio (state) | pins (I2S pin check) | pat <hex>|off (ring = constant word)");
+    log_line("HELP sound (cont.): tone <Hz>|0 (test: sine into I2S without Bluetooth) | vol <0..100> | vol auto on|off (makeup gain for a quiet phone, default off) | amp 0|1|z (GP22 of the Audio Pack board by hand; z — release)");
     log_line("HELP log: log level 0|1|2 (0 car, default; 1 extended info; 2 debug: STAT, alive, USB dumps)");
     log_line("HELP diagnostics: rec [on|off|test fault|hang] (recorder) | crashlog [N|clear] (flash log of failures) | adjfreeze off|<ppm> (freeze frequency adjustment, for ADJ-0)");
     log_line("HELP bt: bt [status] | bt forget | bt autoplay on|off | bt cmd <0 play,1 pause,2 toggle,3 next,4 prev>;  iAP: mini on|off | meta [field value] | poke on|off | id | send <hex lingo cmd …> | raw <hex bytes as is>");
