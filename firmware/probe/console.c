@@ -89,6 +89,9 @@ static void status(void) {
              rules_pending(), boot.n, (unsigned long)rx, (unsigned long)tx, (unsigned long)drop);
     if (usbmode_get() != USBMODE_IPOD) pl_print();
     if (usbmode_get() != USBMODE_PL2303) usbdesc_print();
+    int pv = bt_phone_volume();
+    if (pv < 0) log_line("STATUS phone volume: unknown");
+    else log_line("STATUS phone volume=%d permille", pv);
 }
 
 static void rule_cmd(char *arg) {

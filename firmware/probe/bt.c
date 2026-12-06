@@ -73,6 +73,7 @@ typedef enum {
     ST_REG_PLAYER, ST_W_REG_PLAYER,
     ST_REG_QUEUE, ST_W_REG_QUEUE,
     ST_REG_TRACK, ST_W_REG_TRACK,
+    ST_REG_VOL, ST_W_REG_VOL,
     ST_READY,
 } bt_state_t;
 
@@ -135,6 +136,7 @@ static uint8_t fetch_step;                // 1 — write Entity Attribute, 2 —
 static uint32_t ams_index;                // number in iPhone's queue (for reference)
 static uint32_t car_index;                // number the car knows
 static uint32_t n_updates;
+static int phone_volume = -1;             // the phone's volume in permille (AMS Player Volume); -1 — not known
 static bool car_requested;                // track change was ordered by the car (waiting for a new name)
 static bool autoplay;                     // Play when iPod mode is switched on (bt autoplay on)
 
@@ -182,6 +184,11 @@ static void apply(const ams_update_t *u) {
         ext_set_state(ctx, u->state == 1 || u->state >= 2 ? 1 : 2);
     } else if (u->entity == AMS_ENT_QUEUE && u->attr == AMS_QUEUE_INDEX) {
         ams_index = u->number;  // for reference only: the numbering for the car is kept by Pico
+    } else if (u->entity == AMS_ENT_PLAYER && u->attr == AMS_PLAYER_VOLUME && u->permille >= 0) {
+        if (u->permille != phone_volume) {
+            phone_volume = u->permille;
+            log_line("MARK AMS phone volume=%d permille", phone_volume);
+        }
     }
     log_line("MARK BT AMS %u/%u%s \"%s\"", u->entity, u->attr, u->truncated ? "(truncated)" : "", u->text);
 }
@@ -221,6 +228,11 @@ static void step(void) {
             err = gatt_client_write_value_of_characteristic(gatt_handler, con, ch_update.value_handle,
                                                             sizeof(ams_sub_track), (uint8_t *)ams_sub_track);
             st = ST_W_REG_TRACK;
+            break;
+        case ST_REG_VOL:
+            err = gatt_client_write_value_of_characteristic(gatt_handler, con, ch_update.value_handle,
+                                                            sizeof(ams_sub_volume), (uint8_t *)ams_sub_volume);
+            st = ST_W_REG_VOL;
             break;
         default:
             return;
@@ -305,7 +317,8 @@ static void gatt_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet,
                 case ST_W_SUB: st = ST_REG_PLAYER; break;
                 case ST_W_REG_PLAYER: st = ST_REG_QUEUE; break;
                 case ST_W_REG_QUEUE: st = ST_REG_TRACK; break;
-                case ST_W_REG_TRACK:
+                case ST_W_REG_TRACK: st = ST_REG_VOL; break;  // a refused volume subscription does not stop names and buttons
+                case ST_W_REG_VOL:
                     st = ST_READY;
                     log_line("MARK BT AMS is connected: names and buttons work");
                     // AMS needs rare exchanges: request a long connection interval, so as not to take air time from the sound (A2DP)
@@ -379,6 +392,7 @@ static void hci_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet, 
             if (h == con) {
                 log_line("MARK BT phone disconnected (cause 0x%02X)", why);
                 con = HCI_CON_HANDLE_INVALID;
+                phone_volume = -1;  // the next connection reports it again
                 st = ST_IDLE;
                 gatt_busy = false;
             } else if (h == log_con) {
@@ -594,6 +608,10 @@ void bt_on_ctrl(const char *action, uint32_t arg) {
         else bt_send_command(AMS_CMD_PLAY);
         car_index = arg;
     }
+}
+
+int bt_phone_volume(void) {
+    return phone_volume;
 }
 
 void bt_status(void) {

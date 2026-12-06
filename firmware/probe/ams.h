@@ -27,6 +27,7 @@ typedef struct {
     int state;          // PlaybackInfo: 0 pause, 1 playing, 2 rewind, 3 forward; -1 — none
     uint32_t ms;        // PlaybackInfo: position; Duration: length
     uint32_t number;    // Queue Index/Count
+    int permille;       // Player Volume: 0..1000 (the phone's volume, from text 0..1); -1 — not a volume update
 } ams_update_t;
 
 // Parse an Entity Update notification: [EntityID, AttributeID, Flags, UTF-8 value…]. false — garbage.
@@ -37,6 +38,7 @@ size_t ams_to_ascii(const uint8_t *in, size_t n, char *out, size_t outmax);
 
 // Entity Update subscription packets: Player (name, state), Queue (number, count), Track (everything).
 extern const uint8_t ams_sub_player[3];
+extern const uint8_t ams_sub_volume[2];  // Player Volume only (a separate registration, so that a refusal does not affect names)
 extern const uint8_t ams_sub_queue[3];
 extern const uint8_t ams_sub_track[5];
 
