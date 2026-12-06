@@ -6,7 +6,7 @@
 cd "${0:A:h}/.." || exit 1
 P=firmware/probe
 # Warnings are errors, and the tests run with AddressSanitizer and UndefinedBehaviorSanitizer (IPICO-159).
-SAN="-Werror -g -fsanitize=address,undefined -fno-omit-frame-pointer"
+SAN="-Werror -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer"
 OUT=${TMPDIR:-/tmp}/ipod_tests
 mkdir -p $OUT
 TESTS=(
