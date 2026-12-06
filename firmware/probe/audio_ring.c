@@ -25,10 +25,14 @@ int32_t audio_ring_level(const audio_ring_t *r) { return (int32_t)(int64_t)(r->w
 
 int32_t audio_ring_total(const audio_ring_t *r) { return audio_ring_level(r) + (int32_t)(r->st_wr - r->st_rd); }
 
-static inline uint32_t scale_word(uint32_t w, uint32_t g) {  // g: 0..256
+// Clamp to int16: with gain above 256 (makeup gain, IPICO-130) a loud sample must saturate, not wrap around.
+// For g <= 256 the clamp never changes a value, so the output for the usual volume is the same as before.
+static inline int32_t sat16(int32_t v) { return v > 32767 ? 32767 : v < -32768 ? -32768 : v; }
+
+static inline uint32_t scale_word(uint32_t w, uint32_t g) {  // g: 0..1024 (256 = unchanged; above 256 only with makeup gain)
     int32_t l = (int16_t)(w >> 16), rr = (int16_t)w;
-    l = (l * (int32_t)g + 128) >> 8;
-    rr = (rr * (int32_t)g + 128) >> 8;
+    l = sat16((l * (int32_t)g + 128) >> 8);
+    rr = sat16((rr * (int32_t)g + 128) >> 8);
     return ((uint32_t)(uint16_t)l << 16) | (uint16_t)rr;
 }
 

@@ -4,6 +4,7 @@
 #include <string.h>
 
 const uint8_t ams_sub_player[3] = {AMS_ENT_PLAYER, AMS_PLAYER_NAME, AMS_PLAYER_PLAYBACK_INFO};
+const uint8_t ams_sub_volume[2] = {AMS_ENT_PLAYER, AMS_PLAYER_VOLUME};
 const uint8_t ams_sub_queue[3] = {AMS_ENT_QUEUE, AMS_QUEUE_INDEX, AMS_QUEUE_COUNT};
 const uint8_t ams_sub_track[5] = {AMS_ENT_TRACK, AMS_TRACK_ARTIST, AMS_TRACK_ALBUM, AMS_TRACK_TITLE,
                                   AMS_TRACK_DURATION};
@@ -64,9 +65,33 @@ static uint32_t secs_to_ms(const char *s) {
     return v > 0 ? (uint32_t)(v * 1000.0 + 0.5) : 0;
 }
 
+// Player Volume: decimal text "0.0".."1.0" → permille 0..1000 (clamped). -1 when the whole text is not a number:
+// the form is [sign] digits [ "." digits ], with a dot (not a comma), digits after the dot, and nothing after the number.
+static int volume_to_permille(const char *s) {
+    const char *p = s;
+    bool neg = false;
+    if (*p == '+' || *p == '-') neg = *p++ == '-';
+    bool digits = false;
+    while (*p >= '0' && *p <= '9') p++, digits = true;
+    if (*p == '.') {
+        p++;
+        bool frac = false;
+        while (*p >= '0' && *p <= '9') p++, frac = true;
+        if (!frac) return -1;  // "0." is incomplete
+        digits = true;
+    }
+    if (!digits || *p) return -1;  // "x", "", "0,50", "1.0x"
+    double v = strtod(s, NULL);
+    if (neg) return -1;  // a negative volume is malformed, not silence
+    if (v <= 0) return 0;
+    if (v >= 1.0) return 1000;
+    return (int)(v * 1000.0 + 0.5);
+}
+
 bool ams_parse_update(const uint8_t *v, size_t n, ams_update_t *u) {
     if (n < 3) return false;
     memset(u, 0, sizeof(*u));
+    u->permille = -1;
     u->entity = v[0];
     u->attr = v[1];
     u->truncated = (v[2] & 0x01) != 0;
@@ -80,6 +105,8 @@ bool ams_parse_update(const uint8_t *v, size_t n, ams_update_t *u) {
         u->ms = p && *p == ',' ? secs_to_ms(p + 1) : 0;
     } else if (u->entity == AMS_ENT_TRACK && u->attr == AMS_TRACK_DURATION) {
         u->ms = secs_to_ms(u->text);
+    } else if (u->entity == AMS_ENT_PLAYER && u->attr == AMS_PLAYER_VOLUME) {
+        u->permille = u->truncated ? -1 : volume_to_permille(u->text);  // a trimmed value is not trusted
     } else if (u->entity == AMS_ENT_QUEUE && (u->attr == AMS_QUEUE_INDEX || u->attr == AMS_QUEUE_COUNT)) {
         u->number = (uint32_t)strtoul(u->text, NULL, 10);
     }

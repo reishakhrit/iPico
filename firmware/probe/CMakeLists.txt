@@ -30,6 +30,7 @@ set(PROBE_SOURCES
     ipod_usb.c
     usb_descriptors.c
     pl2303.c
+    gain.c
 )
 
 # All targets are the same code; they differ only in the defaults at launch.

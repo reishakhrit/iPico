@@ -4,6 +4,7 @@
 #include <stdio.h>
 
 #include "audio_ring.h"
+#include "gain.h"
 #include "hardware/clocks.h"
 #include "hardware/dma.h"
 #include "hardware/gpio.h"
@@ -150,12 +151,38 @@ void audio_out_stop(void) {
     audio_ring_stop(&ring);
 }
 
-void audio_out_set_volume(uint32_t percent) {
-    if (percent > 100) percent = 100;
-    ring.volume = percent * 256 / 100;
+// Makeup gain (IPICO-130), off by default. The phone's own volume lowers the level of the A2DP stream. When the phone
+// volume p (permille, 0..1000) is below MAKEUP_REF_PERMILLE, the gain is raised by REF/p, up to 4x (gain.c).
+// The gain is kept in Q8 (256 = 1x) and multiplied with the user volume: g = user * (REF/p), clamped to 0..1024.
+#define MAKEUP_REF_PERMILLE 800   // reference level in permille. PLACEHOLDER: 80 % or 100 % is still open in IPICO-130
+static uint32_t user_g = 256;     // user volume in Q8 (percent * 256 / 100), as before
+static bool makeup_on;            // console: vol auto on|off (default off)
+static int phone_permille = -1;   // the phone's volume (AMS), -1 — not known
+
+static void apply_volume(void) {
+    uint32_t makeup = makeup_on ? makeup_gain_q8(phone_permille, MAKEUP_REF_PERMILLE) : GAIN_UNITY;
+    ring.volume = combine_gain_q8(user_g, makeup);
 }
 
-uint32_t audio_out_get_volume(void) { return (ring.volume * 100 + 128) / 256; }
+void audio_out_set_volume(uint32_t percent) {
+    if (percent > 100) percent = 100;
+    user_g = percent * 256 / 100;
+    apply_volume();
+}
+
+uint32_t audio_out_get_volume(void) { return (user_g * 100 + 128) / 256; }
+
+void audio_out_set_makeup(bool on) {
+    makeup_on = on;
+    apply_volume();
+}
+
+bool audio_out_get_makeup(void) { return makeup_on; }
+
+void audio_out_set_phone_volume(int permille) {
+    phone_permille = permille > 1000 ? 1000 : permille;
+    apply_volume();
+}
 
 void audio_out_amp(int mode) {
     if (mode < 0) {
@@ -170,8 +197,8 @@ void audio_out_amp(int mode) {
 }
 
 void audio_out_status(void) {
-    log_line("AUDIO peak=%lu tone=%lu ready=%d rate=%lu volume=%lu%% level=%ld active=%d in=%llu underruns=%lu overruns=%lu adjustment=%+.3f%%",
-             (unsigned long)ring.peak, (unsigned long)tone_hz, ready, (unsigned long)cur_rate, (unsigned long)audio_out_get_volume(), (long)audio_ring_level(&ring),
+    log_line("AUDIO peak=%lu tone=%lu ready=%d rate=%lu volume=%lu%% gain=%lu/256 level=%ld active=%d in=%llu underruns=%lu overruns=%lu adjustment=%+.3f%%",
+             (unsigned long)ring.peak, (unsigned long)tone_hz, ready, (unsigned long)cur_rate, (unsigned long)audio_out_get_volume(), (unsigned long)ring.volume, (long)audio_ring_level(&ring),
              ring.active, (unsigned long long)ring.frames_in, (unsigned long)ring.underruns,
              (unsigned long)ring.overruns, (double)(ring.adj * 100.0f));
     ring.peak = 0;  // the peak is counted between displays
