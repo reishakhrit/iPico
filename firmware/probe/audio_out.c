@@ -156,12 +156,18 @@ void audio_out_stop(void) {
 // The gain is kept in Q8 (256 = 1x) and multiplied with the user volume: g = user * (REF/p), clamped to 0..1024.
 #define MAKEUP_REF_PERMILLE 800   // reference level in permille. PLACEHOLDER: 80 % or 100 % is still open in IPICO-130
 static uint32_t user_g = 256;     // user volume in Q8 (percent * 256 / 100), as before
+#if PROBE_MAKEUP_GAIN
 static bool makeup_on;            // console: vol auto on|off (default off)
+#endif
 static int phone_permille = -1;   // the phone's volume (AMS), -1 — not known
 
 static void apply_volume(void) {
+#if PROBE_MAKEUP_GAIN
     uint32_t makeup = makeup_on ? makeup_gain_q8(phone_permille, MAKEUP_REF_PERMILLE) : GAIN_UNITY;
     ring.volume = combine_gain_q8(user_g, makeup);
+#else
+    ring.volume = user_g;  // no makeup in this build: the ring gain is only the user volume (attenuation)
+#endif
 }
 
 void audio_out_set_volume(uint32_t percent) {
@@ -172,12 +178,14 @@ void audio_out_set_volume(uint32_t percent) {
 
 uint32_t audio_out_get_volume(void) { return (user_g * 100 + 128) / 256; }
 
+#if PROBE_MAKEUP_GAIN
 void audio_out_set_makeup(bool on) {
     makeup_on = on;
     apply_volume();
 }
 
 bool audio_out_get_makeup(void) { return makeup_on; }
+#endif
 
 void audio_out_set_phone_volume(int permille) {
     phone_permille = permille > 1000 ? 1000 : permille;

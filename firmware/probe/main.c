@@ -2,6 +2,7 @@
 // all control — commands over UART0 (GP0 TX log, GP1 RX commands, 115200).
 // Defaults are set at build time (targets in CMakeLists.txt); the flash startup script overrides them.
 #include "console.h"
+#include "version.h"
 #if PROBE_BT
 #include "a2dp.h"
 #include "rec.h"
@@ -48,8 +49,8 @@ static void on_ctrl(const char *action, uint32_t arg) {
 int main(void) {
     log_init();
     bool wd_reset = watchdog_caused_reboot();
-    log_line("==== iPod probe %s | build %s %s | UART 115200 | help — list of commands ====", PROBE_NAME, __DATE__,
-             __TIME__);
+    log_line("==== iPod probe %s | version %s | build %s %s | UART 115200 | help — list of commands ====", PROBE_NAME,
+             PROBE_VERSION, __DATE__, __TIME__);
     rec_init(wd_reset);  // report on the previous launch, if it ended with a reset
     rules_init(clock_us);
     ext_init(on_ctrl);
