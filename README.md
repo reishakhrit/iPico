@@ -137,10 +137,11 @@ Useful console commands (`help` prints all of them):
 
 ## Volume
 
-- The box has no control of the phone's volume and does not change it. Master has no code that reads or sets the phone volume. AVRCP is not enabled (`MAX_NR_AVRCP_CONNECTIONS 0` in `firmware/probe/btstack_config.h`). The only name for the phone's volume is `AMS_PLAYER_VOLUME` in `firmware/probe/ams.h`, and no subscription uses it.
+- The box does not control the phone's volume and does not change it. Over AMS (Apple Media Service) the firmware subscribes to the phone's Player Volume (`AMS_PLAYER_VOLUME` in `firmware/probe/ams.h`, `firmware/probe/ams.c`) and logs each change as `MARK AMS phone volume=<n> permille`; `status` shows the last value. AVRCP is not enabled (`MAX_NR_AVRCP_CONNECTIONS 0`).
+- Whether iOS really reports the value is still being checked on a real phone. This is not verified yet.
 - The box sends the audio it receives, so a very low volume on the iPhone gives very little sound. Set the iPhone volume to about 70-80 % before you connect, and use the car's volume control. The 70-80 % figure is a team recommendation that has not been tested in the car. Whether the iPhone also attenuates the Bluetooth stream itself is not verified.
-- Console `vol 0..100` sets a software gain in the box (`audio_out_set_volume` in `firmware/probe/audio_out.c`). 100 is unchanged and is the default (`firmware/probe/audio_ring.c`). Values above 100 are limited to 100. `vol` needs a value.
-- Work in progress, not a feature: reading the phone volume and an optional automatic gain are being tested. Neither is in the firmware on master.
+- Console `vol 0..100` sets the box's own software gain (`audio_out_set_volume` in `firmware/probe/audio_out.c`). 100 is unchanged and is the default. Values above 100 are limited to 100. `vol` needs a value.
+- `vol auto on|off` (default off) raises the level when the phone volume is low. The gain is the reference level divided by the phone volume, up to 4x (`firmware/probe/audio_out.c`, `firmware/probe/gain.c`). A raised gain can make loud passages clip: the samples are limited to the 16-bit range (saturation, not wrap-around; `scale_word` in `firmware/probe/audio_ring.c`). The reference level is a placeholder (`MAKEUP_REF_PERMILLE` 800): 80 % or 100 % is still to be decided.
 
 ## Tests
 
