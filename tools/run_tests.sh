@@ -11,8 +11,11 @@ TESTS=(
   "test_iap|iap.c"
   "test_rules|rules.c bootcfg.c iap.c"
   "test_ams|ams.c"
+  "test_volume|ams.c"
   "test_ext|iap.c ext.c"
   "test_audio_ring|audio_ring.c"
+  "test_ring_saturation|audio_ring.c"
+  "test_gain|gain.c"
   "test_crashlog|crashlog.c|-I $P/tests/stubs"
   "test_loglevel|loglevel.c"
 )

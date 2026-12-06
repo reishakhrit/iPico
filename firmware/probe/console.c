@@ -89,6 +89,9 @@ static void status(void) {
              rules_pending(), boot.n, (unsigned long)rx, (unsigned long)tx, (unsigned long)drop);
     if (usbmode_get() != USBMODE_IPOD) pl_print();
     if (usbmode_get() != USBMODE_PL2303) usbdesc_print();
+    int pv = bt_phone_volume();
+    if (pv < 0) log_line("STATUS phone volume: unknown");
+    else log_line("STATUS phone volume=%d permille", pv);
 }
 
 static void rule_cmd(char *arg) {
@@ -363,6 +366,9 @@ void console_exec(const char *text) {
         else audio_out_adj_freeze(true, atoi(arg));
     } else if (!strcmp(cmd, "tone") && *arg) {
         audio_out_tone((uint32_t)atoi(arg));
+    } else if (!strcmp(cmd, "vol") && (!strcmp(arg, "auto on") || !strcmp(arg, "auto off"))) {
+        audio_out_set_makeup(!strcmp(arg, "auto on"));
+        log_line("CMD ok vol auto=%s", audio_out_get_makeup() ? "on" : "off");
     } else if (!strcmp(cmd, "vol") && *arg) {
         audio_out_set_volume((uint32_t)atoi(arg));
         log_line("CMD ok vol=%lu%%", (unsigned long)audio_out_get_volume());
