@@ -141,7 +141,7 @@ Useful console commands (`help` prints all of them):
 - Whether iOS really reports the value is still being checked on a real phone. This is not verified yet.
 - The box sends the audio it receives, so a very low volume on the iPhone gives very little sound. Set the iPhone volume to about 70-80 % before you connect, and use the car's volume control. The 70-80 % figure is a team recommendation that has not been tested in the car. Whether the iPhone also attenuates the Bluetooth stream itself is not verified.
 - Console `vol 0..100` sets the box's own software gain (`audio_out_set_volume` in `firmware/probe/audio_out.c`). 100 is unchanged and is the default. Values above 100 are limited to 100. `vol` needs a value.
-- `vol auto on|off` (default off) raises the level when the phone volume is low. The gain is the reference level divided by the phone volume, up to 4x (`firmware/probe/audio_out.c`, `firmware/probe/gain.c`). The reference level is a placeholder (`MAKEUP_REF_PERMILLE` 800): 80 % or 100 % is still open in IPICO-130.
+- `vol auto on|off` (default off) raises the level when the phone volume is low. The gain is the reference level divided by the phone volume, up to 4x (`firmware/probe/audio_out.c`, `firmware/probe/gain.c`). The reference level is a placeholder (`MAKEUP_REF_PERMILLE` 800): 80 % or 100 % is still to be decided.
 
 ## Tests
 
