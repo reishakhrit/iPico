@@ -22,6 +22,62 @@
 #define COD_AUDIO_SPEAKER 0x240414
 
 static uint8_t sdp_sink_record[150];
+
+#if PROBE_AVRCP_ABSVOL
+// AVRCP target with absolute volume (IPICO-130, build 0.9 test). After the phone connects over AVRCP we ask it for
+// ABS_VOLUME_TARGET_PERCENT (80 % = 102 of 127). iOS behaviour is not confirmed: this is a bench experiment.
+// Connection events come to the general handler; volume events to the target handler (BTstack avrcp.c, avrcp_target.c).
+#include "abs_volume.h"
+static uint8_t sdp_avrcp_target_record[150];
+static uint16_t avrcp_cid;  // the phone's AVRCP connection, 0 — none
+
+static void avrcp_general_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet, uint16_t size) {
+    (void)channel;
+    (void)size;
+    if (packet_type != HCI_EVENT_PACKET || hci_event_packet_get_type(packet) != HCI_EVENT_AVRCP_META) return;
+    switch (hci_event_avrcp_meta_get_subevent_code(packet)) {
+        case AVRCP_SUBEVENT_CONNECTION_ESTABLISHED: {
+            uint8_t status = avrcp_subevent_connection_established_get_status(packet);
+            uint16_t cid = avrcp_subevent_connection_established_get_avrcp_cid(packet);
+            if (status != ERROR_CODE_SUCCESS) {
+                log_line("MARK AVRCP connection failed: status 0x%02X", status);
+                break;
+            }
+            avrcp_cid = cid;
+            uint8_t abs = abs_volume_from_percent(ABS_VOLUME_TARGET_PERCENT);
+            uint8_t s_event = avrcp_target_support_event(cid, AVRCP_NOTIFICATION_EVENT_VOLUME_CHANGED);
+            uint8_t s_vol = avrcp_target_volume_changed(cid, abs);
+            log_line("MARK AVRCP connected cid 0x%04X: volume event support status 0x%02X, set absolute volume %u of 127 (%u %%) status 0x%02X",
+                     cid, s_event, abs, ABS_VOLUME_TARGET_PERCENT, s_vol);
+            break;
+        }
+        case AVRCP_SUBEVENT_CONNECTION_RELEASED:
+            log_line("MARK AVRCP released cid 0x%04X", avrcp_subevent_connection_released_get_avrcp_cid(packet));
+            avrcp_cid = 0;
+            break;
+        default:
+            break;
+    }
+}
+
+static void avrcp_target_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet, uint16_t size) {
+    (void)channel;
+    (void)size;
+    if (packet_type != HCI_EVENT_PACKET || hci_event_packet_get_type(packet) != HCI_EVENT_AVRCP_META) return;
+    uint8_t sub = hci_event_avrcp_meta_get_subevent_code(packet);
+    if (sub == AVRCP_SUBEVENT_NOTIFICATION_VOLUME_CHANGED) {  // the phone sent Set Absolute Volume (BTstack has answered it)
+        uint8_t vol = avrcp_subevent_notification_volume_changed_get_absolute_volume(packet);
+        log_line("MARK AVRCP phone set absolute volume %u of 127 (%u permille)", vol, (unsigned)vol * 1000u / 127u);
+    } else if (sub == AVRCP_SUBEVENT_NOTIFICATION_STATE) {  // the phone registered or removed a notification
+        log_line("MARK AVRCP phone notification event %u %s (status 0x%02X)",
+                 avrcp_subevent_notification_state_get_event_id(packet),
+                 avrcp_subevent_notification_state_get_enabled(packet) ? "registered" : "removed",
+                 avrcp_subevent_notification_state_get_status(packet));
+    } else {
+        log_line("MARK AVRCP target event 0x%02X", sub);
+    }
+}
+#endif
 static bool trace_on = false;  // codec selection diagnostics: print AVDTP signaling (trace on|off command)
 
 // HCI packet receiver: from ACL packets we select AVDTP signaling (dynamic L2CAP channel, header: transaction, packet type, type
@@ -530,6 +586,16 @@ void a2dp_start(void) {
     a2dp_sink_create_sdp_record(sdp_sink_record, sdp_create_service_record_handle(), AVDTP_SINK_FEATURE_MASK_HEADPHONE,
                                 NULL, NULL);
     sdp_register_service(sdp_sink_record);
+#if PROBE_AVRCP_ABSVOL
+    avrcp_init();  // AVCTP service (PSM) for AVRCP
+    avrcp_register_packet_handler(&avrcp_general_handler);
+    avrcp_target_init();
+    avrcp_target_register_packet_handler(&avrcp_target_handler);
+    memset(sdp_avrcp_target_record, 0, sizeof(sdp_avrcp_target_record));
+    avrcp_target_create_sdp_record(sdp_avrcp_target_record, sdp_create_service_record_handle(),
+                                   1 << AVRCP_TARGET_SUPPORTED_FEATURE_CATEGORY_MONITOR_OR_AMPLIFIER, NULL, NULL);
+    sdp_register_service(sdp_avrcp_target_record);
+#endif
 
     gap_set_local_name(PROBE_BT_NAME);
     gap_set_class_of_device(COD_AUDIO_SPEAKER);
