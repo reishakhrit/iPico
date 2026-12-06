@@ -42,15 +42,23 @@ static void drain(uint32_t frames) {
     }
 }
 
-// Push one stereo frame (l, rr) at volume v and return what the DMA reads for it.
+// After start, the first AUDIO_FADE_FRAMES (256) frames fade in (gain 0..1), so the test reads a frame after the fade.
+#define N_FRAMES 512
+#define CHECK_FRAME (N_FRAMES - 1)
+
+// Push N_FRAMES stereo frames (l, rr) at volume v and return what the DMA reads for the last one.
 static uint32_t one_frame(int16_t l, int16_t rr, uint32_t v) {
+    static int16_t pcm[2 * N_FRAMES];
+    for (uint32_t i = 0; i < N_FRAMES; i++) {
+        pcm[2 * i] = l;
+        pcm[2 * i + 1] = rr;
+    }
     audio_ring_init(&r);
     r.volume = v;
     pos = 0;
-    int16_t pcm[2] = {l, rr};
-    audio_ring_push(&r, pcm, 1, 2);
-    drain(FIRST_OUT + 1);
-    return out[FIRST_OUT];
+    audio_ring_push(&r, pcm, N_FRAMES, 2);
+    drain(FIRST_OUT + N_FRAMES);
+    return out[FIRST_OUT + CHECK_FRAME];
 }
 
 static int16_t left(uint32_t w) { return (int16_t)(w >> 16); }
