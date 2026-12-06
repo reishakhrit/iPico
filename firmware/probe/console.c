@@ -376,10 +376,17 @@ void console_exec(const char *text) {
         else audio_out_adj_freeze(true, atoi(arg));
     } else if (!strcmp(cmd, "tone") && *arg) {
         audio_out_tone((uint32_t)atoi(arg));
+    } else if (!strcmp(cmd, "vol") && !strncmp(arg, "auto", 4) && (arg[4] == '\0' || arg[4] == ' ')) {
+        // "vol auto ..." never falls through to "vol <n>" (atoi would give 0 % and silence).
 #if PROBE_MAKEUP_GAIN
-    } else if (!strcmp(cmd, "vol") && (!strcmp(arg, "auto on") || !strcmp(arg, "auto off"))) {
-        audio_out_set_makeup(!strcmp(arg, "auto on"));
-        log_line("CMD ok vol auto=%s", audio_out_get_makeup() ? "on" : "off");
+        if (!strcmp(arg, "auto on") || !strcmp(arg, "auto off")) {
+            audio_out_set_makeup(!strcmp(arg, "auto on"));
+            log_line("CMD ok vol auto=%s", audio_out_get_makeup() ? "on" : "off");
+        } else {
+            log_line("CMD error vol auto: use vol auto on|off");
+        }
+#else
+        log_line("CMD error vol auto: not in this build (PROBE_MAKEUP_GAIN=0), volume unchanged");
 #endif
     } else if (!strcmp(cmd, "vol") && *arg) {
         audio_out_set_volume((uint32_t)atoi(arg));
