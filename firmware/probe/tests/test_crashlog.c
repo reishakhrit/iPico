@@ -1,5 +1,5 @@
 // Crash log tests (crashlog.c) with flash and interrupt stubs from tests/stubs:
-// cc -std=c11 -Wall -Wextra -I firmware/probe -I firmware/probe/tests/stubs firmware/probe/crashlog.c \
+// cc -std=c11 -Wall -Wextra -I firmware/probe -I firmware/probe/tests/stubs firmware/probe/crashlog.c
 //    firmware/probe/tests/test_crashlog.c -o /tmp/test_crashlog && /tmp/test_crashlog
 #include <stddef.h>
 #include <stdio.h>

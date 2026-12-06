@@ -1,5 +1,5 @@
 // Tests of rules.c, bootcfg.c and rule combinations with iap.c on Mac:
-// cc -std=c11 -Wall -Wextra -Wpedantic -I firmware/probe firmware/probe/rules.c firmware/probe/bootcfg.c \
+// cc -std=c11 -Wall -Wextra -Wpedantic -I firmware/probe firmware/probe/rules.c firmware/probe/bootcfg.c
 //    firmware/probe/iap.c firmware/probe/tests/test_rules.c -o /tmp/test_rules && /tmp/test_rules
 #include <stdarg.h>
 #include <stdio.h>
