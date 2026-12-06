@@ -5,6 +5,8 @@
 # Extra flags (optional), for example hardware stubs: "-I firmware/probe/tests/stubs".
 cd "${0:A:h}/.." || exit 1
 P=firmware/probe
+# Warnings are errors, and the tests run with AddressSanitizer and UndefinedBehaviorSanitizer (IPICO-159).
+SAN="-Werror -g -fsanitize=address,undefined -fno-omit-frame-pointer"
 OUT=${TMPDIR:-/tmp}/ipod_tests
 mkdir -p $OUT
 TESTS=(
@@ -28,7 +30,7 @@ for t in $TESTS; do
   [[ $rest == *\|* ]] && extra=(${=${rest#*|}})
   files=()
   for s in $srcs; do files+=($P/$s); done
-  if ! cc -std=c11 -Wall -Wextra -I $P $extra $files $P/tests/$name.c -o $OUT/$name > $OUT/$name.build 2>&1; then
+  if ! cc -std=c11 -Wall -Wextra ${=SAN} -I $P $extra $files $P/tests/$name.c -o $OUT/$name > $OUT/$name.build 2>&1; then
     echo "FAIL  $name: does not build"; tail -5 $OUT/$name.build; fail=1; continue
   fi
   if $OUT/$name > $OUT/$name.log 2>&1; then
