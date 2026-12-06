@@ -150,12 +150,46 @@ void audio_out_stop(void) {
     audio_ring_stop(&ring);
 }
 
-void audio_out_set_volume(uint32_t percent) {
-    if (percent > 100) percent = 100;
-    ring.volume = percent * 256 / 100;
+// Makeup gain (IPICO-130), off by default. The phone's own volume lowers the level of the A2DP stream. When the phone
+// volume p (permille, 0..1000) is below MAKEUP_REF_PERMILLE, the gain is raised by REF/p, up to 4x (MAKEUP_MAX_Q8).
+// The gain is kept in Q8 (256 = 1x) and multiplied with the user volume: g = user * (REF/p), clamped to 0..1024.
+#define MAKEUP_REF_PERMILLE 800   // reference level in permille. PLACEHOLDER: 80 % or 100 % is still open in IPICO-130
+#define MAKEUP_MAX_Q8 1024        // upper limit of the makeup gain: 4x (256 = 1x)
+static uint32_t user_g = 256;     // user volume in Q8 (percent * 256 / 100), as before
+static bool makeup_on;            // console: vol auto on|off (default off)
+static int phone_permille = -1;   // the phone's volume (AMS), -1 — not known
+
+static void apply_volume(void) {
+    uint32_t g = user_g;
+    if (makeup_on && phone_permille >= 0 && phone_permille < MAKEUP_REF_PERMILLE) {
+        // ratio REF/p in Q8: at p = 0 the limit applies; at p = REF it is 1x (no change)
+        uint32_t m = phone_permille == 0 ? MAKEUP_MAX_Q8 : (uint32_t)MAKEUP_REF_PERMILLE * 256u / (uint32_t)phone_permille;
+        if (m > MAKEUP_MAX_Q8) m = MAKEUP_MAX_Q8;
+        g = g * m / 256u;
+        if (g > MAKEUP_MAX_Q8) g = MAKEUP_MAX_Q8;
+    }
+    ring.volume = g;
 }
 
-uint32_t audio_out_get_volume(void) { return (ring.volume * 100 + 128) / 256; }
+void audio_out_set_volume(uint32_t percent) {
+    if (percent > 100) percent = 100;
+    user_g = percent * 256 / 100;
+    apply_volume();
+}
+
+uint32_t audio_out_get_volume(void) { return (user_g * 100 + 128) / 256; }
+
+void audio_out_set_makeup(bool on) {
+    makeup_on = on;
+    apply_volume();
+}
+
+bool audio_out_get_makeup(void) { return makeup_on; }
+
+void audio_out_set_phone_volume(int permille) {
+    phone_permille = permille > 1000 ? 1000 : permille;
+    apply_volume();
+}
 
 void audio_out_amp(int mode) {
     if (mode < 0) {

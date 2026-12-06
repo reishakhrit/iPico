@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "a2dp.h"
+#include "audio_out.h"
 #include "ams.h"
 #include "ble/gatt-service/nordic_spp_service_server.h"
 #include "btstack.h"
@@ -187,6 +188,7 @@ static void apply(const ams_update_t *u) {
     } else if (u->entity == AMS_ENT_PLAYER && u->attr == AMS_PLAYER_VOLUME && u->permille >= 0) {
         if (u->permille != phone_volume) {
             phone_volume = u->permille;
+            audio_out_set_phone_volume(phone_volume);
             log_line("MARK AMS phone volume=%d permille", phone_volume);
         }
     }
@@ -393,6 +395,7 @@ static void hci_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet, 
                 log_line("MARK BT phone disconnected (cause 0x%02X)", why);
                 con = HCI_CON_HANDLE_INVALID;
                 phone_volume = -1;  // the next connection reports it again
+                audio_out_set_phone_volume(-1);
                 st = ST_IDLE;
                 gatt_busy = false;
             } else if (h == log_con) {
