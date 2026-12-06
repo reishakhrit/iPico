@@ -376,7 +376,7 @@ void console_exec(const char *text) {
         else audio_out_adj_freeze(true, atoi(arg));
     } else if (!strcmp(cmd, "tone") && *arg) {
         audio_out_tone((uint32_t)atoi(arg));
-    } else if (!strcmp(cmd, "vol") && !strncmp(arg, "auto", 4) && (arg[4] == '\0' || arg[4] == ' ')) {
+    } else if (!strcmp(cmd, "vol") && !strncmp(arg, "auto", 4)) {
         // "vol auto ..." never falls through to "vol <n>" (atoi would give 0 % and silence).
 #if PROBE_MAKEUP_GAIN
         if (!strcmp(arg, "auto on") || !strcmp(arg, "auto off")) {
@@ -389,8 +389,12 @@ void console_exec(const char *text) {
         log_line("CMD error vol auto: not in this build (PROBE_MAKEUP_GAIN=0), volume unchanged");
 #endif
     } else if (!strcmp(cmd, "vol") && *arg) {
-        audio_out_set_volume((uint32_t)atoi(arg));
-        log_line("CMD ok vol=%lu%%", (unsigned long)audio_out_get_volume());
+        if (arg[0] < '0' || arg[0] > '9') {  // atoi("abc") is 0: a non-number must not silence the box
+            log_line("CMD error vol: use vol 0..100");
+        } else {
+            audio_out_set_volume((uint32_t)atoi(arg));
+            log_line("CMD ok vol=%lu%%", (unsigned long)audio_out_get_volume());
+        }
     } else if (!strcmp(cmd, "amp") && (!strcmp(arg, "0") || !strcmp(arg, "1") || !strcmp(arg, "z"))) {
         audio_out_amp(arg[0] == 'z' ? -1 : arg[0] == '1');
     } else if (!strcmp(cmd, "meta")) {
