@@ -36,8 +36,16 @@
 #define MAX_NR_SM_LOOKUP_ENTRIES 3
 #define MAX_NR_WHITELIST_ENTRIES 4
 #define MAX_NR_LE_DEVICE_DB_ENTRIES 4
+#ifndef PROBE_AVRCP_ABSVOL
+#define PROBE_AVRCP_ABSVOL 0  // AVRCP target with absolute volume (IPICO-130). Set by CMake; 0 — not in the image
+#endif
+#if PROBE_AVRCP_ABSVOL
+#define MAX_NR_L2CAP_CHANNELS 5  // AVDTP: signaling + media, AVRCP control (+ spare)
+#define MAX_NR_L2CAP_SERVICES 4  // SDP, AVDTP, AVRCP (+ spare)
+#else
 #define MAX_NR_L2CAP_CHANNELS 4  // AVDTP: signaling + media (+ spare)
 #define MAX_NR_L2CAP_SERVICES 3  // SDP, AVDTP (+ spare)
+#endif
 #define MAX_NR_RFCOMM_MULTIPLEXERS 0
 #define MAX_NR_RFCOMM_SERVICES 0
 #define MAX_NR_RFCOMM_CHANNELS 0
@@ -45,10 +53,18 @@
 #define MAX_NR_BNEP_SERVICES 0
 #define MAX_NR_BNEP_CHANNELS 0
 #define MAX_NR_HFP_CONNECTIONS 0
+#if PROBE_AVRCP_ABSVOL
+#define MAX_NR_SERVICE_RECORD_ITEMS 3
+#else
 #define MAX_NR_SERVICE_RECORD_ITEMS 2
+#endif
 #define MAX_NR_AVDTP_STREAM_ENDPOINTS 2  // SBC + AAC
 #define MAX_NR_AVDTP_CONNECTIONS 1
+#if PROBE_AVRCP_ABSVOL
+#define MAX_NR_AVRCP_CONNECTIONS 1  // AVRCP target: one phone
+#else
 #define MAX_NR_AVRCP_CONNECTIONS 0
+#endif
 
 #define NVM_NUM_DEVICE_DB_ENTRIES 4
 #define NVM_NUM_LINK_KEYS 4

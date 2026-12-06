@@ -11,6 +11,10 @@ include(pico_sdk_import.cmake)
 project(probe C CXX ASM)
 set(CMAKE_C_STANDARD 11)
 
+# AVRCP target with absolute volume: the box asks the phone for 80 % after it connects (IPICO-130). 1 in build 0.9.
+set(PROBE_AVRCP_ABSVOL 1 CACHE STRING "AVRCP absolute volume (0 or 1)")
+add_compile_definitions(PROBE_AVRCP_ABSVOL=${PROBE_AVRCP_ABSVOL})
+
 pico_sdk_init()
 
 set(PROBE_SOURCES
@@ -31,6 +35,7 @@ set(PROBE_SOURCES
     usb_descriptors.c
     pl2303.c
     gain.c
+    abs_volume.c
 )
 
 # All targets are the same code; they differ only in the defaults at launch.
