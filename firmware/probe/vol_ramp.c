@@ -67,6 +67,11 @@ static void decide(vr_t *s, vr_out_t *out, uint32_t now) {
         stop(s, out, VR_STOP_DONE);
         return;
     }
+    if (s->steps > 0 && now - s->t_cmd < VR_MIN_STEP_MS) {  // pace: wait, the tick sends it later
+        s->dir = dir;
+        s->state = VR_PACE;
+        return;
+    }
     s->dir = dir;
     s->steps++;
     s->before = s->value;
@@ -125,6 +130,13 @@ void vr_event(vr_t *s, vr_event_t ev, int32_t value, uint32_t now, vr_out_t *out
             if (value == 1) decide(s, out, now);
         } else if (ev == VR_EV_TICK) {
             if (now - s->t_mark >= VR_COMMANDS_WAIT_MS) stop(s, out, VR_STOP_NO_COMMANDS);
+        }
+        return;
+    case VR_PACE:
+        if (ev == VR_EV_VALUE) {
+            s->value = value;
+        } else if (ev == VR_EV_TICK && now - s->t_cmd >= VR_MIN_STEP_MS) {
+            decide(s, out, now);  // the budget, the list and the next step are checked again here
         }
         return;
     case VR_STEP_WAIT:

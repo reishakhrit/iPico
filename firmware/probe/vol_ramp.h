@@ -10,7 +10,8 @@
 #define VR_TARGET_PERMILLE 900   // target phone volume (owner's decision: 90 %)
 #define VR_DEFAULT_STEP 62       // one AMS VolUp/VolDown step, measured on the phone (1/16); replaced by the measured step
 #define VR_MAX_STEPS 24          // budget of steps
-#define VR_MAX_MS 60000u         // budget of time for the whole run
+#define VR_MAX_MS 120000u        // budget of time for the whole run (from the A2DP event; raised from 60 s for the pace below)
+#define VR_MIN_STEP_MS 5000u     // pace: the next command only after the confirming value AND 5 s since the previous command
 #define VR_SETTLE_MS 1000u       // no new value for this long: the baseline is final
 #define VR_BASELINE_WAIT_MS 3000u  // after A2DP: no new value for this long: fallback to the last value
 #define VR_STEP_WAIT_MS 3000u    // after a command: no changed value for this long: counts as a write without change
@@ -27,6 +28,7 @@ typedef enum {
     VR_WAIT_BASELINE,   // waiting for the route volume after A2DP is established
     VR_WAIT_COMMANDS,   // baseline known; waiting for VolUp and VolDown in the command list
     VR_STEP_WAIT,       // a command was written; waiting for the changed value
+    VR_PACE,            // the next command is due but the pace (VR_MIN_STEP_MS since the last command) is not over
     VR_DONE,            // finished (stop reason in vr_t.reason)
 } vr_state_t;
 
