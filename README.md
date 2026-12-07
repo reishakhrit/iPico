@@ -111,7 +111,7 @@ Once the firmware runs, you can enter BOOTSEL mode without the button. Send the 
 
 ## Log and console
 
-The firmware writes a log and accepts console commands on UART0 at 115200 baud. Two ways to connect:
+The firmware writes a log and accepts console commands. Two ways to connect:
 
 - **Over a USB-UART adapter.** Connect it to GP0, GP1 and GND, and open the port with a serial terminal. On macOS, with picocom (installed separately):
 
@@ -131,9 +131,35 @@ The firmware writes a log and accepts console commands on UART0 at 115200 baud. 
 
   The script finds the device named "MINI iPod", shows the log and sends what you type as console commands. Ctrl+C exits. The first time, macOS asks for Bluetooth permission for the terminal.
 
-Useful console commands (`help` prints all of them):
+### Log levels
 
-- `status` shows the state of the box.
+The levels are cumulative: each level prints everything the level below it prints. The default is 0 (car).
+
+| Level | What it prints | Who uses it |
+| --- | --- | --- |
+| 0 (default) | Faults and replies: `ERROR AAC` lines (the phone refused the parameters, or the decoder did not start); `USB ERROR`; `LOG OVERFLOW`; `MARK WATCHDOG` lines and the recorder's `REC` lines; `MARK` lines with the words `error`, `failed`, `rejected` or `overflow` outside quotes; an ATT status other than `0x00`; the first failure of an automatic connection retry; the end of the volume ramp for any reason except `done`; a volume baseline with `fallback=1`. Also the boot banner, the `LOGLEVEL` line, and the replies to typed commands (`CMD`, `STATUS`, `HELP`, `REC`, `RULE`, `DESC`, `SCAN`, `PINS`, `P22`, `META`). | Normal use in the car |
+| 1 | Level 0 plus the events: connections and disconnections (`MARK A2DP`, `MARK BT`), the phone volume (`MARK AMS phone volume`), track titles and artists (`MARK BT AMS`), button commands (`MARK CTRL`), the volume ramp start and steps and its `done` stop, decoded iAP lines (identical consecutive polls are collapsed into one line with a count), the 60-second summary (`STAT summary`, which includes the underrun and overrun counts). | A bug report: attach a level 1 log |
+| 2 | Level 1 plus the box's own lines: byte dumps (`{` and `}`), the detailed `STAT` lines (`STAT radio`, `STAT ring`, `STAT AAC decoder`, `STAT total`), `alive`, `AACDBG`, `USB` lines, `AUDIO` status. At level 2 every decoded iAP line is printed, without collapsing. | The team, on request |
+
+Set the level with `log level 0|1|2`. The box confirms it with `CMD ok log level=N` and then prints `LOGLEVEL n (car|field|bench)`. The `LOGLEVEL` line is also printed at every Bluetooth LE subscription.
+
+### Flight recorder and crash log
+
+- The flight recorder is on by default. It takes the level 1 events before the output filter, so a crash dump keeps the events even when the output level is 0. Its text ring is 16 KB in RAM. The code comment estimates that this holds about 290 seconds of events; this estimate has not been measured on a long drive.
+- The flash crash log keeps the newest 3540 bytes of that text (the code comment estimates about 60 seconds).
+- `rec` prints the recorder. `crashlog` lists the flash records; `crashlog N` shows record N; `crashlog clear` erases them.
+- At every Bluetooth LE subscription the box first prints `LOGLEVEL n`, then a `---- replay of the last 4 KB follows ----` line, and then the replayed history. A replay is not new events.
+
+### What to send with a bug report
+
+Send the log from `tools/blelog.py` at level 1, and the output of `rec` after the reset. Send a level 2 log only when the team asks for it. Add the output of `status`: it prints the version, the build date and time, and the free heap.
+
+### Useful console commands
+
+Type `help` for the full list.
+
+- `status` shows the state of the box (version, build, free heap, phone volume).
+- `log level 0|1|2` sets the log level (see above).
 - `mode ipod|pl2303|combo` selects the USB mode.
 - `reconnect [ms]` disconnects and reconnects the USB device. The default delay is 1000 ms; the value is limited to 100-10000 ms.
 - `bootsel` restarts the Pico in BOOTSEL mode.
