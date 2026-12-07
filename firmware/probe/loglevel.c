@@ -29,9 +29,21 @@ static bool is_retry(const char *m) {
 // 1 — plus events; 2 — plus own lines (STAT, alive, AACDBG, USB, byte dumps, AUDIO status).
 // A line that matches no rule is level 2 (default-deny): a new line is not in the car output by accident;
 // tests/test_loglevel.c checks that the known strings are classified.
+// A word in the text: w preceded by a space or the start, followed by a space, ':', ',' or the end. So "errors=0"
+// (a counter) and "frames-ok" do not match "error", "failed" and the other failure words.
+static bool has_word(const char *s, const char *w) {
+    size_t n = strlen(w);
+    for (const char *p = strstr(s, w); p; p = strstr(p + 1, w)) {
+        if (p != s && p[-1] != ' ') continue;
+        char after = p[n];
+        if (after == ' ' || after == ':' || after == ',' || after == '.' || after == 0) return true;
+    }
+    return false;
+}
+
 uint8_t loglevel_of(const char *m) {
-    // level 0: the boot banner, the level line, and the ramp stop for any reason except done (decision on IPICO-60)
-    if (starts(m, "====") || starts(m, "LOGLEVEL") || starts(m, "----")) return 0;  // banner, level line, replay marker
+    // level 0: the boot banner, the level line, the replay marker, and the ramp stop for any reason except done
+    if (starts(m, "====") || starts(m, "LOGLEVEL") || starts(m, "----")) return 0;
     if (starts(m, "MARK VOL ramp stop")) return starts(m, "MARK VOL ramp stop reason=done") ? 1 : 0;
     if (starts(m, "MARK VOL baseline")) return has(m, " fallback=1") ? 0 : 1;
     // replies to typed commands: always printed
@@ -39,16 +51,21 @@ uint8_t loglevel_of(const char *m) {
         starts(m, "SCAN") || starts(m, "PINS") || starts(m, "P22") || starts(m, "META") || starts(m, "REC"))
         return 0;
     if (is_retry(m)) return 1;
-    // faults
+    // faults by prefix (checked before the own lines of level 2, which also begin with USB)
     if (starts(m, "ERROR") || starts(m, "USB ERROR") || starts(m, "LOG OVERFLOW") || starts(m, "MARK WATCHDOG") ||
-        starts(m, "crash") || has(m, " error") || has(m, "failed") || has(m, "rejected") || has(m, "overflow") ||
-        starts(m, "MARK BT ATT status"))
+        starts(m, "crash"))
         return 0;
+    // own lines of level 2 come before the word rules: a counter such as errors=0 inside a STAT line is not a fault
     if (starts(m, "STAT summary")) return 1;  // the 60 s summary is an event line (IPICO-161)
-    // own lines of level 2
     if (starts(m, "STAT ") || starts(m, "alive ") || starts(m, "AACDBG") || starts(m, "USB ") || starts(m, "TRACE") ||
         starts(m, "SERIAL") || starts(m, "AUDIO ") || starts(m, "{") || starts(m, "}"))
         return 2;
+    // ATT status: 0x00 is an accepted write (event); anything else is a refusal (fault)
+    if (starts(m, "MARK BT ATT status")) return starts(m, "MARK BT ATT status 0x00") ? 1 : 0;
+    // failure words only in MARK lines, and as words
+    if (starts(m, "MARK ") && (has_word(m, "error") || has_word(m, "failed") || has_word(m, "rejected") ||
+                               has_word(m, "overflow")))
+        return 0;
     // events
     if (starts(m, "MARK ") || starts(m, "iap") || starts(m, "EXT ")) return 1;
     return 2;
