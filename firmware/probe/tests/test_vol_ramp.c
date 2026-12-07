@@ -334,8 +334,14 @@ static void test_budget_time(void) {
     vr_event(&s, VR_EV_A2DP_UP, 0, 0, &out);
     vr_event(&s, VR_EV_VALUE, 541, 100, &out);
     vr_event(&s, VR_EV_TICK, 0, 1100, &out);
-    vr_event(&s, VR_EV_COMMANDS, 1, 60000, &out);     // 60 s after A2DP: the time budget is over
-    CHECK(s.reason == VR_STOP_BUDGET && out.send == 0, "60 s budget reached, got %d", (int)s.reason);
+    vr_event(&s, VR_EV_COMMANDS, 1, 119999, &out);    // just before 120 s after A2DP: still a command
+    CHECK(out.send != 0 && s.reason == VR_STOP_NONE, "119.999 s: not yet the budget, got %d", (int)s.reason);
+    vr_init(&s, 900);
+    vr_event(&s, VR_EV_A2DP_UP, 0, 0, &out);
+    vr_event(&s, VR_EV_VALUE, 541, 100, &out);
+    vr_event(&s, VR_EV_TICK, 0, 1100, &out);
+    vr_event(&s, VR_EV_COMMANDS, 1, 120000, &out);    // 120 s after A2DP: the time budget is over
+    CHECK(s.reason == VR_STOP_BUDGET && out.send == 0, "120 s budget reached, got %d", (int)s.reason);
 }
 
 // ---------------------------------------------------------------- failures (decision 10204, point 5)
@@ -365,7 +371,7 @@ static void test_silent_writes_stop_with_no_change(void) {
     for (int i = 0; i < 6 && s.state != VR_DONE; i++) {
         if (out.send) sent++;
         vr_event(&s, VR_EV_ACK, 0, now += 100, &out);     // accepted
-        vr_event(&s, VR_EV_TICK, 0, now += 3000, &out);   // no changed value for 3 s
+        vr_event(&s, VR_EV_TICK, 0, now += 5000, &out);   // no changed value for 3 s, and the 5 s pace is over
     }
     CHECK(sent == 3, "three accepted writes without change, then stop: sent %d", sent);
     CHECK(s.reason == VR_STOP_NO_CHANGE, "reason no-change, got %d", (int)s.reason);
@@ -533,7 +539,28 @@ static void test_list_loses_volup_during_run_waits_then_stops(void) {
           (int)s.reason);
 }
 
+// ---------------------------------------------------------------- pace (owner, 2026-12-07): 5 s between commands
+
+static void test_pace_next_command_waits_5s(void) {
+    vr_t s;
+    vr_out_t out;
+    phone_t p = {5, false};                           // 395
+    uint32_t now = 0;
+    start_run(&s, &p, &now, &out, 395);
+    CHECK(out.send == VR_CMD_VOLUP, "first command goes at once: VolUp, got %d", out.send);
+    uint32_t t_cmd = now;
+    vr_event(&s, VR_EV_ACK, 0, now += 100, &out);
+    phone_command(&p, VR_CMD_VOLUP);
+    vr_event(&s, VR_EV_VALUE, phone_value(&p), now += 200, &out);   // the confirming value at once (300 ms)
+    CHECK(out.send == 0 && s.state == VR_PACE, "confirmed at once: still paced, state %d", (int)s.state);
+    vr_event(&s, VR_EV_TICK, 0, t_cmd + 4900, &out);
+    CHECK(out.send == 0, "no command at 4.9 s after the previous command");
+    vr_event(&s, VR_EV_TICK, 0, t_cmd + 5000, &out);
+    CHECK(out.send == VR_CMD_VOLUP && s.state == VR_STEP_WAIT, "next command at 5 s, got %d", out.send);
+}
+
 int main(void) {
+    test_pace_next_command_waits_5s();
     test_commands_known_before_a2dp_decides_at_baseline();
     test_commands_without_volup_stops_after_10s();
     test_list_change_after_start_has_no_effect();
