@@ -47,4 +47,10 @@ if python3 tools/test_stat_summary.py > $OUT/test_stat_summary.log 2>&1; then
 else
   echo "FAIL  test_stat_summary"; head -20 $OUT/test_stat_summary.log; fail=1
 fi
+# blelog.py log file names and the second-client warning (IPICO-160); bleak is stubbed in the test.
+if python3 tools/test_blelog_name.py > $OUT/test_blelog_name.log 2>&1; then
+  echo "OK    test_blelog_name ($(grep -c . $OUT/test_blelog_name.log) output lines)"
+else
+  echo "FAIL  test_blelog_name"; head -20 $OUT/test_blelog_name.log; fail=1
+fi
 exit $fail

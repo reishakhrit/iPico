@@ -15,6 +15,8 @@ import asyncio
 import threading
 import codecs
 import datetime
+import errno
+import fcntl
 import os
 import sys
 
@@ -28,10 +30,47 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LOG_DIR = os.path.join(ROOT, "logs")
 
 
+LOCK_PATH = os.path.join(LOG_DIR, ".blelog.lock")
+_lock_file = None  # kept open for the whole run: the lock is released when the process ends
+
+
+def log_file_name(now, pid, attempt=1):
+    """Log file name: time to the second, the process id, and an attempt number. Two clients started in the same
+    second get different names (IPICO-160: they wrote one file and every line came twice)."""
+    name = now.strftime("%Y-%m-%d-ble-%H%M%S") + f"-p{pid}"
+    return name + ".log" if attempt == 1 else f"{name}-{attempt}.log"
+
+
+def check_other_client():
+    """Warn when another blelog.py already runs (it holds the lock). This client still runs and writes its own file."""
+    global _lock_file
+    _lock_file = open(LOCK_PATH, "a+")
+    try:
+        fcntl.flock(_lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError as e:
+        if e.errno not in (errno.EAGAIN, errno.EACCES):
+            raise
+        _lock_file.seek(0)
+        other = _lock_file.read().strip() or "unknown"
+        print(f"WARNING: another blelog.py is running ({other}); both write their own log file", flush=True)
+        return
+    _lock_file.seek(0)
+    _lock_file.truncate()
+    _lock_file.write(f"pid {os.getpid()} started {datetime.datetime.now():%Y-%m-%d %H:%M:%S}\n")
+    _lock_file.flush()
+
+
 def open_log():
     os.makedirs(LOG_DIR, exist_ok=True)
-    path = os.path.join(LOG_DIR, datetime.datetime.now().strftime("%Y-%m-%d-ble-%H%M%S.log"))
-    return open(path, "ab", buffering=0), path
+    check_other_client()
+    now = datetime.datetime.now()
+    attempt = 1
+    while True:  # exclusive create: never append to a file another client made
+        path = os.path.join(LOG_DIR, log_file_name(now, os.getpid(), attempt))
+        try:
+            return open(path, "xb", buffering=0), path
+        except FileExistsError:
+            attempt += 1
 
 
 async def find_device():
