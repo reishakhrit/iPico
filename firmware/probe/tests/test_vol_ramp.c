@@ -481,7 +481,7 @@ static void test_commands_without_volup_stops_after_10s(void) {
     vr_event(&s, VR_EV_TICK, 0, now += 1000, &out);        // baseline final at 541
     CHECK(out.log_baseline && out.send == 0, "baseline final, no command: list has no VolUp");
     vr_event(&s, VR_EV_TICK, 0, now + 9900, &out);         // 9.9 s after the baseline
-    CHECK(s.state != VR_DONE, "no stop before 10 s");
+    CHECK(s.state == VR_WAIT_COMMANDS, "waits in WAIT_COMMANDS before 10 s, got %d", (int)s.state);
     vr_event(&s, VR_EV_TICK, 0, now + 10000, &out);        // 10 s after the baseline
     CHECK(s.state == VR_DONE && s.reason == VR_STOP_NO_COMMANDS, "no VolUp for 10 s: stop no-commands, got %d",
           (int)s.reason);
