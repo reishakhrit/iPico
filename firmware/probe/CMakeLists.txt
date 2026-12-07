@@ -15,8 +15,9 @@ set(CMAKE_C_STANDARD 11)
 set(PROBE_MAKEUP_GAIN 0 CACHE STRING "Makeup gain for vol auto (0 or 1)")
 add_compile_definitions(PROBE_MAKEUP_GAIN=${PROBE_MAKEUP_GAIN})
 
-# AVRCP target with absolute volume: the box asks the phone for 80 % after it connects (IPICO-130). 1 in build 0.9.
-set(PROBE_AVRCP_ABSVOL 1 CACHE STRING "AVRCP absolute volume (0 or 1)")
+# AVRCP target with absolute volume (IPICO-130): not used for the phone volume (the box steps it with AMS VolUp/VolDown),
+# so it is off by default and out of the release image. Switch on with -DPROBE_AVRCP_ABSVOL=1.
+set(PROBE_AVRCP_ABSVOL 0 CACHE STRING "AVRCP absolute volume (0 or 1)")
 add_compile_definitions(PROBE_AVRCP_ABSVOL=${PROBE_AVRCP_ABSVOL})
 
 pico_sdk_init()
