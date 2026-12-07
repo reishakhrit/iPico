@@ -665,8 +665,9 @@ void a2dp_stat_print(uint32_t period_us, uint32_t loop_n, uint32_t loop_avg_us, 
     if (st.int_max_us > sum60.max_gap_us) sum60.max_gap_us = st.int_max_us;
     uint32_t under, over, frames_lost;
     audio_out_fault_counts(&under, &over, &frames_lost);  // before the audio period is reset (main.c order)
-    sum60.underruns += under - last_under;
-    sum60.overruns += over - last_over;
+    // The counters are cumulative, but "pat off" resets them mid-period: a value below the last one means a reset.
+    sum60.underruns += under >= last_under ? under - last_under : under;
+    sum60.overruns += over >= last_over ? over - last_over : over;
     sum60.frames_lost += frames_lost;
     last_under = under;
     last_over = over;

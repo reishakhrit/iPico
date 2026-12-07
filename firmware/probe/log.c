@@ -95,7 +95,8 @@ void log_line(const char *fmt, ...) {
     va_end(ap);
     if (m < 0) m = 0;
     uint32_t text = n;  // the text starts here; it is NUL-terminated until the line ends are added
-    if (strncmp(line + text, "iap", 3) == 0) {
+    // Collapse only below level 2: at level 2 every line is printed (IPICO-161 decision); a pending count line is flushed first.
+    if (strncmp(line + text, "iap", 3) == 0 && loglevel_get() < 2) {
         if (rep_count && strcmp(line + text, rep_text) == 0) {  // identical routine line: count it, print nothing
             rep_count++;
             return;

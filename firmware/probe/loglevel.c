@@ -1,5 +1,6 @@
 #include "loglevel.h"
 
+#include <stdbool.h>
 #include <string.h>
 
 static uint8_t level;  // 0 by default (car)
@@ -41,6 +42,17 @@ static bool has_word(const char *s, const char *w) {
     return false;
 }
 
+// The text without the quoted parts: a title or artist in quotes (MARK BT AMS 2/2 "failed love") is data, not a failure.
+static void unquoted(const char *s, char *out, size_t cap) {
+    size_t k = 0;
+    bool in = false;
+    for (; *s && k + 1 < cap; s++) {
+        if (*s == '"') in = !in;
+        else if (!in) out[k++] = *s;
+    }
+    out[k] = 0;
+}
+
 uint8_t loglevel_of(const char *m) {
     // level 0: the boot banner, the level line, the replay marker, and the ramp stop for any reason except done
     if (starts(m, "====") || starts(m, "LOGLEVEL") || starts(m, "----")) return 0;
@@ -62,10 +74,16 @@ uint8_t loglevel_of(const char *m) {
         return 2;
     // ATT status: 0x00 is an accepted write (event); anything else is a refusal (fault)
     if (starts(m, "MARK BT ATT status")) return starts(m, "MARK BT ATT status 0x00") ? 1 : 0;
-    // failure words only in MARK lines, and as words
-    if (starts(m, "MARK ") && (has_word(m, "error") || has_word(m, "failed") || has_word(m, "rejected") ||
-                               has_word(m, "overflow")))
-        return 0;
+    // failure words only in MARK lines, as words, outside quotes; the AMS entity lines (titles, artists, volume) are events
+    // (an AMS entity value line "MARK BT AMS <entity>/<attr> ..." is data; "MARK BT AMS response ..." is not)
+    bool ams_value = starts(m, "MARK BT AMS ") && m[12] >= '0' && m[12] <= '9';
+    if (starts(m, "MARK ") && !ams_value) {
+        char plain[256];
+        unquoted(m, plain, sizeof plain);
+        if (has_word(plain, "error") || has_word(plain, "failed") || has_word(plain, "rejected") ||
+            has_word(plain, "overflow"))
+            return 0;
+    }
     // events
     if (starts(m, "MARK ") || starts(m, "iap") || starts(m, "EXT ")) return 1;
     return 2;
