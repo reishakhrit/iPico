@@ -48,6 +48,8 @@ static const golden_t table[] = {
     {"MARK BT AMS response to 5 (VolUp): ATT status 0x00- accepted", 1},
     {"MARK BT ATT status 0x00", 1},                                                   // (constructed)
     {"MARK BT AMS 2/2 \"Track title\"", 1},
+    {"MARK BT AMS 2/2 \"failed love\"", 1},                                           // a title with a failure word: an event
+    {"MARK BT AMS 0/2 \"0.541107\"", 1},                                              // the AMS volume value line
     {"MARK BT AMS Available commands (7): 0=Play 3=Next 6=VolDown 2=Toggle 5=VolUp 1=Pause 4=Prev", 1},
     {"MARK AMS phone volume=541 permille", 1},
     {"MARK A2DP AAC offered to phone (seid 1)", 1},
