@@ -2,7 +2,7 @@
 
 ![Head unit display of a MINI Countryman R60 in iPod mode](docs/images/readme-dashboard.jpg)
 
-*The head unit display of a MINI Countryman R60 in iPod mode, photographed during a test with the box connected. The top line shows the music app of the iPhone (here Spotify).*
+*The head unit display of a MINI Countryman R60 in iPod mode, photographed during a test with the box connected. The box passes the track information of the iPhone to the head unit display.*
 
 iPico is a small box that lets the stock head unit of a MINI Countryman R60 (2012) play music from an iPhone. It uses a Raspberry Pi Pico 2 W and a Pimoroni Pico Audio Pack.
 
