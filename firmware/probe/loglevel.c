@@ -20,9 +20,14 @@ static bool is_retry(const char *m) {
 
 uint8_t loglevel_of(const char *m) {
     if (starts(m, "STAT ") || starts(m, "alive ") || starts(m, "AACDBG") || starts(m, "USB ")) return 2;
+    if (starts(m, "MARK VOL ")) {  // volume ramp (IPICO-130): faults at level 0, events at level 1 (decision on IPICO-60)
+        if (starts(m, "MARK VOL ramp stop reason=done")) return 1;
+        if (starts(m, "MARK VOL ramp stop")) return 0;                 // a stop with a failure reason
+        if (starts(m, "MARK VOL baseline") && strstr(m, " fallback=1")) return 0;  // baseline from the last value
+        return 1;                                                       // start, baseline, steps, skipped
+    }
     if (is_retry(m) || starts(m, "MARK A2DP phone offers") ||
-        starts(m, "MARK A2DP sink is configured") || starts(m, "MARK BT AMS characteristics") ||
-        starts(m, "MARK VOL step"))  // volume ramp steps: level 1 (IPICO-130; change here to move them)
+        starts(m, "MARK A2DP sink is configured") || starts(m, "MARK BT AMS characteristics"))
         return 1;
     return 0;
 }
