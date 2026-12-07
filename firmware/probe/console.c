@@ -273,7 +273,8 @@ void console_exec(const char *text) {
         bootsel();
     } else if (!strcmp(cmd, "log") && !strncmp(arg, "level ", 6) && arg[6] >= '0' && arg[6] <= '2') {
         loglevel_set((uint8_t)(arg[6] - '0'));
-        log_line("CMD ok log level=%u (0 car, 1 extended info, 2 debug)", (unsigned)loglevel_get());
+        log_line("CMD ok log level=%u (0 car, 1 field, 2 bench)", (unsigned)loglevel_get());
+        log_line("LOGLEVEL %u (%s)", (unsigned)loglevel_get(), loglevel_name(loglevel_get()));
     } else if (!strcmp(cmd, "quiet") && parse_onoff(arg, &on)) {
         log_set_quiet(on);
         log_line("CMD ok quiet=%d", on);

@@ -4,6 +4,7 @@
 
 #include <stdarg.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "hardware/gpio.h"
 #include "hardware/sync.h"
@@ -61,6 +62,31 @@ static uint32_t stamp(char *out, uint32_t cap) {
     return (n > 0 && (uint32_t)n < cap) ? (uint32_t)n : 0;
 }
 
+// Identical consecutive decoded iAP lines (the head unit's routine poll) are printed once; a count line follows
+// when a different line comes (IPICO-161). The text is kept without its time stamp.
+static char rep_text[160];
+static uint32_t rep_count;  // identical copies not printed yet
+
+static void emit_line(char *line, uint32_t text, uint32_t m) {
+    bool recorded = loglevel_of(line + text) <= 1;  // the flight recorder gets the level-1 tier whatever the output level
+    bool shown = loglevel_pass(line + text);        // output: the logging level decides
+    uint32_t n = text + m;
+    if (n > sizeof(line) - 3) n = sizeof(line) - 3;
+    line[n++] = '\r';
+    line[n++] = '\n';
+    if (recorded) rec_text(line, n);  // copy to memory that survives the reset
+    if (shown) put(line, n);
+}
+
+static void flush_repeats(void) {
+    if (!rep_count) return;
+    char out[96];
+    uint32_t n = stamp(out, sizeof(out));
+    int m = snprintf(out + n, sizeof(out) - n - 2, "iap: the line above repeated %lu more times", (unsigned long)rep_count);
+    rep_count = 0;
+    emit_line(out, n, m > 0 ? (uint32_t)m : 0);
+}
+
 void log_line(const char *fmt, ...) {
     char line[256];
     uint32_t n = stamp(line, sizeof(line));
@@ -69,13 +95,20 @@ void log_line(const char *fmt, ...) {
     int m = vsnprintf(line + n, sizeof(line) - n - 2, fmt, ap);
     va_end(ap);
     if (m < 0) m = 0;
-    if (!loglevel_pass(line + n)) return;  // logging level: the string is not needed at the current level
-    n += (uint32_t)m;
-    if (n > sizeof(line) - 3) n = sizeof(line) - 3;
-    line[n++] = '\r';
-    line[n++] = '\n';
-    rec_text(line, n);  // copy to memory that survives the reset
-    put(line, n);
+    uint32_t text = n;  // the text starts here; it is NUL-terminated until the line ends are added
+    if (strncmp(line + text, "iap", 3) == 0) {
+        if (rep_count && strcmp(line + text, rep_text) == 0) {  // identical routine line: count it, print nothing
+            rep_count++;
+            return;
+        }
+        flush_repeats();
+        strncpy(rep_text, line + text, sizeof(rep_text) - 1);
+        rep_text[sizeof(rep_text) - 1] = 0;
+        emit_line(line, text, (uint32_t)m);
+        return;
+    }
+    flush_repeats();
+    emit_line(line, text, (uint32_t)m);
 }
 
 void log_trace(char dir, const uint8_t *data, uint16_t len) {
@@ -134,25 +167,38 @@ void log_inject(const uint8_t *data, uint16_t len) {
     }
 }
 
+// Header for a new BLE client: the level and a marker before the replayed history (IPICO-60: replay is not new events).
+static char ble_pre[128];
+static uint8_t ble_pre_len, ble_pre_pos;
+
 void log_ble_attach(bool on) {
     uint32_t h = head;
     tail_ble = h >= 4096 ? h - 4096 : 0;  // last 4 KB of history
     ble_on = on;
+    ble_pre_pos = 0;
+    ble_pre_len = 0;
+    if (on) {
+        int k = snprintf(ble_pre, sizeof ble_pre, "LOGLEVEL %u (%s)\r\n---- replay of the last 4 KB follows ----\r\n",
+                         (unsigned)loglevel_get(), loglevel_name(loglevel_get()));
+        ble_pre_len = k > 0 && (size_t)k < sizeof ble_pre ? (uint8_t)k : 0;
+    }
 }
 
 // The data window not yet overwritten by writing: [head - SIZE, head). A lagging client skips old data.
 static uint32_t ble_lo(uint32_t h) { return h > LOG_BUF_SIZE ? h - LOG_BUF_SIZE : 0; }
 
-bool log_ble_pending(void) { return ble_on && tail_ble != head; }
+bool log_ble_pending(void) { return ble_on && (ble_pre_pos < ble_pre_len || tail_ble != head); }
 
 uint16_t log_ble_read(uint8_t *out, uint16_t max) {
+    uint16_t k = 0;
+    while (ble_pre_pos < ble_pre_len && k < max) out[k++] = (uint8_t)ble_pre[ble_pre_pos++];
     uint32_t h = head;
     uint32_t t = tail_ble;
     uint32_t lo = ble_lo(h);
     if ((int32_t)(t - lo) < 0) t = lo;
     uint32_t n = h - t;
-    if (n > max) n = max;
-    for (uint32_t i = 0; i < n; i++) out[i] = (uint8_t)buf[(t + i) & (LOG_BUF_SIZE - 1)];
+    if (n > (uint32_t)(max - k)) n = (uint32_t)(max - k);
+    for (uint32_t i = 0; i < n; i++) out[k + i] = (uint8_t)buf[(t + i) & (LOG_BUF_SIZE - 1)];
     tail_ble = t + n;
-    return (uint16_t)n;
+    return (uint16_t)(k + n);
 }

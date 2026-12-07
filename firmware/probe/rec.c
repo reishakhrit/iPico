@@ -13,11 +13,13 @@
 #include "pico/time.h"
 
 #ifndef REC_DEFAULT
-#define REC_DEFAULT 0  // 0: off (turned on by “rec on” or the startup script); 1: on from boot
+#define REC_DEFAULT 1  // 1: on from boot (IPICO-60 decision: the car records the level-1 tier); 0: off until “rec on”
 #endif
 
 #define REC_MAGIC 0x52454332u  // 'REC2'
-#define REC_TEXT 4096u
+// Ring of the recorder text (RAM): 16384 bytes. The level-1 tier is about 56 bytes/s (session of 2026-12-06 without the
+// iAP lines), so the ring holds about 290 s of events. The flash crash record keeps only CRASH_TEXT (below) of it.
+#define REC_TEXT 16384u
 #define REC_MARKS 32u
 #define REC_PCS 16u
 
@@ -38,7 +40,9 @@ typedef struct {
 
 // Flash failure log: rec_t header (without text) + the last CRASH_TEXT bytes of the log text (one record = one sector, filled almost entirely).
 #define CRASH_HEAD offsetof(rec_t, text)
-#define CRASH_TEXT (CRASHLOG_PAYLOAD_MAX - CRASH_HEAD)  // Everything left in the sector goes to the tail of the log text.
+// Everything left in the sector goes to the tail of the log text: 4016 - 476 = 3540 bytes, the newest part of the ring
+// (about 60 s of events at 56 bytes/s). The sector ring keeps 4 records (CRASHLOG_SLOTS).
+#define CRASH_TEXT (CRASHLOG_PAYLOAD_MAX - CRASH_HEAD)
 _Static_assert(CRASH_HEAD + CRASH_TEXT <= CRASHLOG_PAYLOAD_MAX, "Failure log entry does not fit into the sector");
 static uint8_t crash_pay[CRASH_HEAD + CRASH_TEXT];
 static rec_t view;  // unpacked journal record for printing

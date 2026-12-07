@@ -3,6 +3,7 @@
 // Defaults are set at build time (targets in CMakeLists.txt); the flash startup script overrides them.
 #include "console.h"
 #include "version.h"
+#include "loglevel.h"
 #if PROBE_BT
 #include "a2dp.h"
 #include "rec.h"
@@ -51,6 +52,7 @@ int main(void) {
     bool wd_reset = watchdog_caused_reboot();
     log_line("==== iPod probe %s | version %s | build %s %s | UART 115200 | help — list of commands ====", PROBE_NAME,
              PROBE_VERSION, __DATE__, __TIME__);
+    log_line("LOGLEVEL %u (%s)", (unsigned)loglevel_get(), loglevel_name(loglevel_get()));
     rec_init(wd_reset);  // report on the previous launch, if it ended with a reset
     rules_init(clock_us);
     ext_init(on_ctrl);
