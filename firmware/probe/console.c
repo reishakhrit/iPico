@@ -13,8 +13,10 @@
 
 #include <ctype.h>
 #include <stdbool.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>  // sbrk: the heap break for the status line
 
 #include "bootcfg.h"
 #include "ipod_usb.h"
@@ -90,8 +92,14 @@ static void help(void) {
     log_line("HELP changes descriptors and mode - after reconnect");
 }
 
+// Linker symbol: the end of the heap region (the stack lies above it, in the SDK memory map).
+extern char __HeapLimit;
+
 static void status(void) {
     uint32_t rx, tx, drop;
+    // Heap left between the current break and the limit: the AAC decoder and other malloc() users are below the break.
+    log_line("STATUS heap free=%lu bytes (break to heap limit; stack above the limit, 8 KB)",
+             (unsigned long)((uintptr_t)&__HeapLimit - (uintptr_t)sbrk(0)));
     usbmode_stats(&rx, &tx, &drop);
     log_line("STATUS mode=%s respond=%d poke=%d quiet=%d rules=%d pending=%d boot=%d rx=%lu tx=%lu drop=%lu",
              usbmode_name(), usbmode_get_respond(), usbmode_get_poke(), log_get_quiet(), rules_count(),
