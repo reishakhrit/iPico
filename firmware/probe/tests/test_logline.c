@@ -113,6 +113,8 @@ static void test_small_caps(void) {
     CHECK(len == 2 && line[0] == '\r' && line[1] == '\n', "cap 3: room for CR LF only, got %lu", (unsigned long)len);
     len = logline_finish(line, 16, 2, 4);
     CHECK(len == 8 && ends_crlf(line, len), "cap 16 with stamp 2 and text 4: length 8, got %lu", (unsigned long)len);
+    len = logline_finish(line, 256, 2, 0);
+    CHECK(len == 4 && ends_crlf(line, len), "empty text with a 2-byte stamp: length 4, got %lu", (unsigned long)len);
 }
 
 static void test_cap_is_the_argument(void) {
