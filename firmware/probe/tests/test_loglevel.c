@@ -77,6 +77,10 @@ int main(void) {
     check_of("MARK VOL ramp skipped reason=already-this-boot", 1);
     check_of("iap< 04:0029 RequestRemoteUIMode len=0", 1);
     check_of("EXT ok", 1);
+    check_of("STAT summary 60 s: packets=1200 lost=0 pauses>50 ms=0 longest-gap=12 ms", 1);  // the 60 s summary (IPICO-125)
+    check_of("iap: the line above repeated 5 more times", 1);                              // collapse count line
+    // the replay marker is shown at every level (decision item 7): a fault-level line
+    check_of("---- replay of the last 4 KB follows ----", 0);
     check_of("MARK A2DP Autoconnection to 0x0041: status 0x08 (attempt 1)", 1);
 
     // 4. own lines: level 2 (byte dumps, detailed statistics)
