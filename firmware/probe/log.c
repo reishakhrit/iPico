@@ -1,6 +1,7 @@
 #include "log.h"
 #include "loglevel.h"
 #include "rec.h"
+#include "logline.h"
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -67,13 +68,11 @@ static uint32_t stamp(char *out, uint32_t cap) {
 static char rep_text[160];
 static uint32_t rep_count;  // identical copies not printed yet
 
-static void emit_line(char *line, uint32_t text, uint32_t m) {
+// cap is the size of the buffer line points to (a pointer has no size: sizeof would be 4 here, IPICO-161 review).
+static void emit_line(char *line, size_t cap, uint32_t text, uint32_t m) {
     bool recorded = loglevel_of(line + text) <= 1;  // the flight recorder gets the level-1 tier whatever the output level
     bool shown = loglevel_pass(line + text);        // output: the logging level decides
-    uint32_t n = text + m;
-    if (n > sizeof(line) - 3) n = sizeof(line) - 3;
-    line[n++] = '\r';
-    line[n++] = '\n';
+    size_t n = logline_finish(line, cap, text, m);
     if (recorded) rec_text(line, n);  // copy to memory that survives the reset
     if (shown) put(line, n);
 }
@@ -84,7 +83,7 @@ static void flush_repeats(void) {
     uint32_t n = stamp(out, sizeof(out));
     int m = snprintf(out + n, sizeof(out) - n - 2, "iap: the line above repeated %lu more times", (unsigned long)rep_count);
     rep_count = 0;
-    emit_line(out, n, m > 0 ? (uint32_t)m : 0);
+    emit_line(out, sizeof(out), n, m > 0 ? (uint32_t)m : 0);
 }
 
 void log_line(const char *fmt, ...) {
@@ -104,11 +103,11 @@ void log_line(const char *fmt, ...) {
         flush_repeats();
         strncpy(rep_text, line + text, sizeof(rep_text) - 1);
         rep_text[sizeof(rep_text) - 1] = 0;
-        emit_line(line, text, (uint32_t)m);
+        emit_line(line, sizeof(line), text, (uint32_t)m);
         return;
     }
     flush_repeats();
-    emit_line(line, text, (uint32_t)m);
+    emit_line(line, sizeof(line), text, (uint32_t)m);
 }
 
 void log_trace(char dir, const uint8_t *data, uint16_t len) {
