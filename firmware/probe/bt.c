@@ -146,6 +146,8 @@ static vr_t vr;
 static bool vr_running;                    // a run is in progress
 static bool vr_sending;                    // the command being written is the run's own
 static bool vol_adjusted_this_boot;
+static bool vr_a2dp_pending;               // A2DP is up for this connection and the run has not been decided yet
+static uint32_t vr_a2dp_at;                // time of the A2DP event (the start budget runs from it)
 static const char *vr_reason_name(vr_stop_t r) {
     switch (r) {
         case VR_STOP_DONE: return "done";
@@ -160,6 +162,7 @@ static const char *vr_reason_name(vr_stop_t r) {
         default: return "none";
     }
 }
+static void vr_try_start(void);
 static void vr_emit(const vr_out_t *o) {
     if (o->log_start) log_line("MARK VOL ramp start value=%ld target=%ld", (long)vr.value, (long)vr.target);
     if (o->log_baseline)
@@ -372,6 +375,7 @@ static void gatt_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet,
                 case ST_W_REG_VOL:
                     st = ST_READY;
                     log_line("MARK BT AMS is connected: names and buttons work");
+                    vr_try_start();
                     // AMS needs rare exchanges: request a long connection interval, so as not to take air time from the sound (A2DP)
                     gap_request_connection_parameter_update(con, LE_INTERVAL_MIN, LE_INTERVAL_MAX, 0, 600);
                     try_autoplay();
@@ -444,6 +448,7 @@ static void hci_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet, 
             if (h == con) {
                 log_line("MARK BT phone disconnected (cause 0x%02X)", why);
                 vr_feed(VR_EV_DISCONNECT, 0);
+                vr_a2dp_pending = false;
                 con = HCI_CON_HANDLE_INVALID;
                 phone_volume = -1;  // the next connection reports it again
                 audio_out_set_phone_volume(-1);
@@ -563,6 +568,7 @@ bool bt_init(void) {
 void bt_task(void) {
     cyw43_arch_poll();
     a2dp_task();
+    vr_try_start();  // retries "command-pending" and "not-ready" until the budget is used
     vr_feed(VR_EV_TICK, 0);
     if (st != ST_OFF) {
         bool want_slow = con != HCI_CON_HANDLE_INVALID;
@@ -636,21 +642,33 @@ bool bt_send_command(uint8_t cmd) {
 }
 
 // A2DP established for this connection (a2dp.c): the ramp starts only if the gate allows it (IPICO-130 decision).
-void bt_vol_ramp_a2dp_up(void) {
-    bool ready = st == ST_READY && (chars_found & 1);
-    bool busy = pending_cmd >= 0 || cmd_in_flight >= 0;
-    if (!vr_may_start(vol_adjusted_this_boot, ready, busy)) {
-        log_line("MARK VOL ramp skipped reason=%s", vol_adjusted_this_boot ? "already-this-boot" : !ready ? "not-ready" : "command-pending");
+// Checked at A2DP up, at AMS ready and at each tick until the decision: whichever comes second starts the run.
+static void vr_try_start(void) {
+    if (!vr_a2dp_pending) return;
+    vr_start_t d = vr_start_decision(vr_a2dp_pending, vol_adjusted_this_boot, st == ST_READY && (chars_found & 1),
+                                     pending_cmd >= 0 || cmd_in_flight >= 0, vr_a2dp_at, to_ms_since_boot(get_absolute_time()));
+    if (d == VR_START_WAIT) return;
+    vr_a2dp_pending = false;
+    if (d == VR_START_GO) {
+        vol_adjusted_this_boot = true;
+        vr_init(&vr, VR_TARGET_PERMILLE);
+        vr.value = phone_volume;  // the last known value: used only as a fallback baseline
+        vr_running = true;
+        vr_feed(VR_EV_A2DP_UP, 0);
         return;
     }
-    vol_adjusted_this_boot = true;
-    vr_init(&vr, VR_TARGET_PERMILLE);
-    vr.value = phone_volume;  // the last known value: used only as a fallback baseline
-    vr_running = true;
-    vr_feed(VR_EV_A2DP_UP, 0);
+    log_line("MARK VOL ramp skipped reason=%s", d == VR_START_SKIP_ADJUSTED ? "already-this-boot"
+             : d == VR_START_SKIP_BUSY ? "command-pending" : "not-ready");
+}
+
+void bt_vol_ramp_a2dp_up(void) {
+    vr_a2dp_pending = true;
+    vr_a2dp_at = to_ms_since_boot(get_absolute_time());
+    vr_try_start();
 }
 
 void bt_vol_ramp_a2dp_down(void) {
+    vr_a2dp_pending = false;
     if (vr_running) vr_feed(VR_EV_DISCONNECT, 0);
 }
 
