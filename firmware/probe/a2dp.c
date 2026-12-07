@@ -653,8 +653,31 @@ void a2dp_status(void) {
              (unsigned long)pcm_blocks);
 }
 
+// 60 s summary (IPICO-161, level 1): the same counters as the 10 s STAT lines, summed over six periods.
+static struct { uint32_t periods, pkts, lost, slow50, max_gap_us, underruns, overruns, frames_lost; } sum60;
+static uint32_t last_under, last_over;  // cumulative audio counters at the previous summary period
+
 void a2dp_stat_print(uint32_t period_us, uint32_t loop_n, uint32_t loop_avg_us, uint32_t loop_max_us, uint32_t loop_slow) {
     if (st.pkts == 0 && loop_n == 0) return;
+    sum60.pkts += st.pkts;
+    sum60.lost += st.lost;
+    sum60.slow50 += st.slow50;
+    if (st.int_max_us > sum60.max_gap_us) sum60.max_gap_us = st.int_max_us;
+    uint32_t under, over, frames_lost;
+    audio_out_fault_counts(&under, &over, &frames_lost);  // before the audio period is reset (main.c order)
+    // The counters are cumulative, but "pat off" resets them mid-period: a value below the last one means a reset.
+    sum60.underruns += under >= last_under ? under - last_under : under;
+    sum60.overruns += over >= last_over ? over - last_over : over;
+    sum60.frames_lost += frames_lost;
+    last_under = under;
+    last_over = over;
+    if (++sum60.periods == 6) {
+        log_line("STAT summary 60 s: packets=%lu lost=%lu pauses>50 ms=%lu longest-gap=%lu ms underruns=%lu overruns=%lu frames-lost=%lu",
+                 (unsigned long)sum60.pkts, (unsigned long)sum60.lost, (unsigned long)sum60.slow50,
+                 (unsigned long)(sum60.max_gap_us / 1000u), (unsigned long)sum60.underruns, (unsigned long)sum60.overruns,
+                 (unsigned long)sum60.frames_lost);
+        memset(&sum60, 0, sizeof(sum60));
+    }
     uint32_t per = period_us ? period_us : 1;
     uint32_t dec_avg = st.dec_n ? (uint32_t)(st.dec_sum_us / st.dec_n) : 0;
     uint32_t int_avg = st.int_n ? (uint32_t)(st.int_sum_us / st.int_n) : 0;

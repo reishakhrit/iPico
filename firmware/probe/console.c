@@ -13,8 +13,10 @@
 
 #include <ctype.h>
 #include <stdbool.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>  // sbrk: the heap break for the status line
 
 #include "bootcfg.h"
 #include "ipod_usb.h"
@@ -90,15 +92,21 @@ static void help(void) {
     log_line("HELP changes descriptors and mode - after reconnect");
 }
 
+// Linker symbol: the end of the heap region (the stack lies above it, in the SDK memory map).
+extern char __HeapLimit;
+
 static void status(void) {
     uint32_t rx, tx, drop;
+    // Heap left between the current break and the limit: the AAC decoder and other malloc() users are below the break.
+    log_line("STATUS heap free=%lu bytes (break to heap limit; stack above the limit, 8 KB)",
+             (unsigned long)((uintptr_t)&__HeapLimit - (uintptr_t)sbrk(0)));
     usbmode_stats(&rx, &tx, &drop);
     log_line("STATUS mode=%s respond=%d poke=%d quiet=%d rules=%d pending=%d boot=%d rx=%lu tx=%lu drop=%lu",
              usbmode_name(), usbmode_get_respond(), usbmode_get_poke(), log_get_quiet(), rules_count(),
              rules_pending(), boot.n, (unsigned long)rx, (unsigned long)tx, (unsigned long)drop);
     if (usbmode_get() != USBMODE_IPOD) pl_print();
     if (usbmode_get() != USBMODE_PL2303) usbdesc_print();
-    log_line("STATUS version %s", PROBE_VERSION);
+    log_line("STATUS version %s build %s %s", PROBE_VERSION, __DATE__, __TIME__);
     int pv = bt_phone_volume();
     if (pv < 0) log_line("STATUS phone volume: unknown");
     else log_line("STATUS phone volume=%d permille", pv);
@@ -273,7 +281,8 @@ void console_exec(const char *text) {
         bootsel();
     } else if (!strcmp(cmd, "log") && !strncmp(arg, "level ", 6) && arg[6] >= '0' && arg[6] <= '2') {
         loglevel_set((uint8_t)(arg[6] - '0'));
-        log_line("CMD ok log level=%u (0 car, 1 extended info, 2 debug)", (unsigned)loglevel_get());
+        log_line("CMD ok log level=%u (0 car, 1 field, 2 bench)", (unsigned)loglevel_get());
+        log_line("LOGLEVEL %u (%s)", (unsigned)loglevel_get(), loglevel_name(loglevel_get()));
     } else if (!strcmp(cmd, "quiet") && parse_onoff(arg, &on)) {
         log_set_quiet(on);
         log_line("CMD ok quiet=%d", on);

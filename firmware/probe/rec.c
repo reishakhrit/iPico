@@ -13,11 +13,13 @@
 #include "pico/time.h"
 
 #ifndef REC_DEFAULT
-#define REC_DEFAULT 0  // 0: off (turned on by “rec on” or the startup script); 1: on from boot
+#define REC_DEFAULT 1  // 1: on from boot (IPICO-60 decision: the car records the level-1 tier); 0: off until “rec on”
 #endif
 
 #define REC_MAGIC 0x52454332u  // 'REC2'
-#define REC_TEXT 4096u
+// Ring of the recorder text (RAM): 16384 bytes. The level-1 tier is about 56 bytes/s (session of 2026-12-06 without the
+// iAP lines), so the ring holds about 290 s of events. The flash crash record keeps only CRASH_TEXT (below) of it.
+#define REC_TEXT 16384u
 #define REC_MARKS 32u
 #define REC_PCS 16u
 
@@ -38,10 +40,11 @@ typedef struct {
 
 // Flash failure log: rec_t header (without text) + the last CRASH_TEXT bytes of the log text (one record = one sector, filled almost entirely).
 #define CRASH_HEAD offsetof(rec_t, text)
-#define CRASH_TEXT (CRASHLOG_PAYLOAD_MAX - CRASH_HEAD)  // Everything left in the sector goes to the tail of the log text.
+// Everything left in the sector goes to the tail of the log text: 4016 - 476 = 3540 bytes, the newest part of the ring
+// (about 60 s of events at 56 bytes/s). The sector ring keeps 4 records (CRASHLOG_SLOTS).
+#define CRASH_TEXT (CRASHLOG_PAYLOAD_MAX - CRASH_HEAD)
 _Static_assert(CRASH_HEAD + CRASH_TEXT <= CRASHLOG_PAYLOAD_MAX, "Failure log entry does not fit into the sector");
 static uint8_t crash_pay[CRASH_HEAD + CRASH_TEXT];
-static rec_t view;  // unpacked journal record for printing
 
 static rec_t R __attribute__((section(".uninitialized_data.rec")));
 static rec_t prev;  // snapshot of the previous launch (ordinary memory)
@@ -147,21 +150,24 @@ void rec_stream_start(void) {
     R.pkts = 0;
 }
 
-static void print_report(const rec_t *p, const char *title, uint32_t max_lines) {
+// Prints a report. The header is p; the text is text[0 .. text_size) used as a ring (index % text_size), text_n bytes
+// in total. The live ring and the flash record are both printed in place (no copy of the 16 KB ring).
+static void print_report(const rec_t *p, const char *text, uint32_t text_size, uint32_t text_n, const char *title,
+                         uint32_t max_lines) {
     log_line("REC ===== %s: recording was %s; uptime at failure %lu ms =====", title, p->was_on ? "enabled" : "switched off",
              (unsigned long)p->uptime_ms);
     if (!p->was_on) return;
     // Order matters: when a Mac connects it gets only the last ~4 KB of history, so the text tail of the log goes first.
     // (its loss is not critical), and the most important (failure registers, tags, PC, the last frame) is printed at the end.
-    uint32_t n = p->text_n < REC_TEXT ? p->text_n : REC_TEXT;
-    uint32_t start = p->text_n - n;
+    uint32_t n = text_n < text_size ? text_n : text_size;
+    uint32_t start = text_n - n;
     char line[160];
     uint32_t ll = 0, lines_total = 0;
     for (uint32_t i = start; i < start + n; i++)
-        if (p->text[i % REC_TEXT] == '\n') lines_total++;
+        if (text[i % text_size] == '\n') lines_total++;
     uint32_t skip = lines_total > max_lines ? lines_total - max_lines : 0, seen = 0;
     for (uint32_t i = start; i < start + n; i++) {
-        char c = p->text[i % REC_TEXT];
+        char c = text[i % text_size];
         if (c == '\n') {
             line[ll] = 0;
             if (seen++ >= skip) log_line("REC T| %s", line);
@@ -247,21 +253,18 @@ void rec_crashlog_show(const char *arg) {
         log_line("CRASHLOG: no records");
         return;
     }
-    memset(&view, 0, sizeof view);
-    memcpy(&view, crashlog_payload(h), CRASH_HEAD);
-    uint32_t tail = h->len - (uint32_t)CRASH_HEAD;
-    memcpy(view.text, crashlog_payload(h) + CRASH_HEAD, tail);
-    view.text_n = tail;
+    uint32_t tail = h->len - (uint32_t)CRASH_HEAD;  // the newest part of the text, after the header in the flash record
+    const rec_t *q = (const rec_t *)crashlog_payload(h);
     char title[64];
     snprintf(title, sizeof title, "Crash log, record No.%lu", (unsigned long)h->seq);
-    print_report(&view, title, 60);  // the command outputs live, not from the connection history: more lines are possible
+    print_report(q, (const char *)crashlog_payload(h) + CRASH_HEAD, tail, tail, title, 60);  // the command outputs live, not from the connection history: more lines are possible
 }
 
 void rec_report(void) {
     log_line("REC state: recording %s; frames in stream %lu; tags %lu; samples %lu", on ? "enabled" : "switched off", (unsigned long)R.pkts,
              (unsigned long)R.mark_n, (unsigned long)R.pc_n);
     if (have_prev)
-        print_report(&prev, "Previous launch (watchdog reset or failure)", 10);
+        print_report(&prev, prev.text, REC_TEXT, prev.text_n, "Previous launch (watchdog reset or failure)", 10);
     else
         log_line("REC: no data about the previous launch (power was cycled or the recorder was off)");
 }
@@ -299,7 +302,7 @@ void rec_init(bool wd_reset) {
     R.magic = REC_MAGIC;
     on = false;
     if (have_prev) {
-        print_report(&prev, "Previous launch (watchdog reset or failure)", 10);
+        print_report(&prev, prev.text, REC_TEXT, prev.text_n, "Previous launch (watchdog reset or failure)", 10);
         if (prev.was_on) crash_persist(&prev);
     } else if (wd_reset)
         log_line("REC reset by watchdog timer, but recorder data is invalid (0x%08lX magic): RAM did not survive", 0ul);
