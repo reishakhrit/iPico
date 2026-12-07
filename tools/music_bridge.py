@@ -94,6 +94,7 @@ def main(argv):
     last = {}
     index = 0  # track number for the car
     last_pos_sync = 0
+    send("log level 1")  # the bridge needs the MARK CTRL events (level 1, IPICO-161)
     log = open(logpath, "r", errors="replace")
     log.seek(0, os.SEEK_END)
     print("bridge launched; Ctrl-C exit", flush=True)

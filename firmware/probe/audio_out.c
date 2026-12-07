@@ -288,6 +288,14 @@ void audio_out_scan(void) {
     log_line("SCAN total: pins with external connection: %d (asterisk *); on a correctly fitted board it is only GP22", odd);
 }
 
+// Fault counters for the 60 s summary (IPICO-161): underruns and overruns are cumulative, lost frames are the current
+// period (the period is reset by audio_out_stat_print, which runs after the summary in main.c).
+void audio_out_fault_counts(uint32_t *underruns, uint32_t *overruns, uint32_t *lost_frames) {
+    *underruns = ring.underruns;
+    *overruns = ring.overruns;
+    *lost_frames = ring.lost_frames;
+}
+
 void audio_out_stat_print(void) {
     if (!ring.active && ring.lvl_min == INT32_MAX) return;
     log_line("STAT ring: level=[%ld..%ld] adjustment=%+.3f%% underruns=%lu overruns=%lu frames-lost=%lu jumps>%lu=%lu peak=%lu frequency=%lu",

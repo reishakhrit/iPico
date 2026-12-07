@@ -35,5 +35,6 @@ void audio_out_scan(void);     // board seating diagnostics: reading free GPIO p
 void audio_out_pins(void);     // diagnostics: output pin functions, whether DATA/BCK/LRCK switch, state of the PIO state machine and DMA
 void audio_out_stat_print(void);  // ring metrics for the period (STAT line) and reset
 void audio_out_status(void);   // status line to the log
+void audio_out_fault_counts(uint32_t *underruns, uint32_t *overruns, uint32_t *lost_frames);  // for the 60 s summary
 
 #endif
