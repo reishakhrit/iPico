@@ -559,7 +559,38 @@ static void test_pace_next_command_waits_5s(void) {
     CHECK(out.send == VR_CMD_VOLUP && s.state == VR_STEP_WAIT, "next command at 5 s, got %d", out.send);
 }
 
+static void test_pace_user_change_stops_external(void) {
+    // Nothing of ours is in flight during the pace: a value that differs from the last one is the user (or the route).
+    vr_t s;
+    vr_out_t out;
+    phone_t p = {5, false};                           // 395
+    uint32_t now = 0;
+    start_run(&s, &p, &now, &out, 395);
+    vr_event(&s, VR_EV_ACK, 0, now += 100, &out);
+    phone_command(&p, VR_CMD_VOLUP);
+    vr_event(&s, VR_EV_VALUE, phone_value(&p), now += 200, &out);   // 458, our step confirmed
+    CHECK(s.state == VR_PACE, "paced after the confirmed step, state %d", (int)s.state);
+    vr_event(&s, VR_EV_VALUE, 395, now += 1000, &out);              // the user turned it back
+    CHECK(s.state == VR_DONE && s.reason == VR_STOP_EXTERNAL && out.send == 0,
+          "user change during the pace: stop external-change, got %d", (int)s.reason);
+}
+
+static void test_pace_same_value_is_ignored(void) {
+    vr_t s;
+    vr_out_t out;
+    phone_t p = {5, false};
+    uint32_t now = 0;
+    start_run(&s, &p, &now, &out, 395);
+    vr_event(&s, VR_EV_ACK, 0, now += 100, &out);
+    phone_command(&p, VR_CMD_VOLUP);
+    vr_event(&s, VR_EV_VALUE, phone_value(&p), now += 200, &out);   // 458
+    vr_event(&s, VR_EV_VALUE, phone_value(&p), now += 1000, &out);  // the same value again
+    CHECK(s.state == VR_PACE && s.reason == VR_STOP_NONE, "same value during the pace: ignored, state %d", (int)s.state);
+}
+
 int main(void) {
+    test_pace_user_change_stops_external();
+    test_pace_same_value_is_ignored();
     test_pace_next_command_waits_5s();
     test_commands_known_before_a2dp_decides_at_baseline();
     test_commands_without_volup_stops_after_10s();
