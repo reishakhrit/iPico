@@ -130,7 +130,7 @@ void vr_event(vr_t *s, vr_event_t ev, int32_t value, uint32_t now, vr_out_t *out
             if (value == s->before) return;  // no change
             int32_t diff = value - s->before;
             bool sign_ok = (diff > 0 && s->dir > 0) || (diff < 0 && s->dir < 0);
-            bool explained = sign_ok && (!s->measured || iabs(diff - s->dir * s->step) <= s->step / 2);
+            bool explained = sign_ok && iabs(diff - s->dir * s->step) <= s->step / 2;  // first change too: default step 62 until measured
             if (!explained) {
                 stop(s, out, VR_STOP_EXTERNAL);
                 return;
