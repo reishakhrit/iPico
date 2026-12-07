@@ -134,7 +134,11 @@ void vr_event(vr_t *s, vr_event_t ev, int32_t value, uint32_t now, vr_out_t *out
         return;
     case VR_PACE:
         if (ev == VR_EV_VALUE) {
-            s->value = value;
+            // No command is in flight: any different value is a change we did not cause (the user turned it).
+            if (value != s->value) {
+                stop(s, out, VR_STOP_EXTERNAL);
+                return;
+            }
         } else if (ev == VR_EV_TICK && now - s->t_cmd >= VR_MIN_STEP_MS) {
             decide(s, out, now);  // the budget, the list and the next step are checked again here
         }
