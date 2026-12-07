@@ -50,6 +50,7 @@ int main(void) {
     check_of("USB ERROR setup", 0);
     check_of("LOG OVERFLOW dropped 12", 0);
     check_of("MARK WATCHDOG reset", 0);
+    check_of("==== iPod probe probe_uni | version 0.9 (test) | build Dec  7 2026 | UART 115200 ====", 0);  // boot banner
     check_of("crash: hard fault at 0x1000", 0);
     check_of("MARK BT ATT status 0x08", 0);
     check_of("MARK BT AMS response to 4 (Prev): ATT status 0x00- phone rejected.", 0);
