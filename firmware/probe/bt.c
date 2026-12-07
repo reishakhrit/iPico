@@ -147,6 +147,7 @@ static bool vr_running;                    // a run is in progress
 static bool vr_sending;                    // the command being written is the run's own
 static bool vol_adjusted_this_boot;
 static bool vr_a2dp_pending;               // A2DP is up for this connection and the run has not been decided yet
+static bool vol_cmds_ok;                   // the last command list had VolUp and VolDown (kept whether or not a run is going)
 static uint32_t vr_a2dp_at;                // time of the A2DP event (the start budget runs from it)
 static const char *vr_reason_name(vr_stop_t r) {
     switch (r) {
@@ -329,7 +330,8 @@ static void gatt_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet,
                 int len = 0;
                 for (uint16_t i = 0; i < n && len < (int)sizeof b - 24; i++) len += snprintf(b + len, sizeof b - (size_t)len, "%u=%s ", v[i], ams_cmd_name(v[i]));
                 log_line("MARK BT AMS Available commands (%u): %s", n, n ? b : "the list is empty");
-                vr_feed(VR_EV_COMMANDS, memchr(v, VR_CMD_VOLUP, n) && memchr(v, VR_CMD_VOLDOWN, n) ? 1 : 0);
+                vol_cmds_ok = memchr(v, VR_CMD_VOLUP, n) && memchr(v, VR_CMD_VOLDOWN, n);
+                vr_feed(VR_EV_COMMANDS, vol_cmds_ok ? 1 : 0);
                 break;
             }
             if (gatt_event_notification_get_value_handle(packet) == ch_update.value_handle &&
@@ -449,6 +451,7 @@ static void hci_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet, 
                 log_line("MARK BT phone disconnected (cause 0x%02X)", why);
                 vr_feed(VR_EV_DISCONNECT, 0);
                 vr_a2dp_pending = false;
+                vol_cmds_ok = false;
                 con = HCI_CON_HANDLE_INVALID;
                 phone_volume = -1;  // the next connection reports it again
                 audio_out_set_phone_volume(-1);
@@ -655,6 +658,7 @@ static void vr_try_start(void) {
         vr.value = phone_volume;  // the last known value: used only as a fallback baseline
         vr_running = true;
         vr_feed(VR_EV_A2DP_UP, 0);
+        vr_feed(VR_EV_COMMANDS, vol_cmds_ok ? 1 : 0);  // the list may have arrived before A2DP
         return;
     }
     log_line("MARK VOL ramp skipped reason=%s", d == VR_START_SKIP_ADJUSTED ? "already-this-boot"

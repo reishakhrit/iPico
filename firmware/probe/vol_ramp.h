@@ -67,6 +67,7 @@ typedef struct {
     bool a2dp_seen;          // A2DP established for this connection
     bool value_after_a2dp;   // a volume value arrived after A2DP (the baseline can settle)
     bool measured;           // the step was measured from a changed value (before that the default step is used)
+    bool cmds_ok;            // the last command list had VolUp and VolDown (kept in every state, the list may arrive before A2DP)
     bool baseline_fallback;  // baseline taken from the last value (no new value after A2DP)
     uint32_t t_start;        // time of the start (budget)
     uint32_t t_mark;         // time of the last event that starts a wait (A2DP, last value, command, command list)

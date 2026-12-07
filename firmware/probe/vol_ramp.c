@@ -73,6 +73,7 @@ static void decide(vr_t *s, vr_out_t *out, uint32_t now) {
 void vr_event(vr_t *s, vr_event_t ev, int32_t value, uint32_t now, vr_out_t *out) {
     memset(out, 0, sizeof *out);
     if (s->state == VR_DONE) return;
+    if (ev == VR_EV_COMMANDS && s->state != VR_DONE) s->cmds_ok = value == 1;  // kept whatever the state
     if (s->state == VR_IDLE) {
         if (ev == VR_EV_VALUE) {
             s->value = value;
@@ -106,6 +107,7 @@ void vr_event(vr_t *s, vr_event_t ev, int32_t value, uint32_t now, vr_out_t *out
                 if (s->value >= 0) baseline_done(s, out, now, true);
                 else stop(s, out, VR_STOP_NO_VALUE);
             }
+            if (s->state == VR_WAIT_COMMANDS && s->cmds_ok) decide(s, out, now);  // list already known: no new event needed
         }
         return;
     case VR_WAIT_COMMANDS:
