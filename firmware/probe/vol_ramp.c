@@ -9,6 +9,16 @@ bool vr_may_start(bool adjusted_this_boot, bool ams_ready, bool command_pending)
     return !adjusted_this_boot && ams_ready && !command_pending;
 }
 
+vr_start_t vr_start_decision(bool a2dp_pending, bool adjusted_this_boot, bool ams_ready, bool command_pending,
+                             uint32_t a2dp_at_ms, uint32_t now_ms) {
+    if (!a2dp_pending) return VR_START_WAIT;
+    if (adjusted_this_boot) return VR_START_SKIP_ADJUSTED;
+    bool late = now_ms - a2dp_at_ms >= VR_START_RETRY_MS;
+    if (!ams_ready) return late ? VR_START_SKIP_NOT_READY : VR_START_WAIT;
+    if (command_pending) return late ? VR_START_SKIP_BUSY : VR_START_WAIT;
+    return VR_START_GO;
+}
+
 int vr_next_step(int32_t v, int32_t target, int32_t step) {
     int32_t d = iabs(v - target);
     if (d == 0) return 0;

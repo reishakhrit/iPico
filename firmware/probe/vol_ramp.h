@@ -89,6 +89,19 @@ typedef struct {
 // waiting in the single command slot (command_pending is false). Pure.
 bool vr_may_start(bool adjusted_this_boot, bool ams_ready, bool command_pending);
 
+// Start decision, evaluated at each event while the A2DP link is up (A2DP and AMS may come in either order).
+// Retry budget: VR_START_RETRY_MS after the A2DP event; then give up with the reason of the last failed check.
+#define VR_START_RETRY_MS 10000u
+typedef enum {
+    VR_START_WAIT,           // keep waiting (no A2DP for this connection, or not ready / busy within the budget)
+    VR_START_GO,             // start the run now
+    VR_START_SKIP_ADJUSTED,  // already adjusted in this power session: give up now
+    VR_START_SKIP_BUSY,      // a command stayed in the slot for the whole budget: give up
+    VR_START_SKIP_NOT_READY, // AMS stayed not ready for the whole budget: give up
+} vr_start_t;
+vr_start_t vr_start_decision(bool a2dp_pending, bool adjusted_this_boot, bool ams_ready, bool command_pending,
+                             uint32_t a2dp_at_ms, uint32_t now_ms);
+
 // Direction of the next step from value v towards target, with the measured step:
 // +1 up, -1 down, 0 done (v is at the target or no step brings it closer to the target). Pure.
 int vr_next_step(int32_t v, int32_t target, int32_t step);
