@@ -448,7 +448,96 @@ static void test_start_decision_adjusted_skips_at_once(void) {
     CHECK(vr_start_decision(true, true, false, true, 0, 0) == VR_START_SKIP_ADJUSTED, "adjusted wins over not ready");
 }
 
+// ---------------------------------------------------------------- command list known before A2DP (lead, review)
+// Real logs: the available-commands list (VolUp and VolDown) arrives before A2DP (15.27 s vs 17.04 s).
+// The machine must remember it from any state, so a run does not wait for a list event that never comes again.
+
+static void test_commands_known_before_a2dp_decides_at_baseline(void) {
+    vr_t s;
+    vr_out_t out;
+    uint32_t now = 0;
+    memset(&out, 0, sizeof out);
+    vr_init(&s, 900);
+    vr_event(&s, VR_EV_COMMANDS, 1, now += 100, &out);     // list with VolUp and VolDown, before A2DP
+    vr_event(&s, VR_EV_VALUE, 541, now += 100, &out);      // AMS value before the route
+    vr_event(&s, VR_EV_A2DP_UP, 0, now += 2000, &out);
+    vr_event(&s, VR_EV_VALUE, 395, now += 200, &out);      // route value after A2DP
+    CHECK(out.send == 0, "no command before the baseline is final");
+    vr_event(&s, VR_EV_TICK, 0, now += 1000, &out);        // settle done: the run decides at once
+    CHECK(out.log_baseline, "baseline final");
+    CHECK(out.send == VR_CMD_VOLUP, "list known: first command VolUp at the end of the baseline, got %d", out.send);
+    CHECK(s.state == VR_STEP_WAIT, "state after the first command is step wait, got %d", (int)s.state);
+}
+
+static void test_commands_without_volup_stops_after_10s(void) {
+    vr_t s;
+    vr_out_t out;
+    uint32_t now = 0;
+    memset(&out, 0, sizeof out);
+    vr_init(&s, 900);
+    vr_event(&s, VR_EV_COMMANDS, 0, now += 100, &out);     // list without VolUp/VolDown
+    vr_event(&s, VR_EV_A2DP_UP, 0, now += 2000, &out);
+    vr_event(&s, VR_EV_VALUE, 541, now += 200, &out);
+    vr_event(&s, VR_EV_TICK, 0, now += 1000, &out);        // baseline final at 541
+    CHECK(out.log_baseline && out.send == 0, "baseline final, no command: list has no VolUp");
+    vr_event(&s, VR_EV_TICK, 0, now + 9900, &out);         // 9.9 s after the baseline
+    CHECK(s.state != VR_DONE, "no stop before 10 s");
+    vr_event(&s, VR_EV_TICK, 0, now + 10000, &out);        // 10 s after the baseline
+    CHECK(s.state == VR_DONE && s.reason == VR_STOP_NO_COMMANDS, "no VolUp for 10 s: stop no-commands, got %d",
+          (int)s.reason);
+}
+
+static void test_list_change_after_start_has_no_effect(void) {
+    vr_t s;
+    vr_out_t out;
+    uint32_t now = 0;
+    memset(&out, 0, sizeof out);
+    vr_init(&s, 900);
+    vr_event(&s, VR_EV_COMMANDS, 1, now += 100, &out);     // 7 entries, VolUp present
+    vr_event(&s, VR_EV_A2DP_UP, 0, now += 2000, &out);
+    vr_event(&s, VR_EV_VALUE, 395, now += 200, &out);
+    vr_event(&s, VR_EV_TICK, 0, now += 1000, &out);
+    CHECK(out.send == VR_CMD_VOLUP, "first command VolUp, got %d", out.send);
+    vr_event(&s, VR_EV_COMMANDS, 1, now += 100, &out);     // list changes to 5 entries, VolUp still there
+    CHECK(out.send == 0 && s.state == VR_STEP_WAIT, "a new list with VolUp during a step has no effect");
+    vr_event(&s, VR_EV_VALUE, 458, now += 300, &out);
+    CHECK(s.state != VR_DONE, "the run continues after the list change");
+}
+
+static void test_list_loses_volup_during_run_waits_then_stops(void) {
+    // Proposal for the lead: a list without VolUp at the next decision waits (ads change the list); no command is sent;
+    // the list back with VolUp resumes; 10 s without it stops with no-commands.
+    vr_t s;
+    vr_out_t out;
+    uint32_t now = 0;
+    memset(&out, 0, sizeof out);
+    vr_init(&s, 900);
+    vr_event(&s, VR_EV_COMMANDS, 1, now += 100, &out);
+    vr_event(&s, VR_EV_A2DP_UP, 0, now += 2000, &out);
+    vr_event(&s, VR_EV_VALUE, 395, now += 200, &out);
+    vr_event(&s, VR_EV_TICK, 0, now += 1000, &out);
+    CHECK(out.send == VR_CMD_VOLUP, "first command VolUp, got %d", out.send);
+    vr_event(&s, VR_EV_ACK, 0, now += 100, &out);
+    vr_event(&s, VR_EV_COMMANDS, 0, now += 100, &out);     // VolUp disappears while the command is in flight
+    vr_event(&s, VR_EV_VALUE, 458, now += 300, &out);      // the step is still explained
+    CHECK(out.send == 0, "list without VolUp at the next decision: no command");
+    CHECK(s.state == VR_WAIT_COMMANDS, "waits for the list, got %d", (int)s.state);
+    vr_event(&s, VR_EV_TICK, 0, now + 9000, &out);
+    CHECK(s.state == VR_WAIT_COMMANDS, "no stop before 10 s without VolUp");
+    vr_event(&s, VR_EV_COMMANDS, 1, now + 9100, &out);     // the list is back: the run resumes
+    CHECK(out.send == VR_CMD_VOLUP, "list back with VolUp: next command VolUp, got %d", out.send);
+    vr_event(&s, VR_EV_ACK, 0, now + 9200, &out);
+    vr_event(&s, VR_EV_COMMANDS, 0, now + 9300, &out);
+    vr_event(&s, VR_EV_TICK, 0, now + 19300, &out);        // 10 s without VolUp
+    CHECK(s.state == VR_DONE && s.reason == VR_STOP_NO_COMMANDS, "10 s without VolUp: stop no-commands, got %d",
+          (int)s.reason);
+}
+
 int main(void) {
+    test_commands_known_before_a2dp_decides_at_baseline();
+    test_commands_without_volup_stops_after_10s();
+    test_list_change_after_start_has_no_effect();
+    test_list_loses_volup_during_run_waits_then_stops();
     test_start_decision_order();
     test_start_decision_command_slot();
     test_start_decision_not_ready_budget();
