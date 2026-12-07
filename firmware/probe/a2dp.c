@@ -8,6 +8,7 @@
 #include "aac_dec.h"
 #include "aac_latm.h"
 #include "audio_out.h"
+#include "bt.h"
 #include "btstack.h"
 #include "log.h"
 #include "hardware/watchdog.h"
@@ -472,6 +473,7 @@ static void a2dp_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet,
             a2dp_cid = a2dp_subevent_stream_established_get_a2dp_cid(packet);
             stream_state = "open";
             log_line("MARK A2DP phone connection established (cid 0x%04X)", a2dp_cid);
+            bt_vol_ramp_a2dp_up();
             break;
         }
         case A2DP_SUBEVENT_STREAM_STARTED:
@@ -519,6 +521,7 @@ static void a2dp_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet,
         case A2DP_SUBEVENT_SIGNALING_CONNECTION_RELEASED:
             stream_state = "no connection";
             a2dp_cid = 0;
+            bt_vol_ramp_a2dp_down();
             decoder_ready = false;
             aac_active = false;
             aac_dec_close();
