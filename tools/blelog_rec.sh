@@ -6,7 +6,7 @@
 cd "${0:A:h}/.." || exit 1
 D=logs/rec
 mkdir -p $D
-F=$D/rec-$(date +%Y%m%d-%H%M%S).log
+F=$D/rec-$(date +%Y%m%d-%H%M%S)-p$$.log  # the process id keeps two recorders started in the same second apart (IPICO-160)
 FIFO=$D/cmd.fifo
 [ -p $FIFO ] || mkfifo $FIFO
 exec 3<>$FIFO   # keep the command channel open so that blelog does not receive the end of the file
