@@ -417,7 +417,42 @@ static void test_done_is_absorbing(void) {
     CHECK(!out.log_start && out.send == 0 && !out.log_baseline, "after DONE nothing happens");
 }
 
+// ---------------------------------------------------------------- start order (A2DP and AMS in either order)
+
+static void test_start_decision_order(void) {
+    // No A2DP for this connection: wait, whatever AMS does.
+    CHECK(vr_start_decision(false, false, true, false, 0, 0) == VR_START_WAIT, "no A2DP -> wait");
+    // A2DP first, AMS not ready yet: wait; AMS ready within the budget: go.
+    CHECK(vr_start_decision(true, false, false, false, 0, 0) == VR_START_WAIT, "A2DP at 0, AMS not ready -> wait");
+    CHECK(vr_start_decision(true, false, true, false, 0, 2000) == VR_START_GO, "AMS ready at 2000 ms -> go");
+    // AMS first, A2DP later: go at the A2DP event.
+    CHECK(vr_start_decision(true, false, true, false, 0, 0) == VR_START_GO, "AMS ready then A2DP at 0 -> go");
+}
+
+static void test_start_decision_command_slot(void) {
+    CHECK(vr_start_decision(true, false, true, true, 0, 0) == VR_START_WAIT, "command pending at 0 -> wait");
+    CHECK(vr_start_decision(true, false, true, false, 0, 4000) == VR_START_GO, "pending cleared at 4000 ms -> go");
+    CHECK(vr_start_decision(true, false, true, true, 0, 9999) == VR_START_WAIT, "pending at 9999 ms -> still wait");
+    CHECK(vr_start_decision(true, false, true, true, 0, 10000) == VR_START_SKIP_BUSY, "pending at 10000 ms -> skip busy");
+}
+
+static void test_start_decision_not_ready_budget(void) {
+    CHECK(vr_start_decision(true, false, false, false, 0, 9999) == VR_START_WAIT, "AMS not ready at 9999 ms -> wait");
+    CHECK(vr_start_decision(true, false, false, false, 0, 10000) == VR_START_SKIP_NOT_READY,
+          "AMS not ready at 10000 ms -> skip not ready");
+    CHECK(VR_START_RETRY_MS == 10000u, "retry budget is 10 s");
+}
+
+static void test_start_decision_adjusted_skips_at_once(void) {
+    CHECK(vr_start_decision(true, true, true, false, 0, 0) == VR_START_SKIP_ADJUSTED, "adjusted: skip at once");
+    CHECK(vr_start_decision(true, true, false, true, 0, 0) == VR_START_SKIP_ADJUSTED, "adjusted wins over not ready");
+}
+
 int main(void) {
+    test_start_decision_order();
+    test_start_decision_command_slot();
+    test_start_decision_not_ready_budget();
+    test_start_decision_adjusted_skips_at_once();
     test_may_start();
     test_next_step_grid();
     test_next_step_edges();
