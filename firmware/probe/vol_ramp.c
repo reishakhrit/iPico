@@ -57,6 +57,11 @@ static void decide(vr_t *s, vr_out_t *out, uint32_t now) {
         stop(s, out, VR_STOP_BUDGET);
         return;
     }
+    if (!s->cmds_ok) {  // the list lost VolUp or VolDown: send nothing while it is missing
+        s->state = VR_WAIT_COMMANDS;
+        if (now - s->t_mark >= VR_COMMANDS_WAIT_MS) stop(s, out, VR_STOP_NO_COMMANDS);
+        return;
+    }
     int dir = vr_next_step(s->value, s->target, s->step);
     if (dir == 0) {
         stop(s, out, VR_STOP_DONE);
@@ -73,7 +78,10 @@ static void decide(vr_t *s, vr_out_t *out, uint32_t now) {
 void vr_event(vr_t *s, vr_event_t ev, int32_t value, uint32_t now, vr_out_t *out) {
     memset(out, 0, sizeof *out);
     if (s->state == VR_DONE) return;
-    if (ev == VR_EV_COMMANDS && s->state != VR_DONE) s->cmds_ok = value == 1;  // kept whatever the state
+    if (ev == VR_EV_COMMANDS && s->state != VR_DONE) {  // kept whatever the state
+        s->cmds_ok = value == 1;
+        if (!s->cmds_ok && s->state == VR_STEP_WAIT) s->t_mark = now;  // the list lost VolUp/VolDown: the 10 s start here
+    }
     if (s->state == VR_IDLE) {
         if (ev == VR_EV_VALUE) {
             s->value = value;

@@ -377,10 +377,10 @@ static void gatt_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet,
                 case ST_W_REG_VOL:
                     st = ST_READY;
                     log_line("MARK BT AMS is connected: names and buttons work");
+                    try_autoplay();  // first: a pending autoplay blocks the volume run through the command slot
                     vr_try_start();
                     // AMS needs rare exchanges: request a long connection interval, so as not to take air time from the sound (A2DP)
                     gap_request_connection_parameter_update(con, LE_INTERVAL_MIN, LE_INTERVAL_MAX, 0, 600);
-                    try_autoplay();
                     break;
                 default: break;
             }
@@ -618,6 +618,9 @@ void bt_task(void) {
                 gatt_busy = true;
                 cmd_in_flight = cmd_buf;
                 log_line("MARK BT command to phone %u", cmd_buf);
+            } else if (cmd_buf == VR_CMD_VOLUP || cmd_buf == VR_CMD_VOLDOWN) {
+                log_line("MARK VOL command write failed (cmd %u): counted as refused", cmd_buf);  // a fault
+                vr_feed(VR_EV_ACK, 1);
             }
         } else if (fetch_ent != 0xFF && (chars_found & 4)) {
             if (fetch_step == 1) {
