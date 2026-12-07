@@ -40,6 +40,7 @@ set(PROBE_SOURCES
     usb_descriptors.c
     pl2303.c
     gain.c
+    vol_ramp.c
     abs_volume.c
 )
 
