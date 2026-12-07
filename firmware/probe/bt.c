@@ -16,6 +16,7 @@
 #include "log.h"
 #include "pico/cyw43_arch.h"
 #include "usbmode.h"
+#include "vol_ramp.h"
 
 #include "bt_profile.h"  // Generated from bt_profile.gatt (profile_data)
 
@@ -138,6 +139,55 @@ static uint32_t ams_index;                // number in iPhone's queue (for refer
 static uint32_t car_index;                // number the car knows
 static uint32_t n_updates;
 static int phone_volume = -1;             // the phone's volume in permille (AMS Player Volume); -1 — not known
+
+// Phone volume ramp with VolUp/VolDown (IPICO-130, decision of 2026-12-07). vol_adjusted_this_boot is in RAM (.bss):
+// every reset (power, watchdog, bootsel) clears it, so the ramp runs at most once per power session.
+static vr_t vr;
+static bool vr_running;                    // a run is in progress
+static bool vr_sending;                    // the command being written is the run's own
+static bool vol_adjusted_this_boot;
+static bool vr_a2dp_pending;               // A2DP is up for this connection and the run has not been decided yet
+static bool vol_cmds_ok;                   // the last command list had VolUp and VolDown (kept whether or not a run is going)
+static uint32_t vr_a2dp_at;                // time of the A2DP event (the start budget runs from it)
+static const char *vr_reason_name(vr_stop_t r) {
+    switch (r) {
+        case VR_STOP_DONE: return "done";
+        case VR_STOP_BUDGET: return "budget";
+        case VR_STOP_NO_COMMANDS: return "no-commands";
+        case VR_STOP_NO_VALUE: return "no-value";
+        case VR_STOP_ATT: return "att";
+        case VR_STOP_NO_CHANGE: return "no-change";
+        case VR_STOP_EXTERNAL: return "external-change";
+        case VR_STOP_OTHER_CMD: return "other-command";
+        case VR_STOP_DISCONNECT: return "disconnect";
+        default: return "none";
+    }
+}
+static void vr_try_start(void);
+static void vr_emit(const vr_out_t *o) {
+    if (o->log_start) log_line("MARK VOL ramp start value=%ld target=%ld", (long)vr.value, (long)vr.target);
+    if (o->log_baseline)
+        log_line("MARK VOL baseline value=%ld fallback=%d", (long)o->from, vr.baseline_fallback ? 1 : 0);
+    if (o->log_step)
+        log_line("MARK VOL step %s from=%ld to=%ld dt-ms=%lu step=%ld", o->to > o->from ? "up" : "down", (long)o->from,
+                 (long)o->to, (unsigned long)o->dt_ms, (long)vr.step);
+    if (o->send) {
+        vr_sending = true;
+        bt_send_command(o->send);
+        vr_sending = false;
+    }
+    if (o->log_stop) {
+        log_line("MARK VOL ramp stop reason=%s value=%ld steps=%lu", vr_reason_name(vr.reason), (long)vr.value,
+                 (unsigned long)vr.steps);
+        vr_running = false;
+    }
+}
+static void vr_feed(vr_event_t ev, int32_t value) {
+    if (!vr_running) return;
+    vr_out_t o;
+    vr_event(&vr, ev, value, to_ms_since_boot(get_absolute_time()), &o);
+    vr_emit(&o);
+}
 static bool car_requested;                // track change was ordered by the car (waiting for a new name)
 static bool autoplay;                     // Play when iPod mode is switched on (bt autoplay on)
 
@@ -150,6 +200,7 @@ static bool autoplay_done;
 static void try_autoplay(void) {
     if (!autoplay || autoplay_done || !ext_player.ext_mode || st != ST_READY) return;
     autoplay_done = true;
+    vr_feed(VR_EV_OTHER_CMD, 0);
     pending_cmd = AMS_CMD_PLAY;  // The last-played app will be started.
     log_line("MARK BT autoplay: Play (iPod mode enabled)");
 }
@@ -186,6 +237,7 @@ static void apply(const ams_update_t *u) {
     } else if (u->entity == AMS_ENT_QUEUE && u->attr == AMS_QUEUE_INDEX) {
         ams_index = u->number;  // for reference only: the numbering for the car is kept by Pico
     } else if (u->entity == AMS_ENT_PLAYER && u->attr == AMS_PLAYER_VOLUME && u->permille >= 0) {
+        vr_feed(VR_EV_VALUE, u->permille);
         if (u->permille != phone_volume) {
             phone_volume = u->permille;
             audio_out_set_phone_volume(phone_volume);
@@ -278,6 +330,8 @@ static void gatt_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet,
                 int len = 0;
                 for (uint16_t i = 0; i < n && len < (int)sizeof b - 24; i++) len += snprintf(b + len, sizeof b - (size_t)len, "%u=%s ", v[i], ams_cmd_name(v[i]));
                 log_line("MARK BT AMS Available commands (%u): %s", n, n ? b : "the list is empty");
+                vol_cmds_ok = memchr(v, VR_CMD_VOLUP, n) && memchr(v, VR_CMD_VOLDOWN, n);
+                vr_feed(VR_EV_COMMANDS, vol_cmds_ok ? 1 : 0);
                 break;
             }
             if (gatt_event_notification_get_value_handle(packet) == ch_update.value_handle &&
@@ -323,14 +377,16 @@ static void gatt_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet,
                 case ST_W_REG_VOL:
                     st = ST_READY;
                     log_line("MARK BT AMS is connected: names and buttons work");
+                    try_autoplay();  // first: a pending autoplay blocks the volume run through the command slot
+                    vr_try_start();
                     // AMS needs rare exchanges: request a long connection interval, so as not to take air time from the sound (A2DP)
                     gap_request_connection_parameter_update(con, LE_INTERVAL_MIN, LE_INTERVAL_MAX, 0, 600);
-                    try_autoplay();
                     break;
                 default: break;
             }
             if (cmd_in_flight >= 0 && st == ST_READY) {
                 log_line("MARK BT AMS response to %d (%s): ATT status 0x%02X%s", cmd_in_flight, ams_cmd_name((uint8_t)cmd_in_flight), att, att ? "- phone rejected." : "- accepted");
+                if (cmd_in_flight == VR_CMD_VOLUP || cmd_in_flight == VR_CMD_VOLDOWN) vr_feed(VR_EV_ACK, att);
                 cmd_in_flight = -1;
             } else if (att) {
                 log_line("MARK BT ATT status 0x%02X", att);
@@ -393,6 +449,9 @@ static void hci_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet, 
             uint8_t why = hci_event_disconnection_complete_get_reason(packet);
             if (h == con) {
                 log_line("MARK BT phone disconnected (cause 0x%02X)", why);
+                vr_feed(VR_EV_DISCONNECT, 0);
+                vr_a2dp_pending = false;
+                vol_cmds_ok = false;
                 con = HCI_CON_HANDLE_INVALID;
                 phone_volume = -1;  // the next connection reports it again
                 audio_out_set_phone_volume(-1);
@@ -512,6 +571,8 @@ bool bt_init(void) {
 void bt_task(void) {
     cyw43_arch_poll();
     a2dp_task();
+    vr_try_start();  // retries "command-pending" and "not-ready" until the budget is used
+    vr_feed(VR_EV_TICK, 0);
     if (st != ST_OFF) {
         bool want_slow = con != HCI_CON_HANDLE_INVALID;
         if (want_slow != adv_slow) {
@@ -557,6 +618,9 @@ void bt_task(void) {
                 gatt_busy = true;
                 cmd_in_flight = cmd_buf;
                 log_line("MARK BT command to phone %u", cmd_buf);
+            } else if (cmd_buf == VR_CMD_VOLUP || cmd_buf == VR_CMD_VOLDOWN) {
+                log_line("MARK VOL command write failed (cmd %u): counted as refused", cmd_buf);  // a fault
+                vr_feed(VR_EV_ACK, 1);
             }
         } else if (fetch_ent != 0xFF && (chars_found & 4)) {
             if (fetch_step == 1) {
@@ -578,8 +642,41 @@ void bt_task(void) {
 
 bool bt_send_command(uint8_t cmd) {
     if (st != ST_READY) return false;
+    if (!vr_sending) vr_feed(VR_EV_OTHER_CMD, 0);  // a car button or autoplay during a volume run: the run stops
     pending_cmd = (int8_t)cmd;
     return true;
+}
+
+// A2DP established for this connection (a2dp.c): the ramp starts only if the gate allows it (IPICO-130 decision).
+// Checked at A2DP up, at AMS ready and at each tick until the decision: whichever comes second starts the run.
+static void vr_try_start(void) {
+    if (!vr_a2dp_pending) return;
+    vr_start_t d = vr_start_decision(vr_a2dp_pending, vol_adjusted_this_boot, st == ST_READY && (chars_found & 1),
+                                     pending_cmd >= 0 || cmd_in_flight >= 0, vr_a2dp_at, to_ms_since_boot(get_absolute_time()));
+    if (d == VR_START_WAIT) return;
+    vr_a2dp_pending = false;
+    if (d == VR_START_GO) {
+        vol_adjusted_this_boot = true;
+        vr_init(&vr, VR_TARGET_PERMILLE);
+        vr.value = phone_volume;  // the last known value: used only as a fallback baseline
+        vr_running = true;
+        vr_feed(VR_EV_A2DP_UP, 0);
+        vr_feed(VR_EV_COMMANDS, vol_cmds_ok ? 1 : 0);  // the list may have arrived before A2DP
+        return;
+    }
+    log_line("MARK VOL ramp skipped reason=%s", d == VR_START_SKIP_ADJUSTED ? "already-this-boot"
+             : d == VR_START_SKIP_BUSY ? "command-pending" : "not-ready");
+}
+
+void bt_vol_ramp_a2dp_up(void) {
+    vr_a2dp_pending = true;
+    vr_a2dp_at = to_ms_since_boot(get_absolute_time());
+    vr_try_start();
+}
+
+void bt_vol_ramp_a2dp_down(void) {
+    vr_a2dp_pending = false;
+    if (vr_running) vr_feed(VR_EV_DISCONNECT, 0);
 }
 
 void bt_on_ctrl(const char *action, uint32_t arg) {

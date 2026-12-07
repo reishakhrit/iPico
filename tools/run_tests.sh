@@ -19,6 +19,7 @@ TESTS=(
   "test_ring_saturation|audio_ring.c"
   "test_gain|gain.c"
   "test_abs_volume|abs_volume.c"
+  "test_vol_ramp|vol_ramp.c"
   "test_crashlog|crashlog.c|-I $P/tests/stubs"
   "test_loglevel|loglevel.c"
 )
