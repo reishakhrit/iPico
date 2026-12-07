@@ -10,7 +10,7 @@
 void rec_init(bool wd_reset);                 // in main immediately after the banner
 void rec_enable(bool on);
 bool rec_enabled(void);
-void rec_text(const char *s, uint32_t n);     // from log_line: a copy of the last ~4 KB of log (including unsent)
+void rec_text(const char *s, uint32_t n);     // from log_line: a copy of the last 16 KB of the level-1 log (REC_TEXT in rec.c; the flash record keeps 3540 bytes)
 void rec_mark(uint32_t id);                   // stage tag with time
 void rec_pkt(uint32_t size, const uint8_t *head);  // frame that is going to the decoder now (before the call)
 void rec_stream_start(void);                  // stream start
