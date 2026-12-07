@@ -77,7 +77,7 @@ int main(void) {
     check_of("MARK VOL ramp skipped reason=already-this-boot", 1);
     check_of("iap< 04:0029 RequestRemoteUIMode len=0", 1);
     check_of("EXT ok", 1);
-    check_of("STAT summary 60 s: packets=1200 lost=0 pauses>50 ms=0 longest-gap=12 ms", 1);  // the 60 s summary (IPICO-125)
+    check_of("STAT summary 60 s: packets=1200 lost=0 pauses>50 ms=0 longest-gap=12 ms underruns=0 overruns=0 frames-lost=0", 1);  // the 60 s summary (IPICO-125), keys of 3b7d11a
     check_of("iap: the line above repeated 5 more times", 1);                              // collapse count line
     // the replay marker is shown at every level (decision item 7): a fault-level line
     check_of("---- replay of the last 4 KB follows ----", 0);
