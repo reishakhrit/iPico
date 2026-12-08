@@ -3,6 +3,7 @@
 #include <math.h>
 #include <stdio.h>
 
+#include "anomaly.h"
 #include "audio_ring.h"
 #include "gain.h"
 #include "hardware/clocks.h"
@@ -84,11 +85,21 @@ static void apply_rate(float adj) {
     pio_sm_set_clkdiv(pio_i2s, sm, div);
 }
 
+static anomaly_t anom;  // buffer anomaly lines (IPICO-125); checked in the main loop, no timer of its own
+
 void audio_out_task(void) {
     if (!ready || pattern_mode) return;
     audio_ring_update(&ring, dma_pos());
     // once per 100 ms smoothly adjust the output frequency to the phone's frequency (instead of dropping frames, which causes crackle)
     uint32_t now = to_ms_since_boot(get_absolute_time());
+    {
+        uint32_t u, v, lf;
+        anomaly_out_t o;
+        audio_out_fault_counts(&u, &v, &lf);
+        if (anomaly_step(&anom, u, v, now, &o))
+            log_line("MARK AUDIO buffer anomaly: underruns=%lu overruns=%lu since the last line, held back=%lu",
+                     (unsigned long)o.under, (unsigned long)o.over, (unsigned long)o.suppressed);
+    }
     if (!tone_hz && (now - last_servo_ms) >= 100) {
         last_servo_ms = now;
         apply_rate(audio_ring_servo(&ring));
