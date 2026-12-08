@@ -24,6 +24,7 @@ TESTS=(
   "test_loglevel|loglevel.c"
   "test_loglevel_golden|loglevel.c"
   "test_logline|logline.c"
+  "test_anomaly|anomaly.c loglevel.c"
 )
 fail=0
 for t in $TESTS; do
