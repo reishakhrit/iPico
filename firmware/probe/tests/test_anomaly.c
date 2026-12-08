@@ -1,8 +1,7 @@
-// Buffer anomaly decision (IPICO-125): anomaly.c, a pure function with fake time. Host only.
-// The caller feeds the cumulative underrun and overrun counters of the audio ring; anomaly_step says whether to print a
-// line now. The first anomaly after a quiet period (30 s) prints at once; otherwise at most one line per 10 s, and the
-// held-back anomalies are reported at the next line time with their count. A counter going down (ring reset by
-// "pat off") takes the new value as the change. The line text (MARK AUDIO buffer anomaly ...) is built by the caller.
+// Buffer anomaly line (IPICO-125): anomaly.c, a pure function with fake time. Host only.
+// The caller passes the cumulative underrun and overrun totals of the audio ring and the time. A line is printed for an
+// event when no line was printed in the last 10 s; otherwise the event is held back and reported with the next printed
+// line. The text: "MARK AUDIO anomaly: underrun x2, overrun x1 (total underrun 17, overrun 3, suppressed 4)".
 // cc -std=c11 -Wall -Wextra -I firmware/probe firmware/probe/anomaly.c firmware/probe/loglevel.c firmware/probe/tests/test_anomaly.c -o /tmp/test_anomaly
 #include <stdbool.h>
 #include <stdint.h>
@@ -23,117 +22,152 @@ static int failures;
         }                                          \
     } while (0)
 
-static bool step(anomaly_t *a, uint32_t under, uint32_t over, uint32_t now, anomaly_out_t *out) {
-    return anomaly_step(a, under, over, now, out);
+#define CAP 128
+
+static bool check(anomaly_t *a, uint32_t now, uint32_t under, uint32_t over, char *text) {
+    text[0] = 0;
+    return anomaly_check(a, now, under, over, text, CAP);
 }
 
 static void test_first_call_does_not_print(void) {
     anomaly_t a;
-    anomaly_out_t o;
+    char t[CAP];
     anomaly_init(&a);
-    CHECK(!step(&a, 0, 0, 1000, &o), "first call with zero counters: no print");
+    CHECK(!check(&a, 1000, 0, 0, t), "first call with zero totals: no print");
     anomaly_init(&a);
-    CHECK(!step(&a, 7, 3, 1000, &o), "first call with counters already non-zero: only recorded, no print");
+    CHECK(!check(&a, 1000, 7, 3, t), "first call with totals already non-zero: only recorded");
+    CHECK(t[0] == 0, "no text from the first call");
 }
 
 static void test_quiet_start_prints_nothing(void) {
     anomaly_t a;
-    anomaly_out_t o;
+    char t[CAP];
     anomaly_init(&a);
-    step(&a, 0, 0, 1000, &o);
-    CHECK(!step(&a, 0, 0, 5000, &o), "quiet 4 s: no print");
-    CHECK(!step(&a, 0, 0, 60000, &o), "quiet a minute: no print");
-    CHECK(!o.print, "nothing to print");
+    check(&a, 1000, 0, 0, t);
+    CHECK(!check(&a, 5000, 0, 0, t), "quiet 4 s: no print");
+    CHECK(!check(&a, 60000, 0, 0, t), "quiet a minute: no print");
 }
 
 static void test_first_event_prints_at_once(void) {
     anomaly_t a;
-    anomaly_out_t o;
+    char t[CAP];
     anomaly_init(&a);
-    step(&a, 0, 0, 1000, &o);
-    CHECK(step(&a, 1, 0, 2000, &o), "first underrun prints at once");
-    CHECK(o.under == 1 && o.over == 0 && o.suppressed == 0,
-          "the line counts 1 underrun, 0 overruns, nothing held back, got %lu/%lu/%lu",
-          (unsigned long)o.under, (unsigned long)o.over, (unsigned long)o.suppressed);
+    check(&a, 1000, 0, 0, t);
+    CHECK(check(&a, 2000, 1, 0, t), "first underrun prints at once");
+    CHECK(strcmp(t, "MARK AUDIO anomaly: underrun x1 (total underrun 1, overrun 0)") == 0,
+          "first underrun text, got \"%s\"", t);
 }
 
-static void test_events_inside_10s_are_held_and_flushed_with_the_count(void) {
+static void test_events_within_10s_are_held_and_reported_with_the_next_line(void) {
     anomaly_t a;
-    anomaly_out_t o;
+    char t[CAP];
     anomaly_init(&a);
-    step(&a, 0, 0, 1000, &o);
-    CHECK(step(&a, 1, 0, 2000, &o), "first event prints");
-    CHECK(!step(&a, 2, 0, 4000, &o), "second event 2 s later: held, no print");
-    CHECK(!step(&a, 3, 0, 6000, &o), "third event 4 s later: held, no print");
-    CHECK(!step(&a, 3, 0, 9000, &o), "no event, 7 s after the last line: still held");
-    CHECK(step(&a, 3, 0, 12000, &o), "no event, 10 s after the last line: the held ones are reported");
-    CHECK(o.under == 2 && o.suppressed == 2,
-          "the line reports the two held underruns (total since the last line 2, held back 2), got %lu/%lu",
-          (unsigned long)o.under, (unsigned long)o.suppressed);
+    check(&a, 1000, 0, 0, t);
+    CHECK(check(&a, 2000, 1, 0, t), "first event printed");
+    CHECK(!check(&a, 4000, 2, 0, t), "second event 2 s later: held");
+    CHECK(!check(&a, 6000, 3, 0, t), "third event 4 s later: held");
+    CHECK(check(&a, 12100, 4, 0, t), "an event 10.1 s after the printed line: prints");
+    CHECK(strcmp(t, "MARK AUDIO anomaly: underrun x3 (total underrun 4, overrun 0, suppressed 2)") == 0,
+          "the line reports the 3 changes since the last line and the 2 held back, got \"%s\"", t);
 }
 
-static void test_held_event_in_the_same_step_is_not_counted_as_held(void) {
+static void test_quiet_hold_without_event_is_not_printed(void) {
+    // held events are reported with the next printed event, not on a timer
     anomaly_t a;
-    anomaly_out_t o;
+    char t[CAP];
     anomaly_init(&a);
-    step(&a, 0, 0, 1000, &o);
-    step(&a, 1, 0, 2000, &o);                       // printed
-    CHECK(!step(&a, 2, 0, 4000, &o), "held");
-    CHECK(step(&a, 3, 0, 12000, &o), "the 10 s point brings a new event and the held one: one line");
-    CHECK(o.under == 2, "both underruns in the line, got %lu", (unsigned long)o.under);
-    CHECK(o.suppressed == 1, "held back is the earlier one, not the one of this step, got %lu",
-          (unsigned long)o.suppressed);
+    check(&a, 1000, 0, 0, t);
+    check(&a, 2000, 1, 0, t);                       // printed
+    CHECK(!check(&a, 4000, 2, 0, t), "held");
+    CHECK(!check(&a, 15000, 2, 0, t), "no event 13 s after the printed line: nothing printed (no timer)");
+    CHECK(t[0] == 0, "no text without an event");
 }
 
-static void test_quiet_30s_then_prints_at_once(void) {
+static void test_event_after_10s_prints_the_held_ones(void) {
     anomaly_t a;
-    anomaly_out_t o;
+    char t[CAP];
     anomaly_init(&a);
-    step(&a, 0, 0, 1000, &o);
-    CHECK(step(&a, 1, 0, 2000, &o), "event prints");
-    CHECK(step(&a, 2, 0, 40000, &o), "an event 38 s after the last one (quiet 30 s): prints at once");
-    CHECK(o.suppressed == 0, "nothing held back after a quiet period, got %lu", (unsigned long)o.suppressed);
+    check(&a, 1000, 0, 0, t);
+    check(&a, 2000, 1, 0, t);                       // printed
+    check(&a, 4000, 2, 0, t);                       // held
+    CHECK(check(&a, 13000, 3, 0, t), "an event 11 s after the printed line: prints");
+    CHECK(strcmp(t, "MARK AUDIO anomaly: underrun x2 (total underrun 3, overrun 0, suppressed 1)") == 0,
+          "the held change and this one are in the line, got \"%s\"", t);
 }
 
-static void test_counter_reset_takes_the_new_value(void) {
-    // "pat off" clears the ring counters: 500 -> 0 is a change of 0; then 0 -> 2 is a change of 2 (no wrap)
+static void test_quiet_10s_prints_at_once(void) {
     anomaly_t a;
-    anomaly_out_t o;
+    char t[CAP];
     anomaly_init(&a);
-    step(&a, 500, 0, 1000, &o);                    // recorded
-    CHECK(!step(&a, 0, 0, 2000, &o), "reset 500 -> 0: no anomaly, no print");
-    CHECK(step(&a, 2, 0, 40000, &o), "0 -> 2 after the reset: an anomaly of 2 (quiet, so it prints)");
-    CHECK(o.under == 2, "the change after the reset is 2, not a wrapped number, got %lu", (unsigned long)o.under);
+    check(&a, 1000, 0, 0, t);
+    CHECK(check(&a, 2000, 1, 0, t), "first event printed");
+    CHECK(check(&a, 12000, 2, 0, t), "an event 10 s after the printed line prints at once");
+    CHECK(strcmp(t, "MARK AUDIO anomaly: underrun x1 (total underrun 2, overrun 0)") == 0,
+          "no held part after a quiet 10 s, got \"%s\"", t);
+}
+
+static void test_counter_reset_takes_the_new_total(void) {
+    // "pat off" clears the ring counters: 500 -> 0 is a reset with change 0; 0 -> 2 is a change of 2, no wrap
+    anomaly_t a;
+    char t[CAP];
+    anomaly_init(&a);
+    check(&a, 1000, 500, 0, t);                    // recorded
+    CHECK(!check(&a, 2000, 0, 0, t), "reset 500 -> 0: no event, no print");
+    CHECK(check(&a, 40000, 2, 0, t), "0 -> 2 after the reset: a change of 2 prints");
+    CHECK(strcmp(t, "MARK AUDIO anomaly: underrun x2 (total underrun 2, overrun 0)") == 0,
+          "no wrapped number after a reset, got \"%s\"", t);
 }
 
 static void test_overrun_and_underrun_together(void) {
     anomaly_t a;
-    anomaly_out_t o;
+    char t[CAP];
     anomaly_init(&a);
-    step(&a, 0, 0, 1000, &o);
-    CHECK(step(&a, 1, 2, 2000, &o), "one underrun and two overruns in one step: one line");
-    CHECK(o.under == 1 && o.over == 2 && o.suppressed == 0,
-          "the line has 1 underrun and 2 overruns, got %lu/%lu/%lu", (unsigned long)o.under,
-          (unsigned long)o.over, (unsigned long)o.suppressed);
+    check(&a, 1000, 0, 0, t);
+    CHECK(check(&a, 2000, 1, 2, t), "one underrun and two overruns in one step: one line");
+    CHECK(strcmp(t, "MARK AUDIO anomaly: underrun x1, overrun x2 (total underrun 1, overrun 2)") == 0,
+          "both kinds in one line, got \"%s\"", t);
 }
 
-static void test_overrun_alone_prints(void) {
+static void test_overrun_alone(void) {
     anomaly_t a;
-    anomaly_out_t o;
+    char t[CAP];
     anomaly_init(&a);
-    step(&a, 0, 0, 1000, &o);
-    CHECK(step(&a, 0, 1, 2000, &o), "first overrun prints at once");
-    CHECK(o.over == 1 && o.under == 0, "overrun line counts 1 overrun");
+    check(&a, 1000, 0, 0, t);
+    CHECK(check(&a, 2000, 0, 1, t), "first overrun prints at once");
+    CHECK(strcmp(t, "MARK AUDIO anomaly: overrun x1 (total underrun 0, overrun 1)") == 0,
+          "overrun text, got \"%s\"", t);
+}
+
+static void test_no_event_after_a_print_changes_nothing(void) {
+    anomaly_t a;
+    char t[CAP];
+    anomaly_init(&a);
+    check(&a, 1000, 0, 0, t);
+    check(&a, 2000, 1, 0, t);                       // printed
+    CHECK(!check(&a, 2500, 1, 0, t), "no change: no print");
+    CHECK(!check(&a, 3000, 1, 0, t), "still no change: no print");
+}
+
+static void test_text_fits_the_buffer(void) {
+    anomaly_t a;
+    char t[24];
+    anomaly_init(&a);
+    anomaly_check(&a, 1000, 0, 0, t, sizeof t);
+    CHECK(anomaly_check(&a, 2000, 4000000000u, 0, t, sizeof t), "a big total prints");
+    CHECK(strlen(t) < sizeof t, "the text is NUL-terminated inside a small buffer, got \"%s\"", t);
 }
 
 static void test_line_is_level_1(void) {
-    // the caller's text starts "MARK AUDIO buffer anomaly" (an event, level 1)
-    const char *line = "MARK AUDIO buffer anomaly: underruns=1 overruns=0 since the last line, held back=0";
-    CHECK(loglevel_of(line) == 1, "the anomaly line is level 1, got %u", loglevel_of(line));
+    anomaly_t a;
+    char t[CAP];
+    anomaly_init(&a);
+    check(&a, 1000, 0, 0, t);
+    CHECK(check(&a, 2000, 1, 0, t), "a line to classify");
+    CHECK(loglevel_of(t) == 1, "the anomaly line is level 1, got %u", loglevel_of(t));
     loglevel_set(0);
-    CHECK(!loglevel_pass(line), "at level 0 the anomaly line is not shown");
+    CHECK(!loglevel_pass(t), "at level 0 the anomaly line is not shown");
     loglevel_set(1);
-    CHECK(loglevel_pass(line), "at level 1 the anomaly line is shown");
+    CHECK(loglevel_pass(t), "at level 1 the anomaly line is shown");
     loglevel_set(0);
 }
 
@@ -141,12 +175,15 @@ int main(void) {
     test_first_call_does_not_print();
     test_quiet_start_prints_nothing();
     test_first_event_prints_at_once();
-    test_events_inside_10s_are_held_and_flushed_with_the_count();
-    test_held_event_in_the_same_step_is_not_counted_as_held();
-    test_quiet_30s_then_prints_at_once();
-    test_counter_reset_takes_the_new_value();
+    test_events_within_10s_are_held_and_reported_with_the_next_line();
+    test_quiet_hold_without_event_is_not_printed();
+    test_event_after_10s_prints_the_held_ones();
+    test_quiet_10s_prints_at_once();
+    test_counter_reset_takes_the_new_total();
     test_overrun_and_underrun_together();
-    test_overrun_alone_prints();
+    test_overrun_alone();
+    test_no_event_after_a_print_changes_nothing();
+    test_text_fits_the_buffer();
     test_line_is_level_1();
     if (!failures) printf("OK: all anomaly tests passed\n");
     return failures ? 1 : 0;
