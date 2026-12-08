@@ -94,11 +94,9 @@ void audio_out_task(void) {
     uint32_t now = to_ms_since_boot(get_absolute_time());
     {
         uint32_t u, v, lf;
-        anomaly_out_t o;
+        char line[160];
         audio_out_fault_counts(&u, &v, &lf);
-        if (anomaly_step(&anom, u, v, now, &o))
-            log_line("MARK AUDIO buffer anomaly: underruns=%lu overruns=%lu since the last line, held back=%lu",
-                     (unsigned long)o.under, (unsigned long)o.over, (unsigned long)o.suppressed);
+        if (anomaly_check(&anom, now, u, v, line, sizeof line)) log_line("%s", line);
     }
     if (!tone_hz && (now - last_servo_ms) >= 100) {
         last_servo_ms = now;

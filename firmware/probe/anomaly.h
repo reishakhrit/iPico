@@ -1,32 +1,29 @@
 // Audio buffer anomaly lines (IPICO-125): pure decision, no hardware, tested on the host (tests/test_anomaly.c).
-// The caller feeds the cumulative underrun and overrun counters of the audio ring and the time; anomaly_step says
-// whether to print a line now. The line starts with "MARK AUDIO buffer anomaly", i.e. level 1 (events).
+// The caller passes the cumulative underrun and overrun totals of the audio ring and the time. A line is printed for
+// an event (a change of either total) when no line was printed in the last ANOMALY_MIN_GAP_MS (or none was printed yet);
+// otherwise the event is counted as suppressed and reported in the next printed line.
 #ifndef ANOMALY_H
 #define ANOMALY_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
-#define ANOMALY_QUIET_MS 30000u    // after this long without an anomaly, the next one prints at once
-#define ANOMALY_MIN_GAP_MS 10000u  // otherwise at most one line per this time, with the count of the suppressed ones
+#define ANOMALY_MIN_GAP_MS 10000u  // at most one line per this time; a quiet period of at least this time prints at once
 
 typedef struct {
-    bool started;                    // the counters were seen once (the first call only records them)
-    bool has_event, has_print;       // an anomaly was seen / a line was printed
-    uint32_t last_under, last_over;  // last seen cumulative counters
-    uint32_t last_event_ms;          // time of the last anomaly (valid if has_event)
-    uint32_t last_print_ms;          // time of the last printed line (valid if has_print)
-    uint32_t pend_under, pend_over;  // anomalies not printed yet
+    bool started;                    // the totals were seen once (the first call only records them)
+    bool printed;                    // a line was printed (ANOMALY_MIN_GAP_MS counts from it)
+    uint32_t last_ms;                // time of the last printed line (valid if printed)
+    uint32_t under_last, over_last;  // last seen cumulative totals
+    uint32_t pend_under, pend_over;  // changes since the last printed line
+    uint32_t suppressed;             // events held back since the last printed line
 } anomaly_t;
 
-typedef struct {
-    bool print;            // print one line now
-    uint32_t under, over;  // anomalies in the line: since the last printed line
-    uint32_t suppressed;   // anomalies of this line that were held back (not in the step that prints it)
-} anomaly_out_t;
-
 void anomaly_init(anomaly_t *a);
-// Returns out->print. Counters going down (the ring was reset, e.g. by "pat off") take the new value as the change.
-bool anomaly_step(anomaly_t *a, uint32_t under, uint32_t over, uint32_t now_ms, anomaly_out_t *out);
+// Returns true and writes the line (NUL-terminated, at most cap bytes) when a line is printed. A total below the last
+// seen one is a reset (the new total is the change). No event: false, nothing changes.
+bool anomaly_check(anomaly_t *a, uint32_t now_ms, uint32_t underruns_total, uint32_t overruns_total, char *out,
+                   size_t cap);
 
 #endif
