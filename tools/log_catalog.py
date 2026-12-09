@@ -9,6 +9,11 @@ Usage (from the project root):
     python3 tools/log_catalog.py                  # table on stdout, summary at the end
     python3 tools/log_catalog.py --tsv out.tsv    # also write the table as TSV
 
+Samples: each conversion is replaced by 0 (numbers) or x (strings), so a level that depends on a value (for example
+"MARK VOL ramp stop reason=..." or "MARK VOL baseline fallback=...") is shown for the sample only; those rows need the
+extra rows of the expected table (tests/log_catalog_expected.tsv).
+A conditional first argument (cond ? "a" : "b") gives one row per branch; the call site is counted once.
+
 Table columns (TSV, header in the first line): file, line, call, level, rule, text
     rule = "rule"     a rule of loglevel.c matches the text (explicit level)
            "default"  no rule matches: level 2 by default-deny (report these)
@@ -73,21 +78,64 @@ def read_literal(src, i):
     return unescape("".join(raw)), j + 1
 
 
-def calls_in(src):
-    """Yields (line number, format text) for each log call of the file, with the literals joined."""
-    for m in CALL_RE.finditer(src):
-        i = m.end()
-        parts = []
-        while True:
-            while i < len(src) and src[i] in " \t\r\n":
-                i += 1
-            if i < len(src) and src[i] == '"':
-                text, i = read_literal(src, i)
-                parts.append(text)
-            else:
+def is_declaration(src, start):
+    """True when the match is a definition or a declaration: a type word before the name on the same line."""
+    line_start = src.rfind("\n", 0, start) + 1
+    return re.search(r"\b(void|int|bool|static|extern)\s*$", src[line_start:start]) is not None
+
+
+def first_arg_formats(src, i):
+    """The format alternatives of a call: the string literals of its first argument, starting at src[i] (after the
+    opening parenthesis). Adjacent literals are joined ("a" "b"), also across a macro such as HELP_MAKEUP, which is
+    not expanded (its text is not in the sample). Each branch of a conditional first argument (cond ? "a" : "b") is
+    returned on its own. A first argument without a literal (a variable) gives an empty list."""
+    groups = []
+    cur = None
+    depth = 0
+    while i < len(src):
+        ch = src[i]
+        if ch in " \t\r\n":
+            i += 1
+            continue
+        if ch == '"':
+            text, i = read_literal(src, i)
+            cur = (cur or "") + text
+            continue
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            if depth == 0:
                 break
-        if parts:
-            yield src.count("\n", 0, m.start()) + 1, "".join(parts), m.group(0).rstrip("( ")
+            depth -= 1
+        elif ch == "," and depth == 0:
+            break
+        elif ch in "?:" and depth == 0 and cur is not None:
+            groups.append(cur)   # the branch of a conditional ends here
+            cur = None
+        i += 1
+    if cur is not None:
+        groups.append(cur)
+    return [g for g in groups if g]
+
+
+def calls_in(src):
+    """Yields (line number, format text, call name), one per format alternative of each log call of the file."""
+    for m in CALL_RE.finditer(src):
+        if is_declaration(src, m.start()):
+            continue
+        line_no = src.count("\n", 0, m.start()) + 1
+        call = m.group(0).rstrip("( ")
+        for fmt in first_arg_formats(src, m.end()):
+            yield line_no, fmt, call
+
+
+def sites(src):
+    """Yields (line number, call name, has a literal format) for each call site of the file, declarations excluded."""
+    for m in CALL_RE.finditer(src):
+        if is_declaration(src, m.start()):
+            continue
+        yield (src.count("\n", 0, m.start()) + 1, m.group(0).rstrip("( "),
+               bool(first_arg_formats(src, m.end())))
 
 
 def sample(fmt):
@@ -138,11 +186,14 @@ def main(argv):
     rules = rules_of_loglevel(loglevel_src)
     rows = []
     fmt_rows = []
+    site_list = []   # (file, line, call, has literal) for every call site (declarations excluded)
     for path in sorted(glob.glob(os.path.join(PROBE, "*.c"))):
         with open(path, encoding="utf-8", errors="replace") as f:
             src = f.read()
+        rel = os.path.relpath(path, ROOT)
+        for line_no, call, has in sites(src):
+            site_list.append((rel, line_no, call, has))
         for line_no, fmt, call in calls_in(src):
-            rel = os.path.relpath(path, ROOT)
             rows.append([rel, line_no, call, sample(fmt)])
             fmt_rows.append([rel, str(line_no), call, fmt.replace("\r", "").replace("\n", " ").strip()])
     if args.formats:
@@ -168,7 +219,14 @@ def main(argv):
         counts[int(r[3])] += 1
     defaults = [r for r in table if r[4] == "default" and r[3] == "2"]
     dynamic = [r for r in table if r[4] == "dynamic"]
-    print(f"\n# lines: {len(table)}; level 0: {counts[0]}; level 1: {counts[1]}; level 2: {counts[2]}", file=sys.stderr)
+    no_literal = [s for s in site_list if not s[3]]
+    print(f"\n# call sites: {len(site_list)} (log_line( and ctx->log( calls, declarations excluded; "
+          f"a plain grep for them gives the same count plus the declarations); rows: {len(table)} "
+          f"(a conditional format gives one row per branch)", file=sys.stderr)
+    print(f"# call sites without a literal format (variable text, not in the table): {len(no_literal)}", file=sys.stderr)
+    for s in no_literal:
+        print(f"#   {s[0]}:{s[1]}  {s[2]}", file=sys.stderr)
+    print(f"# lines: {len(table)}; level 0: {counts[0]}; level 1: {counts[1]}; level 2: {counts[2]}", file=sys.stderr)
     print(f"# level 2 by default-deny (no rule matches): {len(defaults)}; text from a variable (level unknown): {len(dynamic)}",
           file=sys.stderr)
     for r in defaults:
