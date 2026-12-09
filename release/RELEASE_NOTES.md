@@ -4,13 +4,15 @@ iPico is a small do-it-yourself box that lets the stock MINI Boost CD radio of a
 
 ## What is in this release
 
-- `ipico-1.0.uf2`: the firmware for the Raspberry Pi Pico 2 W.
+- `ipico-1.0.uf2`: the firmware for the Raspberry Pi Pico 2 W (the `probe_uni.uf2` build of the tag `v1.0`, renamed).
 - `README.md`: how to put the firmware on the board and connect it. Start here.
 - `LICENSE` and `THIRD_PARTY_NOTICES.md`: the licence of the project and the licences of the components inside the firmware.
 
 SHA-256 of `ipico-1.0.uf2`: (filled in at the release)
 
 ## What it does
+
+These functions were checked in one car with one radio and one iPhone.
 
 - Shows the artist, album and track names of the iPhone on the radio display.
 - Next, previous and play/pause work from the steering wheel and from the radio.
@@ -25,6 +27,8 @@ One MINI Boost CD radio (BMW part number 6512 3456762-01, a unit that came from 
 
 - Works with an iPhone only: the track names and buttons use a service that only iPhones provide.
 - No phone calls: the box only receives music.
+- Sound is AAC (the iPhone's profile, up to 256 kbit/s) with SBC as the fallback.
+- The box does not start playback by itself: music starts with the radio's Play button.
 - This is a hobby project, not a product, and it is not affiliated with Apple or BMW/MINI.
 
 ## Source
