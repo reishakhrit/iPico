@@ -130,16 +130,25 @@ def build_driver(tmp):
 def main(argv):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--tsv", help="also write the table as TSV to this path")
+    ap.add_argument("--formats", action="store_true",
+                    help="print only the format strings: file, line, call, format (tab-separated), no levels")
     args = ap.parse_args(argv)
     with open(os.path.join(PROBE, "loglevel.c"), encoding="utf-8") as f:
         loglevel_src = f.read()
     rules = rules_of_loglevel(loglevel_src)
     rows = []
+    fmt_rows = []
     for path in sorted(glob.glob(os.path.join(PROBE, "*.c"))):
         with open(path, encoding="utf-8", errors="replace") as f:
             src = f.read()
         for line_no, fmt, call in calls_in(src):
-            rows.append([os.path.relpath(path, ROOT), line_no, call, sample(fmt)])
+            rel = os.path.relpath(path, ROOT)
+            rows.append([rel, line_no, call, sample(fmt)])
+            fmt_rows.append([rel, str(line_no), call, fmt.replace("\r", "").replace("\n", " ").strip()])
+    if args.formats:
+        for r in fmt_rows:
+            print("\t".join(r))
+        return 0
     with tempfile.TemporaryDirectory(prefix="log_catalog-") as tmp:
         exe = build_driver(tmp)
         text = "\n".join(r[3] for r in rows) + "\n"
