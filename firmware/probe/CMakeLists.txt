@@ -52,7 +52,13 @@ set(PROBE_SOURCES
 #   probe_silent — ipod, listen only; probe_respond — ipod, responds
 #   probe_ident — ipod, responds and sends RequestIdentify first; probe_pl2303 — pl2303, responds
 function(probe_target NAME MODE RESPOND POKE)
-    add_executable(${NAME} ${PROBE_SOURCES})
+    # Only probe_uni is in the default build (`make` with no target, IPICO-188). The other variants are built by name
+    # (`make probe_silent` etc.); they are not part of the release build.
+    if(NAME STREQUAL "probe_uni")
+        add_executable(${NAME} ${PROBE_SOURCES})
+    else()
+        add_executable(${NAME} EXCLUDE_FROM_ALL ${PROBE_SOURCES})
+    endif()
     target_include_directories(${NAME} PRIVATE ${CMAKE_CURRENT_LIST_DIR})
     target_compile_definitions(${NAME} PRIVATE PROBE_MODE=${MODE} PROBE_RESPOND=${RESPOND} PROBE_POKE=${POKE}
         PROBE_NAME="${NAME}" PROBE_UART_BAUD=115200)
