@@ -65,10 +65,17 @@ uint8_t loglevel_of(const char *m) {
     if (is_retry(m)) return 1;
     // faults by prefix (checked before the own lines of level 2, which also begin with USB)
     if (starts(m, "ERROR") || starts(m, "USB ERROR") || starts(m, "LOG OVERFLOW") || starts(m, "MARK WATCHDOG") ||
-        starts(m, "crash") || starts(m, "CRASHLOG"))  // CRASHLOG: the failure records in flash (IPICO-187)
+        starts(m, "crash") || starts(m, "CRASHLOG") || starts(m, "USB TX QUEUE FULL"))
+        return 0;  // CRASHLOG: the failure records in flash; USB TX QUEUE FULL: a dropped report (IPICO-187)
+    // MARK lines that report an action that did not work (IPICO-187): the endpoint or the decoder was not created or did
+    // not start, the AAC parameters or the phone's endpoint are not usable, the AMS service is missing
+    if (starts(m, "MARK A2DP AAC: Endpoint not created") || starts(m, "MARK A2DP AAC: decoder did not start") ||
+        starts(m, "MARK A2DP codec selection: AAC phone parameters are not suitable") ||
+        starts(m, "MARK A2DP codec selection: phone does not have a suitable endpoint") || starts(m, "MARK BT no AMS service"))
         return 0;
     // own lines of level 2 come before the word rules: a counter such as errors=0 inside a STAT line is not a fault
     if (starts(m, "STAT summary")) return 1;  // the 60 s summary is an event line (IPICO-161)
+    if (starts(m, "USB HID class request")) return 1;  // an unsupported request: an event worth seeing in a bug report (IPICO-187)
     if (starts(m, "STAT ") || starts(m, "alive ") || starts(m, "AACDBG") || starts(m, "USB ") || starts(m, "TRACE") ||
         starts(m, "SERIAL") || starts(m, "AUDIO ") || starts(m, "{") || starts(m, "}"))
         return 2;
