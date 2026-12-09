@@ -12,7 +12,7 @@ The firmware image also contains, or is built with, the third-party components l
 | TinyUSB | USB device stack (part of the Pico SDK) | Not vendored; comes with the Pico SDK | MIT |
 | BTstack | Bluetooth stack (`pico_btstack_*` targets) | Not vendored; comes with the Pico SDK | BlueKitchen license with a non-commercial clause, plus a Raspberry Pi licence for Pico W and Pico 2 W hardware |
 | CYW43 driver | Driver for the wireless chip of Pico W and Pico 2 W | Not vendored; comes with the Pico SDK | BSD-like license with a non-commercial clause, plus a Raspberry Pi licence (`LICENSE.RP`) |
-| CYW43 Bluetooth firmware | Firmware image loaded into the wireless chip | Not vendored; `cyw43_btfw_43439.h` in the Pico SDK | No license text found in the files (not verified) |
+| CYW43 Bluetooth firmware | Firmware image loaded into the wireless chip | Not vendored; `cyw43_btfw_43439.h` in the Pico SDK | The firmware directory of the Pico SDK has no licence file; the driver licence files next to it do not mention the firmware image |
 | FFmpeg 9.1, AAC decoder | AAC-LC decoding (fixed-point build) | `firmware/probe/aac/ffmpeg/` (copy of FFmpeg source, some files modified) | LGPL-2.1 or later |
 | Bluedroid SBC decoder | Part of BTstack (`pico_btstack_sbc_decoder`) | Not vendored; `lib/btstack/3rd-party/bluedroid` in the Pico SDK | Apache-2.0 |
 | micro-ecc | Part of BTstack (`pico_btstack_base`) | Not vendored; `lib/btstack/3rd-party/micro-ecc` in the Pico SDK | BSD 2-Clause |
@@ -27,7 +27,7 @@ The firmware image also contains, or is built with, the third-party components l
 The firmware uses BTstack and the CYW43 driver. Their Raspberry Pi licence files are quoted in the sections below.
 
 - The BTstack `LICENSE.RP` names these products: Pico W, Pico WH, Pico 2 W, Pico 2 WH and RM2.
-- The CYW43 driver `LICENSE.RP` grants a licence "to use this software solely with the Licensor's microcontroller chip (RP2040) or any other semiconductor device produced by the Licensor" (quoted as written). Not verified whether this covers the wireless chip on Pico 2 W. Open question for the owner.
+- The CYW43 driver `LICENSE.RP` grants a licence "to use this software solely with the Licensor's microcontroller chip (RP2040) or any other semiconductor device produced by the Licensor" (quoted as written). The microcontroller of the Pico 2 W is the RP2350. The BTstack `LICENSE.RP` (`src/rp2_common/pico_btstack/LICENSE.RP` in the Pico SDK) names Pico W, Pico WH, Pico 2 W, Pico 2 WH and RM2.
 
 ## Pico SDK (BSD 3-Clause)
 
@@ -253,7 +253,7 @@ terms (see ./LICENSE)
 
 ## CYW43 Bluetooth firmware
 
-Repository: not vendored; `cyw43_btfw_43439.h` is in the Pico SDK (`lib/cyw43-driver/firmware`). No license text was found in the files we checked (`cyw43_btfw_43439.h`, `firmware/README.md`). Its terms are not verified.
+Repository: not vendored; `cyw43_btfw_43439.h` is in the Pico SDK (`lib/cyw43-driver/firmware`). The firmware directory (`lib/cyw43-driver/firmware`) has no licence file, and the header `cyw43_btfw_43439.h` and `firmware/README.md` contain no licence text. The driver directory has `LICENSE` and `LICENSE.RP` next to the firmware directory; their text covers the driver code and does not mention the firmware image.
 
 ## FFmpeg 9.1, AAC decoder (LGPL-2.1 or later)
 
