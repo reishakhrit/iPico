@@ -18,6 +18,16 @@ If another copy of the script is already running, the new one warns and writes i
 
 For what the log levels mean and what to send with a report, see [../firmware/probe/LOGGING.md](../firmware/probe/LOGGING.md).
 
+## Take a log over a USB-UART adapter
+
+Connect the adapter to GP0, GP1 and GND and open the port with a serial terminal. On macOS, with picocom (installed separately):
+
+```bash
+picocom -b 115200 -g logs/test.log /dev/cu.usbmodem<number>
+```
+
+Replace the port name with yours. The `logs/` folder is ignored by git.
+
 ## Other helper scripts
 
 - `tools/stat_summary.py`: summarises the sound statistics lines of a log.

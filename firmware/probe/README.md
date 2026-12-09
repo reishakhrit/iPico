@@ -9,7 +9,7 @@ This page is for building the firmware from the source code. If you only want to
 - CMake and make.
 - A computer with macOS was used for the build. Linux and Windows were not tested.
 
-The whole repository is small (about 22 MB), so `git clone` is quick.
+The whole repository is small (a few megabytes), so `git clone` is quick.
 
 ## Build
 
@@ -31,11 +31,15 @@ The firmware is one program in `firmware/probe/`. These are the main parts:
 
 - **USB and the radio:** `usbmode.c`, `ipod_usb.c`, `pl2303.c`, `iap.c`, `rules.c`, `console.c`.
 - **Bluetooth:** `bt.c` (the Bluetooth glue), `a2dp.c` (the sound), `ams.c` (the track names and remote commands), `ext.c` (the track information for the radio).
-- **Sound:** `audio_out.c`, `audio_ring.c`, `i2s_out.pio` (the digital output), `aac_dec.c`, `aac_latm.c` (the AAC decoder, with the FFmpeg code in `aac/ffmpeg/`).
+- **Sound:** `audio_out.c`, `audio_ring.c`, `i2s_out.pio` (the digital output), `aac/aac_dec.c`, `aac/aac_latm.c` (the AAC decoder, with the FFmpeg code in `aac/ffmpeg/`).
 - **Volume:** `vol_ramp.c` (the phone volume adjustment). See [VOLUME.md](VOLUME.md).
 - **Log and failures:** `log.c`, `loglevel.c`, `rec.c`, `crashlog.c`. See [LOGGING.md](LOGGING.md).
 
-The full description is in the project documentation (Architecture page).
+The sound codec is AAC-LC (decoded by an FFmpeg-based fixed-point decoder), offered by default. The iPhone offers one AAC profile (MPEG-2 AAC LC, 44.1 kHz, stereo, up to 256 kbit/s). SBC is the fallback: if AAC fails (the phone refuses or the decoder does not start), the box uses SBC until reboot or `aac on`. See [../../docs/aac.md](../../docs/aac.md).
+
+The release file `ipico-1.0.uf2` is the `probe_uni.uf2` built from the tag `v1.0`, renamed.
+
+Music starts with the radio's Play button; the box does not start playback by itself (autoplay is off by default).
 
 ## Console
 

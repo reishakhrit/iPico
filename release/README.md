@@ -39,7 +39,7 @@ You need two cables:
 - A **USB cable with data lines** from the Pico to the car's USB socket.
 - A **3.5 mm AUX cable** from the audio board to the car's AUX input.
 
-Plug in both cables. Turn on the car, switch the radio to iPod mode and start the music on your iPhone. Track names should appear on the radio display after a short while.
+Plug in both cables. Turn on the car, switch the radio to iPod mode and start the music on your iPhone. The radio display should show the track names (see the photo in the main README).
 
 ## What to expect
 
