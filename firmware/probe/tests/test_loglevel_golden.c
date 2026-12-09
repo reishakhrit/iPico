@@ -78,7 +78,28 @@ static const golden_t table[] = {
     {"{ 55", 2},
     {"} FF 55 08 04 00 27 01 00 00 00 09 C3", 2},
     {"USB SET descriptor ok", 2},                                                     // (constructed)
-    {"BOOT in flash 4 strings", 2},                                                   // not a fault: default-deny
+    // IPICO-187: lines that were level 2 by default-deny (no rule matched). Strings from the log_catalog.py table on
+    // master 6e0ad76, with realistic values. None of these occurs in the 06.12 logs (the older logs are in Russian),
+    // so they are (constructed). The expected levels are the owner-approved proposal; loglevel.c changes after these rows.
+    {"CRASHLOG recordings in flash: 2 (from 1)", 0},                                  // (constructed) a fault record: level 0
+    {"CRASHLOG No.3: uptime 4521330 ms, Hardware failure PC=0x10013AB4", 0},          // (constructed)
+    {"CRASHLOG No.3: uptime 4521330 ms, hang / watchdog PC=0x10013AB4", 0},           // (constructed)
+    {"CRASHLOG: no records", 0},                                                      // (constructed)
+    {"BOOT is empty.", 1},                                                            // (constructed) boot script at start
+    {"BOOT 0: ledcolor 0 255 0", 1},                                                  // (constructed)
+    {"BOOT executes 3 strings", 1},                                                   // (constructed)
+    {"BOOT in flash 4 strings", 1},                                                   // was default-deny (2): now an event
+    {"BOOT: no script in flash", 1},                                                  // (constructed)
+    {"MARK A2DP AAC: decoder did not start (0)", 0},                                  // (constructed) a fault: level 0 (lead decision, IPICO-187)
+    {"MARK A2DP AAC: Endpoint not created", 0},                                       // (constructed) a fault: level 0 (lead decision, IPICO-187)
+    {"USB TX QUEUE FULL, report dropped", 0},                                         // (constructed) a fault: level 0 (IPICO-187)
+    {"USB HID class request 01 not supported -> STALL", 1},                           // (constructed) an event: level 1 (IPICO-187)
+    {"MARK A2DP AAC: decoder did not start, disconnecting; next is SBC", 0},          // (constructed) a fault: level 0 (IPICO-187)
+    {"MARK A2DP codec selection: AAC phone parameters are not suitable, use SBC", 0},  // (constructed) a fault: level 0 (IPICO-187)
+    {"MARK A2DP codec selection: phone does not have a suitable endpoint", 0},       // (constructed) a fault: level 0 (IPICO-187)
+    {"MARK BT no AMS service on iPhone", 0},                                          // (constructed) a fault: level 0 (IPICO-187)
+    {"A2DP stream=start codec=AAC AAC_ offered=1 cid=0x0041 44100 Hz channels=2 packets=120 bytes=38400 pcm-blocks=40", 1},  // (constructed)
+    {"BT state=3 con=yes ams=yes autoplay=0 updates=6 index=0 log_mac=yes subscription=1 sent-to-log=6058", 1},             // (constructed)
 };
 
 #define N_TABLE ((int)(sizeof table / sizeof table[0]))
