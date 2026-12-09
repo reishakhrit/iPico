@@ -4,7 +4,7 @@
 
 *The radio display in iPod mode. The title line shows "Spotify", the title the Spotify app sends during an advertisement, not a track name.*
 
-iPico is a do-it-yourself box for the MINI Countryman R60 (2012) with the MINI Boost CD radio. It plays your iPhone's music through the AUX input of the car, shows the track names on the radio display, and works with the steering wheel buttons. The box is built from a Raspberry Pi Pico 2 W and a small audio board, connected with two cables.
+iPico is a do-it-yourself box for the MINI Countryman R60 (2012) with the MINI Boost CD radio. It plays your iPhone's music over Bluetooth through the AUX input of the car, shows the track names on the radio display, and works with the steering wheel buttons. The box is built from a Raspberry Pi Pico 2 W and a small audio board, connected with two cables.
 
 As far as the author knows, no ready-made device does this. The adapters the author tried either only supplied power or were plain receivers, so the author built one. The project is open, so that other owners of the same car can build it, check it and improve it.
 
@@ -36,7 +36,7 @@ The full history is in [docs/HISTORY.md](docs/HISTORY.md).
 
 - Works with an iPhone only.
 - Phone calls stay on the phone. The box plays music only.
-- Tested with one MINI Countryman R60 (2012) with the MINI Boost CD radio, and one iPhone.
+- Tested with one MINI Countryman R60 (2012) and one iPhone. The radio is a MINI Boost CD (BMW part number 6512 3456762-01), a unit that came from North America; whether the part number of the European unit is different is not known. Other radios of the same family should work the same way; this was not tested.
 
 ## Read more
 
@@ -50,4 +50,4 @@ The full history is in [docs/HISTORY.md](docs/HISTORY.md).
 
 ## License
 
-The code and documents written for this project are released under the MIT License. See [LICENSE](LICENSE). The firmware also contains third-party code under other licenses, including the Raspberry Pi SDK, the Bluetooth stack and the FFmpeg audio decoder. They are listed, with their license texts, in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+The code and documents written for this project are released under the MIT License. See [LICENSE](LICENSE). The firmware also contains third-party code under other licenses, including the Raspberry Pi Pico SDK, the Bluetooth stack and the FFmpeg audio decoder. They are listed, with their license texts, in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
