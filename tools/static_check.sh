@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Static analysis of the host-compilable firmware sources (IPICO-168). Report only: changes nothing, exit code 0
-# unless a tool cannot run at all. Findings are reported on stdout; they become Bugs in Jira (not fixed here).
+# Static analysis of the host-compilable firmware sources (IPICO-168). Report only: changes nothing and always
+# exits 0, also when findings are reported (the count is printed at the end). Findings are reported on stdout;
+# a finding becomes a Bug in Jira after triage (not fixed here).
 #
 #   bash tools/static_check.sh            # all checks that are installed
 #
