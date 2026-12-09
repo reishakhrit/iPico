@@ -30,18 +30,7 @@ HEADER = ["file", "line", "call", "level", "rule", "text"]
 EXPECTED_HEADER = ["file", "line", "call", "format", "example", "level", "note"]
 ROWS_ON_MASTER = 294  # rows: 285 call sites, nine of them with two branches (a conditional format)
 CALL_SITES = 285
-EXPECTED_DEFAULT = {
-    ("firmware/probe/a2dp.c", "650"),
-    ("firmware/probe/bt.c", "718"),
-    ("firmware/probe/console.c", "139"),
-    ("firmware/probe/console.c", "140"),
-    ("firmware/probe/console.c", "449"),
-    ("firmware/probe/console.c", "454"),
-    ("firmware/probe/console.c", "455"),
-    ("firmware/probe/rec.c", "242"),
-    ("firmware/probe/rec.c", "247"),
-    ("firmware/probe/rec.c", "253"),
-}  # the ten default-deny lines of the current loglevel.c; IPICO-187 empties this set
+EXPECTED_DEFAULT = set()  # IPICO-187: no line is default-deny any more (was ten: rec.c, console.c, a2dp.c, bt.c)
 EXPECTED_DYNAMIC = 4  # the five log_line("%s") sites minus audio_out.c:99 (anomaly line, fixed example)
 
 DRIVER = r"""
@@ -131,7 +120,7 @@ def check_all(rows, formats, exe):
     check(all(r[3] in ("0", "1", "2") for r in body), "every level is 0, 1 or 2")
     default2 = {(r[0], r[1]) for r in body if r[4] == "default" and r[3] == "2"}
     check(default2 == EXPECTED_DEFAULT,
-          "default-deny rows are the ten listed. Extra: %s. Missing: %s"
+          "default-deny rows are none. Extra: %s. Missing: %s"
           % (sorted(default2 - EXPECTED_DEFAULT), sorted(EXPECTED_DEFAULT - default2)))
     check(sum(1 for r in body if r[4] == "dynamic") == 5, "five dynamic rows in the tool's table")
 
