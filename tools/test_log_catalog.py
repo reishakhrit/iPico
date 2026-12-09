@@ -2,7 +2,7 @@
 """Test for tools/log_catalog.py and the expected levels of the firmware log lines (IPICO-165).
 
 Checks, on the project tree:
-  - the TSV written by log_catalog.py --tsv: header file, line, call, level, rule, text; 276 rows; levels 0..2;
+  - the TSV written by log_catalog.py --tsv: header file, line, call, level, rule, text; 294 rows; levels 0..2;
     the default-deny rows (no rule of loglevel.c matches) are exactly the ten in EXPECTED_DEFAULT;
   - log_catalog.py --formats: 276 call sites, four columns (file, line, call, format);
   - firmware/probe/tests/log_catalog_expected.tsv (the expected table, reviewed by hand):
@@ -28,7 +28,8 @@ EXPECTED = os.path.join(PROBE, "tests", "log_catalog_expected.tsv")
 
 HEADER = ["file", "line", "call", "level", "rule", "text"]
 EXPECTED_HEADER = ["file", "line", "call", "format", "example", "level", "note"]
-ROWS_ON_MASTER = 276
+ROWS_ON_MASTER = 294  # rows: 285 call sites, nine of them with two branches (a conditional format)
+CALL_SITES = 285
 EXPECTED_DEFAULT = {
     ("firmware/probe/a2dp.c", "650"),
     ("firmware/probe/bt.c", "718"),
@@ -40,7 +41,7 @@ EXPECTED_DEFAULT = {
     ("firmware/probe/rec.c", "242"),
     ("firmware/probe/rec.c", "247"),
     ("firmware/probe/rec.c", "253"),
-}
+}  # the ten default-deny lines of the current loglevel.c; IPICO-187 empties this set
 EXPECTED_DYNAMIC = 4  # the five log_line("%s") sites minus audio_out.c:99 (anomaly line, fixed example)
 
 DRIVER = r"""
@@ -88,6 +89,21 @@ def build_levels_driver(tmp):
     return exe
 
 
+def count_call_sites():
+    import glob
+    import re
+    n = 0
+    for path in glob.glob(os.path.join(PROBE, "*.c")):
+        with open(path, encoding="utf-8", errors="replace") as f:
+            src = f.read()
+        for m in re.finditer(r'(?<![A-Za-z_])log_line\s*\(|ctx->log\s*\(', src):
+            before = src[max(0, m.start() - 12):m.start()]
+            if before.endswith("void ") or before.endswith("int "):
+                continue  # declaration
+            n += 1
+    return n
+
+
 def summary():
     print("%d check(s), %d failed" % (checks, failures))
     return 1 if failures else 0
@@ -120,9 +136,12 @@ def check_all(rows, formats, exe):
     check(sum(1 for r in body if r[4] == "dynamic") == 5, "five dynamic rows in the tool's table")
 
     # 2. the format list
+    sites_grep = count_call_sites()
+    check(sites_grep == CALL_SITES, "independent count of log_line( and ctx->log( calls is %d, want %d" % (sites_grep, CALL_SITES))
     check(len(formats) == ROWS_ON_MASTER and all(len(f) == 4 for f in formats),
           "--formats gives %d rows of four columns" % len(formats))
-    sites = {(f[0], f[1]): f[3] for f in formats}
+    sites = {(f[0], f[1]): f[3] for f in formats}  # the last format of a site; used for the line check
+    branches = {(f[0], f[1], f[3]) for f in formats}  # every branch of a conditional format is its own row
 
     # 3. the expected table
     if not os.path.exists(EXPECTED):
@@ -138,8 +157,11 @@ def check_all(rows, formats, exe):
     table_sites = {(r[0], r[1]) for r in erows}
     check(table_sites == set(sites), "the expected table covers the call sites. Not in table: %s; extra: %s"
           % (sorted(set(sites) - table_sites)[:5], sorted(table_sites - set(sites))[:5]))
-    bad_fmt = [(r[0], r[1]) for r in erows if sites.get((r[0], r[1])) != r[3]]
-    check(not bad_fmt, "format column equals the --formats string of its site (differs at %s)" % bad_fmt[:5])
+    bad_fmt = [(r[0], r[1], r[3]) for r in erows if (r[0], r[1], r[3]) not in branches]
+    check(not bad_fmt, "every row's format is a --formats string of its site (not found: %s)" % bad_fmt[:5])
+    rows_by_branch = {(r[0], r[1], r[3]) for r in erows}
+    check(rows_by_branch == branches, "every --formats branch has a row. Missing: %s; extra: %s"
+          % (sorted(branches - rows_by_branch)[:5], sorted(rows_by_branch - branches)[:5]))
     check(all(r[5] in ("0", "1", "2", "dynamic") for r in erows), "every expected level is 0, 1, 2 or dynamic")
     dynamic_rows = [r for r in erows if r[5] == "dynamic"]
     check(len(dynamic_rows) == EXPECTED_DYNAMIC, "dynamic rows: %d, want %d" % (len(dynamic_rows), EXPECTED_DYNAMIC))
