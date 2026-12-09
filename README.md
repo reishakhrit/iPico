@@ -86,10 +86,10 @@ From the repository root:
 ```bash
 source env.sh
 cmake -S firmware/probe -B firmware/probe/build
-make -C firmware/probe/build
+make -C firmware/probe/build probe_uni
 ```
 
-The firmware files are written to `firmware/probe/build/`. The main one is `probe_uni.uf2`. The build was run on macOS. Linux and Windows were not tested.
+The release target is `probe_uni`; its firmware file is written to `firmware/probe/build/probe_uni.uf2`. The build only of this target is needed; building all targets with `make -C firmware/probe/build` fails for the four variant targets. The build was run on macOS. Linux and Windows were not tested.
 
 ### Flash (BOOTSEL)
 
@@ -146,7 +146,7 @@ Set the level with `log level 0|1|2`. The box confirms it with `CMD ok log level
 ### Flight recorder and crash log
 
 - The flight recorder is on by default. It takes the level 1 events before the output filter, so a crash dump keeps the events even when the output level is 0. Its text ring is 16 KB in RAM. The code comment estimates that this holds about 290 seconds of events; this estimate has not been measured on a long drive.
-- The flash crash log keeps the newest 3540 bytes of that text (the code comment estimates about 60 seconds).
+- The flash crash log keeps the newest 3540 bytes of that text. The size is the sector payload (4016 bytes) minus the record header (476 bytes), see `firmware/probe/rec.c`.
 - `rec` prints the recorder. `crashlog` lists the flash records; `crashlog N` shows record N; `crashlog clear` erases them.
 - At every Bluetooth LE subscription the box first prints `LOGLEVEL n`, then a `---- replay of the last 4 KB follows ----` line, and then the replayed history. A replay is not new events.
 
@@ -167,7 +167,7 @@ Type `help` for the full list.
 
 ## Volume
 
-- After the first phone connection since the Pico was powered on, the box adjusts the phone's volume once. It sends the AMS VolUp and VolDown commands to the iPhone until the volume is about 90 % (900 permille). The next command is sent at least 5 seconds after the previous one. The run stops after 24 commands or 2 minutes at most. The car's volume control is not changed.
+- After the first phone connection since the Pico started (after power on, a watchdog reset or a BOOTSEL reset), the box adjusts the phone's volume once. It sends the AMS VolUp and VolDown commands to the iPhone until the volume is about 90 % (900 permille). The next command is sent at least 5 seconds after the previous one. The run stops after 24 commands or 2 minutes at most. The car's volume control is not changed.
 - The adjustment runs again only after the Pico is reset, that is after it loses power, after a watchdog reset, or after a BOOTSEL reset. The flag is in RAM and every reset clears it (`firmware/probe/bt.c`). Changing the phone volume later does not start a new adjustment until the next reset.
 - The box reads the phone's volume over AMS (`AMS_PLAYER_VOLUME`, `firmware/probe/ams.h`); each change is logged as `MARK AMS phone volume=<n> permille`, and `status` prints the last value.
 - A refused command is retried twice; three accepted commands without a change of the volume stop the run. The log shows the start, the steps and the stop reason (`MARK VOL ramp start`, `MARK VOL step`, `MARK VOL ramp stop reason=...`).
