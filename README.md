@@ -86,10 +86,10 @@ From the repository root:
 ```bash
 source env.sh
 cmake -S firmware/probe -B firmware/probe/build
-make -C firmware/probe/build
+make -C firmware/probe/build probe_uni
 ```
 
-The firmware files are written to `firmware/probe/build/`. The main one is `probe_uni.uf2`. The build was run on macOS. Linux and Windows were not tested.
+The release target is `probe_uni`; its firmware file is written to `firmware/probe/build/probe_uni.uf2`. The build only of this target is needed; building all targets with `make -C firmware/probe/build` fails for the four variant targets. The build was run on macOS. Linux and Windows were not tested.
 
 ### Flash (BOOTSEL)
 
