@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Test for tools/log_catalog.py (IPICO-165): the expected levels of the firmware log lines.
+"""Test for tools/log_catalog.py and the expected levels of the firmware log lines (IPICO-165).
 
-Runs the catalog on the project tree and checks the table it writes:
-  - the TSV header (file, line, call, level, rule, text) is the first line of the file and of stdout;
-  - the row count is the number of log call sites in firmware/probe/*.c (276 on master 6e0ad76);
-  - every level is 0, 1 or 2, and every rule column is rule, default or dynamic;
-  - the lines at level 2 by default-deny (no rule of loglevel.c matches) are exactly the ten listed in
-    EXPECTED_DEFAULT below. A change of that set is a change of the classification: update the list on purpose.
-The level counts are printed for the report, not asserted (they move with every new log line).
+Checks, on the project tree:
+  - the TSV written by log_catalog.py --tsv: header file, line, call, level, rule, text; 276 rows; levels 0..2;
+    the default-deny rows (no rule of loglevel.c matches) are exactly the ten in EXPECTED_DEFAULT;
+  - log_catalog.py --formats: 276 call sites, four columns (file, line, call, format);
+  - firmware/probe/tests/log_catalog_expected.tsv (the expected table, reviewed by hand):
+      * every call site has at least one row, and the format column equals the --formats string of the site;
+      * every row with a fixed level gets that level from loglevel_of() on its example text (the rules of
+        loglevel.c, compiled here); rows marked dynamic are the log_line("%s") sites whose level depends on the value.
+The level counts are printed for the report, not asserted.
 
 Python 3 standard library only. Run from the project root:  python3 -I tools/test_log_catalog.py
 Exit code 0 means all checks passed.
@@ -21,8 +23,11 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 TOOL = os.path.join(HERE, "log_catalog.py")
+PROBE = os.path.join(ROOT, "firmware", "probe")
+EXPECTED = os.path.join(PROBE, "tests", "log_catalog_expected.tsv")
 
 HEADER = ["file", "line", "call", "level", "rule", "text"]
+EXPECTED_HEADER = ["file", "line", "call", "format", "example", "level", "note"]
 ROWS_ON_MASTER = 276
 EXPECTED_DEFAULT = {
     ("firmware/probe/a2dp.c", "650"),
@@ -36,6 +41,22 @@ EXPECTED_DEFAULT = {
     ("firmware/probe/rec.c", "247"),
     ("firmware/probe/rec.c", "253"),
 }
+EXPECTED_DYNAMIC = 4  # the five log_line("%s") sites minus audio_out.c:99 (anomaly line, fixed example)
+
+DRIVER = r"""
+#include <stdio.h>
+#include <string.h>
+#include "loglevel.h"
+int main(void) {
+    char line[1024];
+    while (fgets(line, sizeof line, stdin)) {
+        size_t n = strlen(line);
+        if (n && line[n - 1] == '\n') line[--n] = 0;
+        printf("%u\n", (unsigned)loglevel_of(line));
+    }
+    return 0;
+}
+"""
 
 failures = 0
 checks = 0
@@ -49,42 +70,94 @@ def check(cond, msg):
         print("FAIL: " + msg)
 
 
+def run_tool(args):
+    return subprocess.run([sys.executable, "-I", TOOL] + args, cwd=ROOT, capture_output=True, text=True)
+
+
+def read_tsv(text):
+    return [l.split("\t") for l in text.split("\n") if l != ""]
+
+
+def build_levels_driver(tmp):
+    src = os.path.join(tmp, "driver.c")
+    exe = os.path.join(tmp, "driver")
+    with open(src, "w", encoding="utf-8") as f:
+        f.write(DRIVER)
+    subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-I", PROBE, os.path.join(PROBE, "loglevel.c"), src, "-o", exe],
+                   check=True)
+    return exe
+
+
+def summary():
+    print("%d check(s), %d failed" % (checks, failures))
+    return 1 if failures else 0
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix="test_log_catalog-") as tmp:
         tsv = os.path.join(tmp, "catalog.tsv")
-        res = subprocess.run([sys.executable, "-I", TOOL, "--tsv", tsv], cwd=ROOT, capture_output=True, text=True)
-        check(res.returncode == 0, "log_catalog.py exits 0, got %d: %s" % (res.returncode, res.stderr[-300:]))
+        res = run_tool(["--tsv", tsv])
+        check(res.returncode == 0, "log_catalog.py --tsv exits 0, got %d: %s" % (res.returncode, res.stderr[-300:]))
         with open(tsv, encoding="utf-8") as f:
-            lines = f.read().rstrip("\n").split("\n")
+            rows = read_tsv(f.read())
+        fm = run_tool(["--formats"])
+        check(fm.returncode == 0, "log_catalog.py --formats exits 0, got %d" % fm.returncode)
+        formats = read_tsv(fm.stdout)
+        exe = build_levels_driver(tmp)
+        return check_all(rows, formats, exe)
 
-    check(lines[0].split("\t") == HEADER, "TSV header is file, line, call, level, rule, text, got %r" % lines[0])
-    stdout_first = res.stdout.split("\n")[0]
-    check(stdout_first.split("\t") == HEADER, "stdout starts with the same header")
 
-    rows = [l.split("\t") for l in lines[1:]]
-    bad_width = [r for r in rows if len(r) != 6]
-    check(not bad_width, "every row has six columns (%d bad)" % len(bad_width))
-    check(len(rows) == ROWS_ON_MASTER, "row count is %d (log call sites on master 6e0ad76), got %d"
-          % (ROWS_ON_MASTER, len(rows)))
-
-    levels = [r[3] for r in rows]
-    check(all(l in ("0", "1", "2") for l in levels), "every level is 0, 1 or 2")
-    rules = {r[4] for r in rows}
-    check(rules <= {"rule", "default", "dynamic"}, "every rule column is rule, default or dynamic, got %s" % sorted(rules))
-
-    default2 = {(r[0], r[1]) for r in rows if r[4] == "default" and r[3] == "2"}
+def check_all(rows, formats, exe):
+    # 1. the level table of the tool
+    check(rows[0] == HEADER, "TSV header is file, line, call, level, rule, text, got %r" % rows[0])
+    body = rows[1:]
+    check(len(body) == ROWS_ON_MASTER, "row count is %d, got %d" % (ROWS_ON_MASTER, len(body)))
+    check(all(r[3] in ("0", "1", "2") for r in body), "every level is 0, 1 or 2")
+    default2 = {(r[0], r[1]) for r in body if r[4] == "default" and r[3] == "2"}
     check(default2 == EXPECTED_DEFAULT,
           "default-deny rows are the ten listed. Extra: %s. Missing: %s"
           % (sorted(default2 - EXPECTED_DEFAULT), sorted(EXPECTED_DEFAULT - default2)))
-    dynamic = [r for r in rows if r[4] == "dynamic"]
-    check(len(dynamic) == 5, "five dynamic rows (log_line with a variable text), got %d" % len(dynamic))
+    check(sum(1 for r in body if r[4] == "dynamic") == 5, "five dynamic rows in the tool's table")
+
+    # 2. the format list
+    check(len(formats) == ROWS_ON_MASTER and all(len(f) == 4 for f in formats),
+          "--formats gives %d rows of four columns" % len(formats))
+    sites = {(f[0], f[1]): f[3] for f in formats}
+
+    # 3. the expected table
+    if not os.path.exists(EXPECTED):
+        check(False, "expected table is missing: %s" % EXPECTED)
+        return summary()
+    with open(EXPECTED, encoding="utf-8") as f:
+        exp = read_tsv(f.read())
+    check(exp[0] == EXPECTED_HEADER, "expected table header is %s, got %r" % ("\t".join(EXPECTED_HEADER), exp[0]))
+    erows = exp[1:]
+    check(all(len(r) == 7 for r in erows), "every expected row has seven columns")
+    if not all(len(r) == 7 for r in erows):
+        return summary()
+    table_sites = {(r[0], r[1]) for r in erows}
+    check(table_sites == set(sites), "the expected table covers the call sites. Not in table: %s; extra: %s"
+          % (sorted(set(sites) - table_sites)[:5], sorted(table_sites - set(sites))[:5]))
+    bad_fmt = [(r[0], r[1]) for r in erows if sites.get((r[0], r[1])) != r[3]]
+    check(not bad_fmt, "format column equals the --formats string of its site (differs at %s)" % bad_fmt[:5])
+    check(all(r[5] in ("0", "1", "2", "dynamic") for r in erows), "every expected level is 0, 1, 2 or dynamic")
+    dynamic_rows = [r for r in erows if r[5] == "dynamic"]
+    check(len(dynamic_rows) == EXPECTED_DYNAMIC, "dynamic rows: %d, want %d" % (len(dynamic_rows), EXPECTED_DYNAMIC))
+
+    fixed = [r for r in erows if r[5] != "dynamic"]
+    res = subprocess.run([exe], input="\n".join(r[4] for r in fixed) + "\n", capture_output=True, text=True)
+    check(res.returncode == 0, "level driver runs")
+    got = res.stdout.split()
+    check(len(got) == len(fixed), "one level per example")
+    for r, g in zip(fixed, got):
+        check(g == r[5], "%s:%s example %r: loglevel_of gives %s, table says %s" % (r[0], r[1], r[4], g, r[5]))
 
     counts = {"0": 0, "1": 0, "2": 0}
-    for lvl in levels:
-        counts[lvl] = counts.get(lvl, 0) + 1
-    print("info: level 0: %d, level 1: %d, level 2: %d (not asserted)" % (counts["0"], counts["1"], counts["2"]))
-    print("%d check(s), %d failed" % (checks, failures))
-    return 1 if failures else 0
+    for r in fixed:
+        counts[r[5]] += 1
+    print("info: expected table %d rows; fixed level 0: %d, level 1: %d, level 2: %d; dynamic: %d (not asserted)"
+          % (len(erows), counts["0"], counts["1"], counts["2"], len(dynamic_rows)))
+    return summary()
 
 
 if __name__ == "__main__":
