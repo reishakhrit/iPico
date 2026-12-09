@@ -65,8 +65,9 @@ static uint32_t stamp(char *out, uint32_t cap) {
 
 // Identical consecutive decoded iAP lines (the head unit's routine poll) are printed once; a count line follows
 // when a different line comes (IPICO-161). The text is kept without its time stamp.
-static char rep_text[160];
-static uint32_t rep_count;  // identical copies not printed yet
+static char rep_text[160];   // text of the last printed iAP line (without the time stamp)
+static bool rep_have;        // rep_text is valid (the last printed line was an iAP line)
+static uint32_t rep_count;   // identical copies not printed yet
 
 // cap is the size of the buffer line points to (a pointer has no size: sizeof would be 4 here, IPICO-161 review).
 static void emit_line(char *line, size_t cap, uint32_t text, uint32_t m) {
@@ -97,17 +98,19 @@ void log_line(const char *fmt, ...) {
     uint32_t text = n;  // the text starts here; it is NUL-terminated until the line ends are added
     // Collapse only below level 2: at level 2 every line is printed (IPICO-161 decision); a pending count line is flushed first.
     if (strncmp(line + text, "iap", 3) == 0 && loglevel_get() < 2) {
-        if (rep_count && strcmp(line + text, rep_text) == 0) {  // identical routine line: count it, print nothing
+        if (rep_have && strcmp(line + text, rep_text) == 0) {  // identical routine line: count it, print nothing
             rep_count++;
             return;
         }
         flush_repeats();
         strncpy(rep_text, line + text, sizeof(rep_text) - 1);
         rep_text[sizeof(rep_text) - 1] = 0;
+        rep_have = true;  // the first line is printed at once; the next identical ones are counted
         emit_line(line, sizeof(line), text, (uint32_t)m);
         return;
     }
     flush_repeats();
+    rep_have = false;  // any other line ends the run of identical iAP lines
     emit_line(line, sizeof(line), text, (uint32_t)m);
 }
 
