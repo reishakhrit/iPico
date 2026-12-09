@@ -18,10 +18,10 @@ From the repository root:
 ```bash
 source env.sh
 cmake -S firmware/probe -B firmware/probe/build
-make -C firmware/probe/build probe_uni
+make -C firmware/probe/build
 ```
 
-Build the release target `probe_uni` only. The firmware file is written to `firmware/probe/build/probe_uni.uf2`. Building all targets with `make -C firmware/probe/build` fails for four variant targets.
+The build makes the release firmware `probe_uni`. The firmware file is written to `firmware/probe/build/probe_uni.uf2`.
 
 The build reads two paths from `env.sh`: `PICO_SDK_PATH` and `PICO_TOOLCHAIN_PATH`. Change them if your folders are different.
 
