@@ -12,7 +12,7 @@ SHA-256 of `ipico-1.0.uf2`: (filled in at the release)
 
 ## What it does
 
-These functions were checked in one car with one radio and one iPhone.
+Track names, the steering wheel buttons and the sound were checked in one car with one radio and one iPhone. The volume adjustment is covered by tests on a computer; its check in the car is not recorded yet.
 
 - Shows the artist, album and track names of the iPhone on the radio display.
 - Next, previous and play/pause work from the steering wheel and from the radio.
