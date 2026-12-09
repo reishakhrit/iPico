@@ -63,4 +63,10 @@ if python3 -I tools/test_log_tools.py > $OUT/test_log_tools.log 2>&1; then
 else
   echo "FAIL  test_log_tools"; head -20 $OUT/test_log_tools.log; fail=1
 fi
+# Expected log levels of the firmware log lines (IPICO-165): tools/log_catalog.py on the project tree.
+if python3 -I tools/test_log_catalog.py > $OUT/test_log_catalog.log 2>&1; then
+  echo "OK    test_log_catalog ($(grep -c . $OUT/test_log_catalog.log) output lines)"
+else
+  echo "FAIL  test_log_catalog"; head -20 $OUT/test_log_catalog.log; fail=1
+fi
 exit $fail
