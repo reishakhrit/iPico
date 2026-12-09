@@ -2,8 +2,8 @@
 // filter, the collapse of repeated iap lines (not at level 2), the level header and the replay marker at a BLE subscription,
 // the slicing of BLE reads, a lagging BLE client, quiet mode, injected bytes, trace lines, long lines, UART back pressure
 // and overflow. The hardware is in tests/stubs (UART, GPIO, clock, interrupts); no firmware file is changed.
-// cc -std=c11 -Wall -Wextra -I firmware/probe -I firmware/probe/tests/stubs firmware/probe/log.c firmware/probe/loglevel.c \
-//    firmware/probe/logline.c firmware/probe/tests/test_log.c -o /tmp/test_log
+// Build: tools/run_tests.sh (the sources are log.c, loglevel.c, logline.c; the include paths are firmware/probe and
+// firmware/probe/tests/stubs).
 #include <stdarg.h>
 #include <stdbool.h>
 #include <stdint.h>
