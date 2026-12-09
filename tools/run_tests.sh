@@ -56,4 +56,10 @@ if python3 tools/test_blelog_name.py > $OUT/test_blelog_name.log 2>&1; then
 else
   echo "FAIL  test_blelog_name"; head -20 $OUT/test_blelog_name.log; fail=1
 fi
+# Host tools against the real log formats (IPICO-167): music_bridge, iap_decode, probe_sweep, radio_play, stat_summary.
+if python3 -I tools/test_log_tools.py > $OUT/test_log_tools.log 2>&1; then
+  echo "OK    test_log_tools ($(grep -c . $OUT/test_log_tools.log) output lines)"
+else
+  echo "FAIL  test_log_tools"; head -20 $OUT/test_log_tools.log; fail=1
+fi
 exit $fail
