@@ -167,11 +167,13 @@ Type `help` for the full list.
 
 ## Volume
 
-- The box does not control the phone's volume and does not change it. Over AMS (Apple Media Service) the firmware subscribes to the phone's Player Volume (`AMS_PLAYER_VOLUME` in `firmware/probe/ams.h`, `firmware/probe/ams.c`) and logs each change as `MARK AMS phone volume=<n> permille`; `status` shows the last value. AVRCP is not enabled (`MAX_NR_AVRCP_CONNECTIONS 0`).
-- Whether iOS really reports the value is still being checked on a real phone. This is not verified yet.
-- The box sends the audio it receives, so a very low volume on the iPhone gives very little sound. Set the iPhone volume to about 70-80 % before you connect, and use the car's volume control. The 70-80 % figure is a team recommendation that has not been tested in the car. Whether the iPhone also attenuates the Bluetooth stream itself is not verified.
-- Console `vol 0..100` sets the box's own software gain (`audio_out_set_volume` in `firmware/probe/audio_out.c`). 100 is unchanged and is the default. Values above 100 are limited to 100. `vol` needs a value.
-- `vol auto on|off` (default off) raises the level when the phone volume is low. The gain is the reference level divided by the phone volume, up to 4x (`firmware/probe/audio_out.c`, `firmware/probe/gain.c`). A raised gain can make loud passages clip: the samples are limited to the 16-bit range (saturation, not wrap-around; `scale_word` in `firmware/probe/audio_ring.c`). The reference level is a placeholder (`MAKEUP_REF_PERMILLE` 800): 80 % or 100 % is still to be decided.
+- After the first phone connection since the Pico was powered on, the box adjusts the phone's volume once. It sends the AMS VolUp and VolDown commands to the iPhone until the volume is about 90 % (900 permille). The next command is sent at least 5 seconds after the previous one. The run stops after 24 commands or 2 minutes at most. The car's volume control is not changed.
+- The adjustment runs again only after the Pico is reset, that is after it loses power, after a watchdog reset, or after a BOOTSEL reset. The code clears its once-per-session flag at every reset (`firmware/probe/bt.c`). Changing the phone volume later does not start a new adjustment until the next reset.
+- The box reads the phone's volume over AMS (`AMS_PLAYER_VOLUME`, `firmware/probe/ams.h`); each change is logged as `MARK AMS phone volume=<n> permille`, and `status` prints the last value.
+- A refused command is retried twice; three accepted commands without a change of the volume stop the run. The log shows the start, the steps and the stop reason (`MARK VOL ramp start`, `MARK VOL step`, `MARK VOL ramp stop reason=...`).
+- AVRCP is off in the release image (`PROBE_AVRCP_ABSVOL` 0; `MAX_NR_AVRCP_CONNECTIONS` 0 in `firmware/probe/btstack_config.h`).
+- Console `vol 0..100` sets the box's own software gain (100 is unchanged, the default). It does not change the phone's volume. `vol auto` is not in this build.
+- Not verified yet: whether the iPhone reports and follows these commands on the release candidate in a car, and whether the 90 % level is reached there. The 90 % target and the 5 seconds were chosen by the team and are not yet measured in the car.
 
 ## Tests
 
