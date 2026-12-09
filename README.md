@@ -146,7 +146,7 @@ Set the level with `log level 0|1|2`. The box confirms it with `CMD ok log level
 ### Flight recorder and crash log
 
 - The flight recorder is on by default. It takes the level 1 events before the output filter, so a crash dump keeps the events even when the output level is 0. Its text ring is 16 KB in RAM. The code comment estimates that this holds about 290 seconds of events; this estimate has not been measured on a long drive.
-- The flash crash log keeps the newest 3540 bytes of that text (the code comment estimates about 60 seconds).
+- The flash crash log keeps the newest 3540 bytes of that text. The size is the sector payload (4016 bytes) minus the record header (476 bytes), see `firmware/probe/rec.c`.
 - `rec` prints the recorder. `crashlog` lists the flash records; `crashlog N` shows record N; `crashlog clear` erases them.
 - At every Bluetooth LE subscription the box first prints `LOGLEVEL n`, then a `---- replay of the last 4 KB follows ----` line, and then the replayed history. A replay is not new events.
 
