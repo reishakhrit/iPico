@@ -168,11 +168,11 @@ Type `help` for the full list.
 ## Volume
 
 - After the first phone connection since the Pico was powered on, the box adjusts the phone's volume once. It sends the AMS VolUp and VolDown commands to the iPhone until the volume is about 90 % (900 permille). The next command is sent at least 5 seconds after the previous one. The run stops after 24 commands or 2 minutes at most. The car's volume control is not changed.
-- The adjustment runs again only after the Pico is reset, that is after it loses power, after a watchdog reset, or after a BOOTSEL reset. The code clears its once-per-session flag at every reset (`firmware/probe/bt.c`). Changing the phone volume later does not start a new adjustment until the next reset.
+- The adjustment runs again only after the Pico is reset, that is after it loses power, after a watchdog reset, or after a BOOTSEL reset. The flag is in RAM and every reset clears it (`firmware/probe/bt.c`). Changing the phone volume later does not start a new adjustment until the next reset.
 - The box reads the phone's volume over AMS (`AMS_PLAYER_VOLUME`, `firmware/probe/ams.h`); each change is logged as `MARK AMS phone volume=<n> permille`, and `status` prints the last value.
 - A refused command is retried twice; three accepted commands without a change of the volume stop the run. The log shows the start, the steps and the stop reason (`MARK VOL ramp start`, `MARK VOL step`, `MARK VOL ramp stop reason=...`).
 - AVRCP is off in the release image (`PROBE_AVRCP_ABSVOL` 0; `MAX_NR_AVRCP_CONNECTIONS` 0 in `firmware/probe/btstack_config.h`).
-- Console `vol 0..100` sets the box's own software gain (100 is unchanged, the default). It does not change the phone's volume. `vol auto` is not in this build.
+- Console `vol 0..100` sets the box's own software gain (100 is unchanged, the default). It does not change the phone's volume. `vol auto` is not in the 1.0-rc1 build (PROBE_MAKEUP_GAIN=0).
 - Not verified yet: whether the iPhone reports and follows these commands on the release candidate in a car, and whether the 90 % level is reached there. The 90 % target and the 5 seconds were chosen by the team and are not yet measured in the car.
 
 ## Tests
