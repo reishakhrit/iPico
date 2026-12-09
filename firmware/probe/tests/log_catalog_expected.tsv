@@ -7,6 +7,8 @@ firmware/probe/a2dp.c	73	log_line	MARK AVRCP phone notification event %u %s (sta
 firmware/probe/a2dp.c	78	log_line	MARK AVRCP target event 0x%02X	MARK AVRCP target event 0x0	1	
 firmware/probe/a2dp.c	101	log_line	TRACE AVDTP %s cid=0x%04X %s signal=%u: %s	TRACE AVDTP x cid=0x0 x signal=0: x	2	
 firmware/probe/a2dp.c	242	log_line	AACDBG packet %lu bytes, frame %lu bytes, decoder response %d, header: %02X %02X %02X %02X %02X %02X %02X %02X | %02X %02X %02X %02X %02X %02X %02X %02X	AACDBG packet 0 bytes, frame 0 bytes, decoder response 0, header: 0 0 0 0 0 0 0 0 | 0 0 0 0 0 0 0 0	2	
+firmware/probe/a2dp.c	280	log_line	MARK A2DP AAC offered to phone (seid %u)	MARK A2DP AAC offered to phone (seid 0)	1	IPICO-165 fix: conditional format, one branch (level by the rules of loglevel.c on master)
+firmware/probe/a2dp.c	280	log_line	MARK A2DP AAC: Endpoint not created	MARK A2DP AAC: Endpoint not created	1	level 1 by the MARK rule today; the lead decided level 0, IPICO-187 changes it
 firmware/probe/a2dp.c	285	log_line	MARK A2DP AAC disabled: phone is offered SBC only	MARK A2DP AAC disabled: phone is offered SBC only	1	
 firmware/probe/a2dp.c	294	log_line	MARK A2DP reset to AAC (label 0x%lX): only SBC until power is turned off	MARK A2DP reset to AAC (label 0x0): only SBC until power is turned off	1	
 firmware/probe/a2dp.c	317	log_line	MARK A2DP AAC switch %s: disconnecting, the phone will reconnect by itself	MARK A2DP AAC switch x: disconnecting, the phone will reconnect by itself	1	
@@ -23,6 +25,8 @@ firmware/probe/a2dp.c	462	log_line	MARK A2DP connection failed, status 0x%02X	MA
 firmware/probe/a2dp.c	465	log_line	ERROR AAC: phone refused the specified parameters (status 0x%02X); SBC is not enabled: explicit AAC mode	ERROR AAC: phone refused the specified parameters (status 0x0); SBC is not enabled: explicit AAC mode	0	
 firmware/probe/a2dp.c	468	log_line	MARK A2DP AAC rejected by phone: fallback to SBC	MARK A2DP AAC rejected by phone: fallback to SBC	0	
 firmware/probe/a2dp.c	475	log_line	MARK A2DP phone connection established (cid 0x%04X)	MARK A2DP phone connection established (cid 0x0)	1	
+firmware/probe/a2dp.c	483	log_line	MARK A2DP AAC: decoder started, memory %lu bytes	MARK A2DP AAC: decoder started, memory 0 bytes	1	IPICO-165 fix: conditional format, one branch (level by the rules of loglevel.c on master)
+firmware/probe/a2dp.c	483	log_line	MARK A2DP AAC: decoder did not start (%lu)	MARK A2DP AAC: decoder did not start (0)	1	level 1 by the MARK rule today; the lead decided level 0, IPICO-187 changes it
 firmware/probe/a2dp.c	488	log_line	ERROR AAC: decoder did not start, connection dropped; SBC is not enabled: explicit AAC mode	ERROR AAC: decoder did not start, connection dropped; SBC is not enabled: explicit AAC mode	0	
 firmware/probe/a2dp.c	491	log_line	MARK A2DP AAC: decoder did not start, disconnecting; next is SBC	MARK A2DP AAC: decoder did not start, disconnecting; next is SBC	1	
 firmware/probe/a2dp.c	503	log_line	MARK A2DP stream started	MARK A2DP stream started	1	
@@ -35,7 +39,7 @@ firmware/probe/a2dp.c	566	log_line	MARK A2DP authentication Classic: status 0x%0
 firmware/probe/a2dp.c	585	log_line	MARK A2DP error: no SBC endpoint	MARK A2DP error: no SBC endpoint	0	
 firmware/probe/a2dp.c	615	log_line	MARK A2DP sink is configured with the name "%s", class 0x%06X	MARK A2DP sink is configured with the name "x", class 0x0	1	
 firmware/probe/a2dp.c	646	log_line	MARK A2DP Autoconnection to %s: status 0x%02X (attempt %lu)	MARK A2DP Autoconnection to x: status 0x0 (attempt 0)	1	
-firmware/probe/a2dp.c	650	log_line	A2DP stream=%s codec=%s AAC_ offered=%d cid=0x%04X %lu Hz channels=%u packets=%lu bytes=%lu pcm-blocks=%lu	A2DP stream=x codec=x AAC_ offered=0 cid=0x0 0 Hz channels=0 packets=0 bytes=0 pcm-blocks=0	2	IPICO-187: expected to change when the rule lands
+firmware/probe/a2dp.c	650	log_line	A2DP stream=%s codec=%s AAC_ offered=%d cid=0x%04X %lu Hz channels=%u packets=%lu bytes=%lu pcm-blocks=%lu	A2DP stream=x codec=x AAC_ offered=0 cid=0x0 0 Hz channels=0 packets=0 bytes=0 pcm-blocks=0	2	default-deny today (level 2); IPICO-187 changes it
 firmware/probe/a2dp.c	675	log_line	STAT summary 60 s: packets=%lu lost=%lu pauses>50 ms=%lu longest-gap=%lu ms underruns=%lu overruns=%lu frames-lost=%lu	STAT summary 60 s: packets=0 lost=0 pauses>50 ms=0 longest-gap=0 ms underruns=0 overruns=0 frames-lost=0	1	
 firmware/probe/a2dp.c	684	log_line	STAT radio (%s): packets=%lu (%.1f/s) lost=%lu interval-us avg=%lu max=%lu pauses>50 ms=%lu frames per packet=%.1f bytes per s=%lu	STAT radio (x): packets=0 (0.0/s) lost=0 interval-us avg=0 max=0 pauses>50 ms=0 frames per packet=0.0 bytes per s=0	2	
 firmware/probe/a2dp.c	688	log_line	STAT total since stream start (%lu s): packets=%lu lost=%lu (%.3f%%) pauses>50 ms=%lu longest-pause=%lu ms	STAT total since stream start (0 s): packets=0 lost=0 (0.0%) pauses>50 ms=0 longest-pause=0 ms	2	
@@ -68,11 +72,16 @@ firmware/probe/audio_out.c	310	log_line	STAT ring: level=[%ld..%ld] adjustment=%
 firmware/probe/bt.c	113	log_line	MARK BT 0x%04X connection: log (phone already found)	MARK BT 0x0 connection: log (phone already found)	1	
 firmware/probe/bt.c	168	log_line	MARK VOL ramp start value=%ld target=%ld	MARK VOL ramp start value=0 target=0	1	
 firmware/probe/bt.c	170	log_line	MARK VOL baseline value=%ld fallback=%d	MARK VOL baseline value=0 fallback=0	1	
+firmware/probe/bt.c	170	log_line	MARK VOL baseline value=%ld fallback=%d	MARK VOL baseline value=500 fallback=0	1	measured baseline
+firmware/probe/bt.c	170	log_line	MARK VOL baseline value=%ld fallback=%d	MARK VOL baseline value=500 fallback=1	0	fallback baseline is a fault
 firmware/probe/bt.c	172	log_line	MARK VOL step %s from=%ld to=%ld dt-ms=%lu step=%ld	MARK VOL step x from=0 to=0 dt-ms=0 step=0	1	
 firmware/probe/bt.c	180	log_line	MARK VOL ramp stop reason=%s value=%ld steps=%lu	MARK VOL ramp stop reason=x value=0 steps=0	0	
+firmware/probe/bt.c	180	log_line	MARK VOL ramp stop reason=%s value=%ld steps=%lu	MARK VOL ramp stop reason=done value=900 steps=5	1	done is an event
+firmware/probe/bt.c	180	log_line	MARK VOL ramp stop reason=%s value=%ld steps=%lu	MARK VOL ramp stop reason=budget value=800 steps=24	0	any other stop reason is a fault
 firmware/probe/bt.c	205	log_line	MARK BT autoplay: Play (iPod mode enabled)	MARK BT autoplay: Play (iPod mode enabled)	1	
 firmware/probe/bt.c	244	log_line	MARK AMS phone volume=%d permille	MARK AMS phone volume=0 permille	1	
 firmware/probe/bt.c	247	log_line	MARK BT AMS %u/%u%s "%s"	MARK BT AMS 0/0x "x"	1	
+firmware/probe/bt.c	247	log_line	MARK BT AMS %u/%u%s "%s"	MARK BT AMS 2/2 "failed love"	1	a failure word inside quotes is data (golden test)
 firmware/probe/bt.c	295	log_line	MARK BT GATT query error 0x%02X in step %d	MARK BT GATT query error 0x0 in step 0	0	
 firmware/probe/bt.c	332	log_line	MARK BT AMS Available commands (%u): %s	MARK BT AMS Available commands (0): x	1	
 firmware/probe/bt.c	362	log_line	MARK BT no AMS service on iPhone	MARK BT no AMS service on iPhone	1	
@@ -80,6 +89,8 @@ firmware/probe/bt.c	369	log_line	MARK BT AMS characteristics: %s%s%s	MARK BT AMS
 firmware/probe/bt.c	379	log_line	MARK BT AMS is connected: names and buttons work	MARK BT AMS is connected: names and buttons work	1	
 firmware/probe/bt.c	388	log_line	MARK BT AMS response to %d (%s): ATT status 0x%02X%s	MARK BT AMS response to 0 (x): ATT status 0x0x	1	
 firmware/probe/bt.c	392	log_line	MARK BT ATT status 0x%02X	MARK BT ATT status 0x0	0	
+firmware/probe/bt.c	392	log_line	MARK BT ATT status 0x%02X	MARK BT ATT status 0x00	1	0x00 is an accepted write
+firmware/probe/bt.c	392	log_line	MARK BT ATT status 0x%02X	MARK BT ATT status 0x0E	0	any other ATT status is a refusal
 firmware/probe/bt.c	410	log_line	MARK BT on, address %s, advertised as "%s"	MARK BT on, address x, advertised as "x"	1	
 firmware/probe/bt.c	421	log_line	MARK BT 0x%04X connection: log (phone is already connected)	MARK BT 0x0 connection: log (phone is already connected)	1	
 firmware/probe/bt.c	426	log_line	MARK BT 0x%04X connection: waiting for encryption or log subscription	MARK BT 0x0 connection: waiting for encryption or log subscription	1	
@@ -100,12 +111,12 @@ firmware/probe/bt.c	620	log_line	MARK BT command to phone %u	MARK BT command to 
 firmware/probe/bt.c	622	log_line	MARK VOL command write failed (cmd %u): counted as refused	MARK VOL command write failed (cmd 0): counted as refused	0	
 firmware/probe/bt.c	667	log_line	MARK VOL ramp skipped reason=%s	MARK VOL ramp skipped reason=x	1	
 firmware/probe/bt.c	692	log_line	MARK EXT deferred title requests sent: mask=0x%02lX title="%s" artist="%s"	MARK EXT deferred title requests sent: mask=0x0 title="x" artist="x"	1	
-firmware/probe/bt.c	718	log_line	BT state=%d con=%s ams=%s autoplay=%d updates=%lu index=%lu log_mac=%s subscription=%d sent-to-log=%lu	BT state=0 con=x ams=x autoplay=0 updates=0 index=0 log_mac=x subscription=0 sent-to-log=0	2	IPICO-187: expected to change when the rule lands
+firmware/probe/bt.c	718	log_line	BT state=%d con=%s ams=%s autoplay=%d updates=%lu index=%lu log_mac=%s subscription=%d sent-to-log=%lu	BT state=0 con=x ams=x autoplay=0 updates=0 index=0 log_mac=x subscription=0 sent-to-log=0	2	default-deny today (level 2); IPICO-187 changes it
 firmware/probe/bt.c	728	log_line	MARK BT pairing erased	MARK BT pairing erased	1	
 firmware/probe/console.c	80	log_line	HELP general: status | mode ipod|pl2303|combo | reconnect [ms] | bootsel | quiet on|off | respond on|off	HELP general: status | mode ipod|pl2303|combo | reconnect [ms] | bootsel | quiet on|off | respond on|off	0	
 firmware/probe/console.c	81	log_line	HELP Bluetooth Log: tools/blelog.py on Mac connects to MINI iPod (Nordic UART service); lines typed there are the same commands	HELP Bluetooth Log: tools/blelog.py on Mac connects to MINI iPod (Nordic UART service); lines typed there are the same commands	0	
 firmware/probe/console.c	82	log_line	HELP sound: aactest (diagnosis of decoder AAC) | codec (SBC/AAC now) | aac on|off (offer AAC; for comparison with SBC) | audio (state) | pins (I2S pin check) | pat <hex>|off (ring = constant word)	HELP sound: aactest (diagnosis of decoder AAC) | codec (SBC/AAC now) | aac on|off (offer AAC; for comparison with SBC) | audio (state) | pins (I2S pin check) | pat <hex>|off (ring = constant word)	0	
-firmware/probe/console.c	83	log_line	HELP sound (cont.): tone <Hz>|0 (test: sine into I2S without Bluetooth) | vol <0..100>	HELP sound (cont.): tone <Hz>|0 (test: sine into I2S without Bluetooth) | vol <0..100>	0	
+firmware/probe/console.c	83	log_line	HELP sound (cont.): tone <Hz>|0 (test: sine into I2S without Bluetooth) | vol <0..100> | amp 0|1|z (GP22 of the Audio Pack board by hand; z — release)	HELP sound (cont.): tone <Hz>|0 (test: sine into I2S without Bluetooth) | vol <0..100> | amp 0|1|z (GP22 of the Audio Pack board by hand; z — release)	0	IPICO-165 fix: conditional format, one branch (level by the rules of loglevel.c on master)
 firmware/probe/console.c	84	log_line	HELP log: log level 0|1|2 (0 car, default; 1 extended info; 2 debug: STAT, alive, USB dumps)	HELP log: log level 0|1|2 (0 car, default; 1 extended info; 2 debug: STAT, alive, USB dumps)	0	
 firmware/probe/console.c	85	log_line	HELP diagnostics: rec [on|off|test fault|hang] (recorder) | crashlog [N|clear] (flash log of failures) | adjfreeze off|<ppm> (freeze frequency adjustment, for ADJ-0)	HELP diagnostics: rec [on|off|test fault|hang] (recorder) | crashlog [N|clear] (flash log of failures) | adjfreeze off|<ppm> (freeze frequency adjustment, for ADJ-0)	0	
 firmware/probe/console.c	86	log_line	HELP bt: bt [status] | bt forget | bt autoplay on|off | bt cmd <0 play,1 pause,2 toggle,3 next,4 prev>;  iAP: mini on|off | meta [field value] | poke on|off | id | send <hex lingo cmd …> | raw <hex bytes as is>	HELP bt: bt [status] | bt forget | bt autoplay on|off | bt cmd <0 play,1 pause,2 toggle,3 next,4 prev>;  iAP: mini on|off | meta [field value] | poke on|off | id | send <hex lingo cmd …> | raw <hex bytes as is>	0	
@@ -123,11 +134,21 @@ firmware/probe/console.c	112	log_line	STATUS phone volume=%d permille	STATUS pho
 firmware/probe/console.c	118	log_line	RULE: no rules	RULE: no rules	0	
 firmware/probe/console.c	120	log_line	RULE %s	RULE x	0	
 firmware/probe/console.c	123	log_line	CMD ok rules removed	CMD ok rules removed	0	
+firmware/probe/console.c	125	log_line	CMD ok rule deleted	CMD ok rule deleted	0	IPICO-165 fix: conditional format, one branch (level by the rules of loglevel.c on master)
+firmware/probe/console.c	125	log_line	CMD error: There is no such rule	CMD error: There is no such rule	0	IPICO-165 fix: conditional format, one branch (level by the rules of loglevel.c on master)
 firmware/probe/console.c	129	log_line	CMD error: rule: %s	CMD error: rule: x	0	
 firmware/probe/console.c	130	log_line	CMD ok rule %d	CMD ok rule 0	0	
-firmware/probe/console.c	139	log_line	BOOT is empty.	BOOT is empty.	2	IPICO-187: expected to change when the rule lands
-firmware/probe/console.c	140	log_line	BOOT %d: %s	BOOT 0: x	2	IPICO-187: expected to change when the rule lands
+firmware/probe/console.c	136	log_line	CMD ok boot add (RAM; boot save in flash)	CMD ok boot add (RAM; boot save in flash)	0	IPICO-165 fix: conditional format, one branch (level by the rules of loglevel.c on master)
+firmware/probe/console.c	136	log_line	CMD error: boot add - no space or long line	CMD error: boot add - no space or long line	0	IPICO-165 fix: conditional format, one branch (level by the rules of loglevel.c on master)
+firmware/probe/console.c	139	log_line	BOOT is empty.	BOOT is empty.	2	default-deny today (level 2); IPICO-187 changes it
+firmware/probe/console.c	140	log_line	BOOT %d: %s	BOOT 0: x	2	default-deny today (level 2); IPICO-187 changes it
+firmware/probe/console.c	142	log_line	CMD ok boot del	CMD ok boot del	0	IPICO-165 fix: conditional format, one branch (level by the rules of loglevel.c on master)
+firmware/probe/console.c	142	log_line	CMD error: there is no such line	CMD error: there is no such line	0	IPICO-165 fix: conditional format, one branch (level by the rules of loglevel.c on master)
 firmware/probe/console.c	145	log_line	CMD ok boot clear (in RAM)	CMD ok boot clear (in RAM)	0	
+firmware/probe/console.c	147	log_line	CMD ok boot save: %d lines in flash	CMD ok boot save: 0 lines in flash	0	IPICO-165 fix: conditional format, one branch (level by the rules of loglevel.c on master)
+firmware/probe/console.c	147	log_line	CMD error: boot save	CMD error: boot save	0	IPICO-165 fix: conditional format, one branch (level by the rules of loglevel.c on master)
+firmware/probe/console.c	149	log_line	CMD ok boot load: %d lines	CMD ok boot load: 0 lines	0	IPICO-165 fix: conditional format, one branch (level by the rules of loglevel.c on master)
+firmware/probe/console.c	149	log_line	CMD error: no script in flash (%d)	CMD error: no script in flash (0)	0	IPICO-165 fix: conditional format, one branch (level by the rules of loglevel.c on master)
 firmware/probe/console.c	153	log_line	CMD ok script in flash erased	CMD ok script in flash erased	0	
 firmware/probe/console.c	157	log_line	CMD error: boot add|list|del|clear|save|load|erase|run	CMD error: boot add|list|del|clear|save|load|erase|run	0	
 firmware/probe/console.c	167	log_line	CMD error: %s <hex>	CMD error: x <hex>	0	
@@ -151,6 +172,8 @@ firmware/probe/console.c	302	log_line	CMD error: %s <hex>	CMD error: x <hex>	0
 firmware/probe/console.c	307	log_line	CMD ok combo: the first %s interface (after reconnect)	CMD ok combo: the first x interface (after reconnect)	0	
 firmware/probe/console.c	311	log_line	CMD ok mini=%d (built-in iPod emulation for MINI)	CMD ok mini=0 (built-in iPod emulation for MINI)	0	
 firmware/probe/console.c	317	log_line	CMD ok bt autoplay=%d	CMD ok bt autoplay=0	0	
+firmware/probe/console.c	319	log_line	CMD ok bt cmd	CMD ok bt cmd	0	IPICO-165 fix: conditional format, one branch (level by the rules of loglevel.c on master)
+firmware/probe/console.c	319	log_line	CMD error: AMS is not ready	CMD error: AMS is not ready	0	IPICO-165 fix: conditional format, one branch (level by the rules of loglevel.c on master)
 firmware/probe/console.c	324	log_line	CMD ok aac=%d (acts on new connection; codec now: %s)	CMD ok aac=0 (acts on new connection; codec now: x)	0	
 firmware/probe/console.c	328	log_line	CMD error aacbr: %s value is greater than 8388607 (23 bit field), command not executed	CMD error aacbr: x value is greater than 8388607 (23 bit field), command not executed	0	
 firmware/probe/console.c	332	log_line	CMD ok aacbr=%s (in SetConfiguration; sound reconnects)	CMD ok aacbr=x (in SetConfiguration; sound reconnects)	0	
@@ -173,11 +196,13 @@ firmware/probe/console.c	422	log_line	CMD ok onlyipod=%d (after reconnect)	CMD o
 firmware/probe/console.c	425	log_line	CMD ok hid=%s (after reconnect)	CMD ok hid=x (after reconnect)	0	
 firmware/probe/console.c	431	log_line	CMD ok delay=%lu ms (pl2303 mode)	CMD ok delay=0 ms (pl2303 mode)	0	
 firmware/probe/console.c	436	log_line	CMD ok vreg clear	CMD ok vreg clear	0	
+firmware/probe/console.c	438	log_line	CMD ok vreg %04lX -> %02lX	CMD ok vreg 0 -> 0	0	IPICO-165 fix: conditional format, one branch (level by the rules of loglevel.c on master)
+firmware/probe/console.c	438	log_line	CMD error: vreg - the table is full	CMD error: vreg - the table is full	0	IPICO-165 fix: conditional format, one branch (level by the rules of loglevel.c on master)
 firmware/probe/console.c	441	log_line	CMD error: vreg <wValue hex> <byte hex> | vreg clear	CMD error: vreg <wValue hex> <byte hex> | vreg clear	0	
 firmware/probe/console.c	444	log_line	CMD error: unknown command or parameter, see help	CMD error: unknown command or parameter, see help	0	
-firmware/probe/console.c	449	log_line	BOOT executes %d strings	BOOT executes 0 strings	2	IPICO-187: expected to change when the rule lands
-firmware/probe/console.c	454	log_line	BOOT in flash %d strings	BOOT in flash 0 strings	2	IPICO-187: expected to change when the rule lands
-firmware/probe/console.c	455	log_line	BOOT: no script in flash	BOOT: no script in flash	2	IPICO-187: expected to change when the rule lands
+firmware/probe/console.c	449	log_line	BOOT executes %d strings	BOOT executes 0 strings	2	default-deny today (level 2); IPICO-187 changes it
+firmware/probe/console.c	454	log_line	BOOT in flash %d strings	BOOT in flash 0 strings	2	default-deny today (level 2); IPICO-187 changes it
+firmware/probe/console.c	455	log_line	BOOT: no script in flash	BOOT: no script in flash	2	default-deny today (level 2); IPICO-187 changes it
 firmware/probe/iap.c	229	ctx->log	iap> 00:%02X %s trx=%s%ld len=%u	iap> 00:0 x trx=x0 len=0	1	
 firmware/probe/iap.c	296	ctx->log	iap< 00:%02X %s trx=%s%ld len=%u	iap< 00:0 x trx=x0 len=0	1	
 firmware/probe/iap.c	300	ctx->log	MARK AUTH_IPOD_INFO_REQUESTED	MARK AUTH_IPOD_INFO_REQUESTED	1	
@@ -254,9 +279,9 @@ firmware/probe/rec.c	211	log_line	REC ===== end of report =====	REC ===== end of
 firmware/probe/rec.c	221	log_line	REC failure log: the same failure is already recorded, we do not write again	REC failure log: the same failure is already recorded, we do not write again	0	
 firmware/probe/rec.c	230	log_line	REC fault log: %s	REC fault log: x	0	
 firmware/probe/rec.c	237	log_line	CMD ok crashlog: log of failures erased	CMD ok crashlog: log of failures erased	0	
-firmware/probe/rec.c	242	log_line	CRASHLOG recordings in flash: %lu (from %u)	CRASHLOG recordings in flash: 0 (from 0)	2	IPICO-187: expected to change when the rule lands
-firmware/probe/rec.c	247	log_line	CRASHLOG No.%lu: uptime %lu ms, %s PC=0x%08lX	CRASHLOG No.0: uptime 0 ms, x PC=0x0	2	IPICO-187: expected to change when the rule lands
-firmware/probe/rec.c	253	log_line	CRASHLOG: no records	CRASHLOG: no records	2	IPICO-187: expected to change when the rule lands
+firmware/probe/rec.c	242	log_line	CRASHLOG recordings in flash: %lu (from %u)	CRASHLOG recordings in flash: 0 (from 0)	2	default-deny today (level 2); IPICO-187 changes it
+firmware/probe/rec.c	247	log_line	CRASHLOG No.%lu: uptime %lu ms, %s PC=0x%08lX	CRASHLOG No.0: uptime 0 ms, x PC=0x0	2	default-deny today (level 2); IPICO-187 changes it
+firmware/probe/rec.c	253	log_line	CRASHLOG: no records	CRASHLOG: no records	2	default-deny today (level 2); IPICO-187 changes it
 firmware/probe/rec.c	264	log_line	REC state: recording %s; frames in stream %lu; tags %lu; samples %lu	REC state: recording x; frames in stream 0; tags 0; samples 0	0	
 firmware/probe/rec.c	269	log_line	REC: no data about the previous launch (power was cycled or the recorder was off)	REC: no data about the previous launch (power was cycled or the recorder was off)	0	
 firmware/probe/rec.c	274	log_line	REC Test: Recorder turned off, first "rec on"	REC Test: Recorder turned off, first "rec on"	0	
@@ -275,10 +300,3 @@ firmware/probe/usbmode.c	82	log_line	USB SUSPEND rwu=%d	USB SUSPEND rwu=0	2
 firmware/probe/usbmode.c	83	log_line	USB RESUME	USB RESUME	2	
 firmware/probe/usbmode.c	89	log_line	MARK USB DISCONNECT for %lu ms	MARK USB DISCONNECT for 0 ms	1	
 firmware/probe/usbmode.c	99	log_line	MARK USB CONNECT (%s)	MARK USB CONNECT (x)	1	
-firmware/probe/bt.c	180	log_line	MARK VOL ramp stop reason=%s value=%ld steps=%lu	MARK VOL ramp stop reason=done value=900 steps=5	1	done is an event
-firmware/probe/bt.c	180	log_line	MARK VOL ramp stop reason=%s value=%ld steps=%lu	MARK VOL ramp stop reason=budget value=800 steps=24	0	any other stop reason is a fault
-firmware/probe/bt.c	170	log_line	MARK VOL baseline value=%ld fallback=%d	MARK VOL baseline value=500 fallback=0	1	measured baseline
-firmware/probe/bt.c	170	log_line	MARK VOL baseline value=%ld fallback=%d	MARK VOL baseline value=500 fallback=1	0	fallback baseline is a fault
-firmware/probe/bt.c	392	log_line	MARK BT ATT status 0x%02X	MARK BT ATT status 0x00	1	0x00 is an accepted write
-firmware/probe/bt.c	392	log_line	MARK BT ATT status 0x%02X	MARK BT ATT status 0x0E	0	any other ATT status is a refusal
-firmware/probe/bt.c	247	log_line	MARK BT AMS %u/%u%s "%s"	MARK BT AMS 2/2 "failed love"	1	a failure word inside quotes is data (golden test)
