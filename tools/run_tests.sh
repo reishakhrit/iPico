@@ -25,6 +25,7 @@ TESTS=(
   "test_loglevel_golden|loglevel.c"
   "test_logline|logline.c"
   "test_anomaly|anomaly.c loglevel.c"
+  "test_log|log.c loglevel.c logline.c|-I $P/tests/stubs"
 )
 fail=0
 for t in $TESTS; do
