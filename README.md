@@ -167,7 +167,7 @@ Type `help` for the full list.
 
 ## Volume
 
-- After the first phone connection since the Pico was powered on, the box adjusts the phone's volume once. It sends the AMS VolUp and VolDown commands to the iPhone until the volume is about 90 % (900 permille). The next command is sent at least 5 seconds after the previous one. The run stops after 24 commands or 2 minutes at most. The car's volume control is not changed.
+- After the first phone connection since the Pico started (after power on, a watchdog reset or a BOOTSEL reset), the box adjusts the phone's volume once. It sends the AMS VolUp and VolDown commands to the iPhone until the volume is about 90 % (900 permille). The next command is sent at least 5 seconds after the previous one. The run stops after 24 commands or 2 minutes at most. The car's volume control is not changed.
 - The adjustment runs again only after the Pico is reset, that is after it loses power, after a watchdog reset, or after a BOOTSEL reset. The flag is in RAM and every reset clears it (`firmware/probe/bt.c`). Changing the phone volume later does not start a new adjustment until the next reset.
 - The box reads the phone's volume over AMS (`AMS_PLAYER_VOLUME`, `firmware/probe/ams.h`); each change is logged as `MARK AMS phone volume=<n> permille`, and `status` prints the last value.
 - A refused command is retried twice; three accepted commands without a change of the volume stop the run. The log shows the start, the steps and the stop reason (`MARK VOL ramp start`, `MARK VOL step`, `MARK VOL ramp stop reason=...`).
