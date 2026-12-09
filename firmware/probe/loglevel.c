@@ -65,7 +65,7 @@ uint8_t loglevel_of(const char *m) {
     if (is_retry(m)) return 1;
     // faults by prefix (checked before the own lines of level 2, which also begin with USB)
     if (starts(m, "ERROR") || starts(m, "USB ERROR") || starts(m, "LOG OVERFLOW") || starts(m, "MARK WATCHDOG") ||
-        starts(m, "crash"))
+        starts(m, "crash") || starts(m, "CRASHLOG"))  // CRASHLOG: the failure records in flash (IPICO-187)
         return 0;
     // own lines of level 2 come before the word rules: a counter such as errors=0 inside a STAT line is not a fault
     if (starts(m, "STAT summary")) return 1;  // the 60 s summary is an event line (IPICO-161)
@@ -84,8 +84,10 @@ uint8_t loglevel_of(const char *m) {
             has_word(plain, "overflow"))
             return 0;
     }
-    // events
-    if (starts(m, "MARK ") || starts(m, "iap") || starts(m, "EXT ")) return 1;
+    // events; the boot script lines (BOOT), the A2DP stream line and the BT state line (IPICO-187)
+    if (starts(m, "MARK ") || starts(m, "iap") || starts(m, "EXT ") || starts(m, "BOOT") || starts(m, "A2DP stream=") ||
+        starts(m, "BT state="))
+        return 1;
     return 2;
 }
 
