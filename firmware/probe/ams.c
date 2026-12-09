@@ -53,6 +53,9 @@ size_t ams_to_ascii(const uint8_t *in, size_t n, char *out, size_t outmax) {
             rep = ok ? map_cp(cp) : "_";
             i += ok ? (size_t)len : 1;
         }
+        // gcc -fanalyzer (16) reports "stack-based buffer over-read" here (IPICO-168). False positive: one[] is {c, 0} and
+        // one[0] is never 0 (a printable character or ' '), so the loop stops at one[1] and never reads one[2].
+        // An ASan and UBSan run over all first bytes and tails gives no error.
         for (; *rep && o + 1 < outmax; rep++) out[o++] = *rep;
     }
     out[o] = 0;
