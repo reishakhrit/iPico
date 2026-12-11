@@ -358,9 +358,9 @@ static bool handle_ext(iap_ctx_t *c, uint8_t cmd, const uint8_t *d, size_t dn) {
                 case 0x05:  // start fast forward
                 case 0x06:  // start rewind
                 case 0x07:  // end fast forward / rewind
-                    // the phone keeps playing: after the ACK (sent above) the position is reported at once (IPICO-190)
+                    // after the ACK (sent above) the position is reported at once, while notifications are on (IPICO-190)
                     ctrl("seek", code);
-                    if (ext_player.state == 1) notify_pos(c);
+                    notify_pos(c);  // sent whatever the state: the radio seeks, the position is still the last known one
                     break;
                 default: ctrl("seek", code); break;
             }
