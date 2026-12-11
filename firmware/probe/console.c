@@ -107,6 +107,7 @@ static void status(void) {
     if (usbmode_get() != USBMODE_IPOD) pl_print();
     if (usbmode_get() != USBMODE_PL2303) usbdesc_print();
     log_line("STATUS version %s build %s %s", PROBE_VERSION, __DATE__, __TIME__);
+    log_line("STATUS seekreply=%s", ext_seek_reply_name());
     int pv = bt_phone_volume();
     if (pv < 0) log_line("STATUS phone volume: unknown");
     else log_line("STATUS phone volume=%d permille", pv);
@@ -302,6 +303,9 @@ void console_exec(const char *text) {
         if (n < 1) log_line("CMD error: %s <hex>", cmd);
         else if (pl) pl_send_raw(bytes, (uint16_t)n);
         else ipod_usb_send_report(bytes, (uint16_t)n);  // in ipod mode — raw HID report (with report ID)
+    } else if (!strcmp(cmd, "seekreply")) {
+        if (ext_set_seek_reply(arg)) log_line("CMD ok seekreply=%s", ext_seek_reply_name());
+        else log_line("CMD error: seekreply pos|stop|both");
     } else if (!strcmp(cmd, "radio")) {
         // feeds the bytes to the iAP handler as if the head unit had sent them (IPICO-190); the bytes are logged at level 2
         int n = parse_hex(arg, bytes, 64);

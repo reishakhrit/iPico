@@ -8,6 +8,12 @@ static ext_ctrl_fn ctrl_cb;
 static uint32_t pos_before_track;  // position of the track before the last car track change (IPICO-190)
 
 uint32_t ext_pos_before_track(void) { return pos_before_track; }
+
+// Runtime setting for the answer to PlayControl 05/06/07 (a test setting for the car, IPICO-190; default pos):
+// pos = 27 04 with the position; stop = 27 02 (after FF) or 27 03 (after REW) and nothing else; both = the stop, then 27 04.
+// The stop code after 07 is the one that matches the last seek direction (05 = FF, 06 = REW).
+static uint8_t seek_reply_mode = 0;  // 0 pos, 1 stop, 2 both
+static uint8_t seek_dir;             // 0 none, 1 FF (05), 2 REW (06)
 static uint64_t last_tick_us;
 static uint64_t now_cache_us;  // the last time from ext_tick
 
@@ -106,6 +112,30 @@ static void notify_pos(iap_ctx_t *c) {
     uint8_t d[5] = {0x04};
     put32(d + 1, ext_player.pos_ms);
     send4(c, 0x27, d, 5);
+}
+
+const char *ext_seek_reply_name(void) {
+    return seek_reply_mode == 1 ? "stop" : seek_reply_mode == 2 ? "both" : "pos";
+}
+
+bool ext_set_seek_reply(const char *name) {
+    if (!strcmp(name, "pos")) seek_reply_mode = 0;
+    else if (!strcmp(name, "stop")) seek_reply_mode = 1;
+    else if (!strcmp(name, "both")) seek_reply_mode = 2;
+    else return false;
+    return true;
+}
+
+// The answer after a seek command (IPICO-190): the mode decides what is sent, and only with notifications on.
+static void seek_reply(iap_ctx_t *c, uint8_t code) {
+    if (code == 0x05) seek_dir = 1;
+    else if (code == 0x06) seek_dir = 2;
+    if (!ext_player.notify) return;
+    if (seek_reply_mode != 0 && seek_dir != 0) {
+        const uint8_t stop_type = seek_dir == 1 ? 0x02 : 0x03;  // 02 after FF, 03 after REW
+        send4(c, 0x27, &stop_type, 1);
+    }
+    if (seek_reply_mode != 1) notify_pos(c);
 }
 
 static void pending_start(iap_ctx_t *c, uint8_t cmd) {
@@ -360,7 +390,7 @@ static bool handle_ext(iap_ctx_t *c, uint8_t cmd, const uint8_t *d, size_t dn) {
                 case 0x07:  // end fast forward / rewind
                     // after the ACK (sent above) the position is reported at once, while notifications are on (IPICO-190)
                     ctrl("seek", code);
-                    notify_pos(c);  // sent whatever the state: the radio seeks, the position is still the last known one
+                    seek_reply(c, code);  // whatever the state: the radio seeks; see seek_reply()
                     break;
                 default: ctrl("seek", code); break;
             }
