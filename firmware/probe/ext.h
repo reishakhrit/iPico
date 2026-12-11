@@ -50,5 +50,7 @@ void ext_set_len(uint32_t ms);
 void ext_set_pos(uint32_t ms);
 void ext_set_state(iap_ctx_t *ctx, uint8_t state);
 void ext_set_track(iap_ctx_t *ctx, uint32_t index, uint32_t total);
+// Position (ms) of the track that was playing before the last car track change (PlayControl next/previous, selection).
+uint32_t ext_pos_before_track(void);
 
 #endif

@@ -100,7 +100,8 @@ void vr_event(vr_t *s, vr_event_t ev, int32_t value, uint32_t now, vr_out_t *out
         return;
     }
     if (ev == VR_EV_OTHER_CMD) {
-        stop(s, out, VR_STOP_OTHER_CMD);
+        // only a volume command (VolUp or VolDown) overwrites the run; play, pause, next and the rest do not stop it (IPICO-190)
+        if (value == VR_CMD_VOLUP || value == VR_CMD_VOLDOWN) stop(s, out, VR_STOP_OTHER_CMD);
         return;
     }
     if (ev == VR_EV_DISCONNECT) {

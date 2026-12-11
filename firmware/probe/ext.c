@@ -5,6 +5,9 @@
 
 ext_player_t ext_player;
 static ext_ctrl_fn ctrl_cb;
+static uint32_t pos_before_track;  // position of the track before the last car track change (IPICO-190)
+
+uint32_t ext_pos_before_track(void) { return pos_before_track; }
 static uint64_t last_tick_us;
 static uint64_t now_cache_us;  // the last time from ext_tick
 
@@ -318,6 +321,7 @@ static bool handle_ext(iap_ctx_t *c, uint8_t cmd, const uint8_t *d, size_t dn) {
             // title and artist will be inserted by the bridge (meta), the car gets 27 01.
             uint32_t idx = dn >= 4 ? get32(d) : 0;
             ext_player.index = idx;
+            pos_before_track = ext_player.pos_ms;
             ext_player.pos_ms = 0;
             ext_player.state = 1;
             pending_start(c, cmd);  // “ready” — when the phone sends a new name
@@ -336,6 +340,7 @@ static bool handle_ext(iap_ctx_t *c, uint8_t cmd, const uint8_t *d, size_t dn) {
                 case 0x03:
                 case 0x08:  // Next track (cyclic)
                     ext_player.index = ext_player.total ? (ext_player.index + 1) % ext_player.total : ext_player.index + 1;
+                    pos_before_track = ext_player.pos_ms;
                     ext_player.pos_ms = 0;
                     ext_player.state = 1;
                     ctrl("track", ext_player.index);
@@ -343,12 +348,20 @@ static bool handle_ext(iap_ctx_t *c, uint8_t cmd, const uint8_t *d, size_t dn) {
                 case 0x04:
                 case 0x09:  // previous track
                     ext_player.index = ext_player.index ? ext_player.index - 1 : (ext_player.total ? ext_player.total - 1 : 0);
+                    pos_before_track = ext_player.pos_ms;
                     ext_player.pos_ms = 0;
                     ext_player.state = 1;
                     ctrl("track", ext_player.index);
                     break;
                 case 0x0A: ext_player.state = 1; ctrl("play", code); break;
                 case 0x0B: ext_player.state = 2; ctrl("pause", code); break;
+                case 0x05:  // start fast forward
+                case 0x06:  // start rewind
+                case 0x07:  // end fast forward / rewind
+                    // the phone keeps playing: after the ACK (sent above) the position is reported at once (IPICO-190)
+                    ctrl("seek", code);
+                    if (ext_player.state == 1) notify_pos(c);
+                    break;
                 default: ctrl("seek", code); break;
             }
             if (ext_player.state == 0 && ext_player.notify) {

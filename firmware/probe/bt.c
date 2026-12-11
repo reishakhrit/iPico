@@ -133,6 +133,7 @@ static btstack_packet_callback_registration_t hci_cb, sm_cb;
 // queue of actions performed from bt_task when the GATT client is free
 static bool gatt_busy;
 static int8_t pending_cmd = -1;           // Remote Command
+static bool prev_again;                    // a car "previous" of a track played for more than 3 s: a second AMS Previous follows (IPICO-190)
 static uint8_t fetch_ent = 0xFF, fetch_attr;  // read the truncated value to the end
 static uint8_t fetch_step;                // 1 — write Entity Attribute, 2 — read
 static uint32_t ams_index;                // number in iPhone's queue (for reference)
@@ -200,7 +201,7 @@ static bool autoplay_done;
 static void try_autoplay(void) {
     if (!autoplay || autoplay_done || !ext_player.ext_mode || st != ST_READY) return;
     autoplay_done = true;
-    vr_feed(VR_EV_OTHER_CMD, 0);
+    vr_feed(VR_EV_OTHER_CMD, AMS_CMD_PLAY);
     pending_cmd = AMS_CMD_PLAY;  // The last-played app will be started.
     log_line("MARK BT autoplay: Play (iPod mode enabled)");
 }
@@ -388,6 +389,10 @@ static void gatt_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet,
                 log_line("MARK BT AMS response to %d (%s): ATT status 0x%02X%s", cmd_in_flight, ams_cmd_name((uint8_t)cmd_in_flight), att, att ? "- phone rejected." : "- accepted");
                 if (cmd_in_flight == VR_CMD_VOLUP || cmd_in_flight == VR_CMD_VOLDOWN) vr_feed(VR_EV_ACK, att);
                 cmd_in_flight = -1;
+                if (prev_again && pending_cmd < 0) {  // the second AMS Previous of a car "previous" (IPICO-190)
+                    pending_cmd = AMS_CMD_PREV;
+                    prev_again = false;
+                }
             } else if (att) {
                 log_line("MARK BT ATT status 0x%02X", att);
             }
@@ -642,7 +647,7 @@ void bt_task(void) {
 
 bool bt_send_command(uint8_t cmd) {
     if (st != ST_READY) return false;
-    if (!vr_sending) vr_feed(VR_EV_OTHER_CMD, 0);  // a car button or autoplay during a volume run: the run stops
+    if (!vr_sending) vr_feed(VR_EV_OTHER_CMD, cmd);  // a car button or autoplay: only a volume command stops the run (IPICO-190)
     pending_cmd = (int8_t)cmd;
     return true;
 }
@@ -703,7 +708,13 @@ void bt_on_ctrl(const char *action, uint32_t arg) {
         bool next = (arg == car_index + 1) || (car_index == last && arg == 0);
         bool prev = (arg + 1 == car_index) || (car_index == 0 && arg == last);
         if (next) bt_send_command(AMS_CMD_NEXT), car_requested = true;
-        else if (prev) bt_send_command(AMS_CMD_PREV), car_requested = true;
+        else if (prev) {
+            // two presses after 3 s of a track: the first restarts it on the phone, the second goes back (IPICO-190)
+            int presses = ams_prev_presses(ext_pos_before_track(), car_index == 0);
+            bt_send_command(AMS_CMD_PREV);
+            prev_again = presses > 1;
+            car_requested = true;
+        }
         else if (arg != car_index) bt_send_command(arg > car_index ? AMS_CMD_NEXT : AMS_CMD_PREV), car_requested = true;
         else bt_send_command(AMS_CMD_PLAY);
         car_index = arg;

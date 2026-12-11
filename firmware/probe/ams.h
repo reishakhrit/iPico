@@ -42,4 +42,8 @@ extern const uint8_t ams_sub_volume[2];  // Player Volume only (a separate regis
 extern const uint8_t ams_sub_queue[5];  // index, count, shuffle, repeat (all logged as MARK BT AMS 1/<attr>)
 extern const uint8_t ams_sub_track[5];
 
+// Presses of AMS Previous for a car "previous": a track played for more than 3 s is restarted by the first press (the phone),
+// so two presses go to the previous track; on the first track, or within the first 3 s, one press (IPICO-190).
+int ams_prev_presses(uint32_t pos_ms, bool first_track);
+
 #endif

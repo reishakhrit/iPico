@@ -115,3 +115,7 @@ bool ams_parse_update(const uint8_t *v, size_t n, ams_update_t *u) {
     }
     return u->entity <= AMS_ENT_TRACK;
 }
+
+int ams_prev_presses(uint32_t pos_ms, bool first_track) {
+    return (!first_track && pos_ms > 3000) ? 2 : 1;
+}
