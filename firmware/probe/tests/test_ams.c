@@ -4,6 +4,9 @@
 
 #include "ams.h"
 
+// IPICO-190 (not in ams.h yet): number of AMS "previous track" presses for a position in the current track.
+int ams_prev_presses(uint32_t pos_ms, bool first_track);
+
 static int failures;
 #define CHECK(c, ...)                              \
     do {                                           \
@@ -69,6 +72,14 @@ int main(void) {
     uint8_t shortv[2] = {0, 1};
     CHECK(!ams_parse_update(shortv, 2, &u), "короткое уведомление");
     CHECK(!upd("\x09\x00\x00", "x", &u), "неизвестная сущность");
+    // IPICO-190: "previous" from the car. Above 3 s into the track, the first press restarts the track and the second
+    // goes to the previous one; on the first track there is no previous track, so one press restarts it.
+    CHECK(ams_prev_presses(0, true) == 1, "first track, start: one press");
+    CHECK(ams_prev_presses(5000, true) == 1, "first track, 5 s in: one press (no previous track to go to)");
+    CHECK(ams_prev_presses(0, false) == 1, "not first track, start: one press (go to the previous track)");
+    CHECK(ams_prev_presses(3000, false) == 1, "exactly 3000 ms: one press (the rule is more than 3000 ms)");
+    CHECK(ams_prev_presses(3001, false) == 2, "3001 ms, not first track: two presses (restart, then previous)");
+    CHECK(ams_prev_presses(120000, false) == 2, "2 minutes in, not first track: two presses");
     if (!failures) printf("OK: все тесты ams прошли\n");
     return failures ? 1 : 0;
 }

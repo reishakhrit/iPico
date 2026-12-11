@@ -208,6 +208,58 @@ int main(void) {
     ext_tick(&c, 51500000);  // less than a second — no notification
     CHECK(nout == 1 && pay(0)[2] == 0x27 && pay(0)[3] == 0x04 && ext_player.pos_ms == 1000, "27 04 position once per second, pos=%lu", (unsigned long)ext_player.pos_ms);
     if (0) CHECK(nout == 2 && pay(1)[2] == 0x27 && pay(1)[3] == 0x04 && ext_player.pos_ms == 1000, "27 04 position once per second, pos=%lu", (unsigned long)ext_player.pos_ms);
+    // IPICO-190: PlayControl codes 05/06/07 (the radio's fast forward and rewind): ACK 00, then at once 27 04 (the
+    // position) while playing with notifications on. Expected: 2 packets; notifications off: the ACK only.
+    ext_player.notify = true;
+    ext_player.state = 1;
+    const uint8_t seek_code[3][4] = {{0x04, 0x00, 0x29, 0x05}, {0x04, 0x00, 0x29, 0x06}, {0x04, 0x00, 0x29, 0x07}};
+    for (int k = 0; k < 3; k++) {
+        car(&c, seek_code[k], sizeof(seek_code[k]));
+        CHECK(nout == 2 && pay(0)[2] == 0x01 && pay(0)[3] == 0x00 && pay(0)[5] == 0x29 && pay(1)[2] == 0x27 &&
+                  pay(1)[3] == 0x04,
+              "PlayControl %02X: ACK 00, then 27 04 at once (packets %d)", seek_code[k][3], nout);
+    }
+    ext_player.notify = false;
+    car(&c, seek_code[2], sizeof(seek_code[2]));
+    CHECK(nout == 1 && pay(0)[2] == 0x01 && pay(0)[3] == 0x00, "PlayControl 07 with notifications off: ACK only");
+    // IPICO-190 (77cd83d): the position is sent whatever the play state. With state 0 and notifications on the
+    // existing stopped-state rule adds 27 00 after it: ACK 00, 27 04, 27 00 (3 packets).
+    ext_player.notify = true;
+    ext_player.state = 0;
+    for (int k = 0; k < 3; k++) {
+        car(&c, seek_code[k], sizeof(seek_code[k]));
+        CHECK(nout == 3 && pay(0)[2] == 0x01 && pay(0)[3] == 0x00 && pay(0)[5] == 0x29 && pay(1)[2] == 0x27 &&
+                  pay(1)[3] == 0x04 && pay(2)[2] == 0x27 && pay(2)[3] == 0x00,
+              "state 0, PlayControl %02X: ACK 00, 27 04, 27 00 (packets %d)", seek_code[k][3], nout);
+    }
+    ext_player.notify = false;
+    car(&c, seek_code[1], sizeof(seek_code[1]));
+    CHECK(nout == 1 && pay(0)[2] == 0x01 && pay(0)[3] == 0x00, "state 0, PlayControl 06 with notifications off: ACK only");
+    ext_player.state = 1;
+    ext_player.notify = true;
+    // IPICO-190 (c9b74bd): seekreply modes pos, stop, both. Notifications on, play state 1 (no trailing 27 00).
+    ext_player.state = 1;
+    ext_player.notify = true;
+    const uint8_t ff[] = {0x04, 0x00, 0x29, 0x05}, rew[] = {0x04, 0x00, 0x29, 0x06}, end[] = {0x04, 0x00, 0x29, 0x07};
+    CHECK(ext_set_seek_reply("stop") && !strcmp(ext_seek_reply_name(), "stop"), "mode stop");
+    car(&c, ff, sizeof(ff));
+    CHECK(nout == 2 && pay(1)[2] == 0x27 && pay(1)[3] == 0x02, "stop: 05 → 27 02 after the ACK (packets %d)", nout);
+    car(&c, rew, sizeof(rew));
+    CHECK(nout == 2 && pay(1)[2] == 0x27 && pay(1)[3] == 0x03, "stop: 06 → 27 03 (packets %d)", nout);
+    car(&c, end, sizeof(end));  // the last direction was REW: the stop code 03 again
+    CHECK(nout == 2 && pay(1)[2] == 0x27 && pay(1)[3] == 0x03, "stop: 07 → 27 03, the last direction (packets %d)", nout);
+    CHECK(ext_set_seek_reply("pos") && !strcmp(ext_seek_reply_name(), "pos"), "mode pos");
+    car(&c, ff, sizeof(ff));
+    CHECK(nout == 2 && pay(1)[2] == 0x27 && pay(1)[3] == 0x04, "pos: 05 → 27 04 only (packets %d)", nout);
+    CHECK(ext_set_seek_reply("both") && !strcmp(ext_seek_reply_name(), "both"), "mode both");
+    car(&c, ff, sizeof(ff));
+    CHECK(nout == 3 && pay(1)[2] == 0x27 && pay(1)[3] == 0x02 && pay(2)[2] == 0x27 && pay(2)[3] == 0x04,
+          "both: 05 → 27 02, then 27 04 (packets %d)", nout);
+    car(&c, rew, sizeof(rew));
+    CHECK(nout == 3 && pay(1)[2] == 0x27 && pay(1)[3] == 0x03 && pay(2)[2] == 0x27 && pay(2)[3] == 0x04,
+          "both: 06 → 27 03, then 27 04 (packets %d)", nout);
+    CHECK(!ext_set_seek_reply("sometimes") && !strcmp(ext_seek_reply_name(), "both"), "unknown mode is refused, mode kept");
+    CHECK(ext_set_seek_reply("pos"), "default restored");
     // stop → 27 00
     const uint8_t stop[] = {0x04, 0x00, 0x29, 0x02};
     car(&c, stop, sizeof(stop));

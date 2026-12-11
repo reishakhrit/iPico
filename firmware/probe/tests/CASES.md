@@ -19,3 +19,24 @@ Expected log lines per `bt.c` (`log_line`).
 Notes for the host test:
 - Logic cannot be checked on the host without extracting it: `bt.c` pulls in BTstack, cyw43 and dozens of functions, while `cand_*` and `cands` are static.
 - Recommendation to the developer: make the selection of "phone or Mac" in a pure function (for example, candidate status and transitions on events: connection, encryption, subscription, disconnection, timeout) without calling BTstack; then cases 1–7 are written as a normal test in `tests/test_bt_cand.c`.
+
+## C1. Car bugs of 2026-12-11 (IPICO-190): radio buttons and the volume run
+
+Host tests (run by `tools/run_tests.sh`) cover the pure parts. The wiring in `bt.c` and the real radio are checked on the bench or in the car.
+
+| # | Scenario | Expected | Who should check |
+|---|----------|----------|------------------|
+| 1 | Volume run in progress; another party sends VolUp (AMS id 5) or VolDown (6) | the run stops with reason `other-command`; no further command (host: `test_vol_ramp`, `test_volume_command_during_run_stops`) | host |
+| 2 | Volume run in progress; Play (0), Pause (1) or Toggle (2) arrives from a car button or autoplay | the run continues and is done at 895 in 7 steps from 458 (host: `test_transport_command_during_run_does_not_stop`) | host |
+| 3 | `bt.c` passes the AMS command id to the ramp: `vr_feed(VR_EV_OTHER_CMD, <id>)` in the remote command path (`bt.c` lines near 203 and 645) | the id of the command the phone reports, not 0 | bench: log at level 1 with a car button during a run (`MARK VOL ramp stop reason=...` is printed only for stops) |
+| 4 | Radio sends PlayControl 0x05, 0x06 or 0x07 (fast forward and rewind) with notifications on and playing | ACK 00 (`04 00 01 00 00 29`), then at once `27 04` (position) (host: `test_ext`, PlayControl block) | host; bench: radio shows FF/REW while the box is connected |
+| 5 | Radio sends PlayControl 0x07 with notifications off | ACK only | host |
+| 6 | Previous button from the car, track position 3001 ms, not the first track | two AMS previous presses (restart, then previous track); position 3000 ms or first track: one press (host: `test_ams`, `ams_prev_presses`) | host; bench: wheel previous button after 5 s of a track |
+| 7 | Previous button from the car, track position 0 to 3000 ms | one press: previous track | bench |
+| 8 | Radio sends PlayControl codes 0x03, 0x04 (next, previous) and 0x08, 0x09 | `MARK CTRL track <n>` in the level 1 log; the phone changes track | bench: level 1 log during the wheel next and previous buttons |
+| 9 | Audio anomaly (`MARK AUDIO anomaly`) with stream gaps | the `STAT radio` lines show the gaps (`pauses>50 ms`, `interval-us max`) at level 2 | car: level 2 log during the drive; the cause (phone, link or box) is not known yet |
+| 10 | Seek codes 05, 06, 07 with the play state 0 and notifications on (77cd83d) | ACK 00, 27 04, 27 00 (host: `test_ext`, state-0 block); with notifications off: ACK only | host; bench: case A with the state 0 after the reboot |
+| 11 | D (volume run, bench): preconditions D0.1 to D0.7 before EVERY run: music paused; phone volume <= 290 (status); reboot with `rec test hang` and reconnect; log level 2 from the first connect; `radio 00 05` and `radio 04 00 26 01` right after the reconnect; the Toggle `radio 04 00 29 01` 3 s after the ramp start (first `MARK BT command to phone 5`); pass = more `MARK VOL step` after the toggle and `stop reason=done`, fail = `other-command` | `tools/test_bench_ipico190.sh` (step D), one long BLE session with a timed watcher | bench (owner or lead confirms the pause) |
+| 12 | seekreply pos (default): 05, 06, 07 with notifications on: ACK, then 27 04 only (host: `test_ext`, seekreply block) | host; bench: radio 04 00 29 05 after `seekreply pos` |
+| 13 | seekreply stop: 05 → 27 02, 06 → 27 03, 07 → the code of the last direction (host: `test_ext`) | bench: `seekreply stop`, then radio 04 00 29 05 and 06, quote the 27 lines. The case "no direction seen yet" (no stop code after 07) is not covered by the host test: the direction is static and the earlier tests set it |
+| 14 | seekreply both: 05 → 27 02 then 27 04; 06 → 27 03 then 27 04; unknown mode refused (host: `test_ext`) | bench: `seekreply both`, then radio 04 00 29 05 |
