@@ -183,6 +183,8 @@ static uint32_t prev_press_ms;      // time of the last car Previous press of a 
 static bool prev_press_seen;        // a series is open (its first press was sent)
 static bool track_changed_since;    // a title change or a car Next/index jump since that press
 static bool prev_again;             // the second AMS Previous waits until the first one is accepted
+static uint32_t next_press_ms;      // time of the last car Next press (IPICO-190 Next window)
+static bool next_press_seen;        // a Next press is open: the title has not arrived since it
 
 // A car track command that does not reach the phone gets its final ACK at once (no AMS response will come) (IPICO-190).
 static void car_send(uint8_t cmd) {
@@ -250,6 +252,7 @@ static void apply(const ams_update_t *u) {
                     ext_set_text('t', u->text);
                     if (!new_track) break;
                     track_changed_since = true;
+                    next_press_seen = false;  // the new title is here: the next radio Next is a new press
                     // Song change: if the car did not order it (next/ selection), Pico itself increments the number.
                     uint32_t idx = ext_player.index;
                     if (!car_requested) idx = ext_player.total ? (idx + 1) % ext_player.total : idx + 1;
@@ -497,6 +500,7 @@ static void hci_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet, 
                 cmd_in_flight = -1;
                 prev_press_seen = false;
                 prev_again = false;
+                next_press_seen = false;
             } else if (h == log_con) {
                 log_line("MARK BT Mac disconnected (cause 0x%02X)", why);
                 log_con = HCI_CON_HANDLE_INVALID;
@@ -722,6 +726,7 @@ void bt_vol_ramp_a2dp_down(void) {
 // A car Previous (IPICO-190): one AMS Previous; two in a row when a second press comes within 10 s with no track change
 // in between (the first restarts the track on the phone, the second goes back). A series of two is closed.
 static void car_previous(void) {
+    next_press_seen = false;  // a Previous closes the Next window
     const uint32_t now = to_ms_since_boot(get_absolute_time());
     if (prev_press_seen && !track_changed_since && (uint32_t)(now - prev_press_ms) <= 10000u) {
         log_line("STAT ctrl prev x2: second press %lu ms after the first", (unsigned long)(now - prev_press_ms));
@@ -767,7 +772,15 @@ void bt_on_ctrl(const char *action, uint32_t arg) {
         // the radio's second Previous of a series can carry the index that the first one already set (IPICO-190)
         const uint32_t tnow = to_ms_since_boot(get_absolute_time());
         const bool repeat = arg == car_index && prev_press_seen && !track_changed_since && (uint32_t)(tnow - prev_press_ms) <= 10000u;
-        if (next) {
+        // a second radio Next with the index already moved, before the new title came: one more AMS Next (IPICO-190)
+        const bool repeat_next = arg == car_index && next_press_seen && (uint32_t)(tnow - next_press_ms) <= 10000u;
+        if (next || repeat_next) {
+            if (!next) {
+                log_line("STAT ctrl next x2: second press %lu ms after the first", (unsigned long)(tnow - next_press_ms));
+            } else {
+                next_press_ms = tnow;
+                next_press_seen = true;
+            }
             prev_press_seen = false;  // a car Next closes the Previous series
             track_changed_since = true;
             car_send(AMS_CMD_NEXT), car_requested = true;
