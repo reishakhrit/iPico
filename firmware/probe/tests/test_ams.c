@@ -11,6 +11,11 @@ int ams_prev_presses(uint32_t pos_ms, bool first_track);
 // Whitespace around the titles is ignored; an empty old title counts as a new track; an empty new title never does.
 bool title_is_new_track(const char *old_title, const char *new_title);
 
+// IPICO-190 (not in ams.h yet): true when a radio Toggle arrives right after the phone started the
+// A2DP stream by itself (the phone resumed on its own; the Toggle would pause it). Window 2000 ms,
+// wrap-safe unsigned subtraction.
+bool toggle_is_echo(uint32_t now_ms, uint32_t last_stream_ms, bool has_stream);
+
 static int failures;
 #define CHECK(c, ...)                              \
     do {                                           \
@@ -130,6 +135,16 @@ int main(void) {
     CHECK(!title_is_new_track("Top of the World - Marek Hemmann Remix - Ruederich, Meggy, Marek",
                               "Top of the World - Marek Hemmann Remix"),
           "log pair, back: same track");
+    // IPICO-190: a radio Toggle within 2000 ms after the phone started the stream by itself is an echo.
+    CHECK(toggle_is_echo(1270, 1000, true), "270 ms after the stream start: echo");
+    CHECK(toggle_is_echo(2999, 1000, true), "1999 ms after the stream start: echo");
+    CHECK(!toggle_is_echo(3000, 1000, true), "2000 ms after the stream start: not an echo");
+    CHECK(!toggle_is_echo(13000, 1000, true), "12000 ms after the stream start: not an echo");
+    CHECK(!toggle_is_echo(1000, 0, false), "no stream event: not an echo");
+    CHECK(!toggle_is_echo(5000, 5000, false), "no stream event, same ms: not an echo");
+    CHECK(toggle_is_echo(5000, 5000, true), "same ms as the stream start: echo");
+    CHECK(toggle_is_echo(5, 0xFFFFFFF0u, true), "wrap: 21 ms after a stream start just before the counter wrapped: echo");
+    CHECK(!toggle_is_echo(0xFFFFFFF0u, 5, true), "toggle at 0xFFFFFFF0 ms, stream start at 5 ms (the other way round): far apart, not an echo");
     if (!failures) printf("OK: все тесты ams прошли\n");
     return failures ? 1 : 0;
 }
