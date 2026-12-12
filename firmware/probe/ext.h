@@ -21,6 +21,7 @@ typedef struct {
     uint32_t len_ms;
     uint32_t pos_ms;
     uint8_t state;  // 0 stop, 1 play, 2 pause
+    uint8_t prev_state;  // the state before the last radio Toggle (restored when the toggle is dropped, IPICO-190)
     uint32_t index;
     uint32_t total;
     uint8_t shuffle;

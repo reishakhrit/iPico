@@ -166,3 +166,7 @@ bool title_is_new_track(const char *old_title, const char *new_title) {
     return true;
 }
 
+bool toggle_is_echo(uint32_t now_ms, uint32_t last_stream_ms, bool has_stream) {
+    return has_stream && (uint32_t)(now_ms - last_stream_ms) < 2000u;
+}
+

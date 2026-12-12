@@ -45,6 +45,10 @@ extern const uint8_t ams_sub_track[5];
 // so two presses go to the previous track; on the first track, or within the first 3 s, one press (IPICO-190).
 int ams_prev_presses(uint32_t pos_ms, bool first_track);
 
+// A radio Toggle that comes right after the phone's own stream change (start or pause) is its echo, not a button press (IPICO-190):
+// true when has_stream and less than 2000 ms passed (wrap-safe). The toggle is then dropped.
+bool toggle_is_echo(uint32_t now_ms, uint32_t last_stream_ms, bool has_stream);
+
 // A title update is a new track only when it is a different title (IPICO-190). Spaces around both titles are ignored. The same
 // track comes with other forms of its title: extended ("... - artist") or truncated; those are not a new track.
 bool title_is_new_track(const char *old_title, const char *new_title);

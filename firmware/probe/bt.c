@@ -179,6 +179,13 @@ static const char *vr_reason_name(vr_stop_t r) {
     }
 }
 static void vr_try_start(void);
+static uint32_t stream_change_ms;   // time of the phone's last A2DP stream change (IPICO-190)
+static bool stream_change_seen;
+
+void bt_note_stream_change(void) {
+    stream_change_ms = to_ms_since_boot(get_absolute_time());
+    stream_change_seen = true;
+}
 static void vr_emit(const vr_out_t *o) {
     if (o->log_start) log_line("MARK VOL ramp start value=%ld target=%ld", (long)vr.value, (long)vr.target);
     if (o->log_baseline)
@@ -714,7 +721,16 @@ void bt_on_ctrl(const char *action, uint32_t arg) {
     }
     if (!strcmp(action, "play")) bt_send_command(AMS_CMD_PLAY);
     else if (!strcmp(action, "pause") || !strcmp(action, "stop")) bt_send_command(AMS_CMD_PAUSE);
-    else if (!strcmp(action, "toggle")) bt_send_command(AMS_CMD_TOGGLE);
+    else if (!strcmp(action, "toggle")) {
+        // the radio's Toggle right after the phone's own stream change is the echo of it: nothing is sent (IPICO-190)
+        const uint32_t now = to_ms_since_boot(get_absolute_time());
+        if (toggle_is_echo(now, stream_change_ms, stream_change_seen)) {
+            ext_player.state = ext_player.prev_state;
+            log_line("STAT ctrl toggle dropped: echo of a phone stream change, %lu ms", (unsigned long)(now - stream_change_ms));
+        } else {
+            bt_send_command(AMS_CMD_TOGGLE);
+        }
+    }
     else if (!strcmp(action, "track")) {
         // car selected track N (ext.c has already made it current): forward or back by the difference from the previous number
         // Numbers cycle (0 … total-1): last → 0 is “forward”, 0 → last is “back”
