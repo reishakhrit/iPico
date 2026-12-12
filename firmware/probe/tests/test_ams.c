@@ -80,6 +80,29 @@ int main(void) {
     CHECK(ams_prev_presses(3000, false) == 1, "exactly 3000 ms: one press (the rule is more than 3000 ms)");
     CHECK(ams_prev_presses(3001, false) == 2, "3001 ms, not first track: two presses (restart, then previous)");
     CHECK(ams_prev_presses(120000, false) == 2, "2 minutes in, not first track: two presses");
+    // IPICO-190 review 2: the Previous queue (ams.h). A car Previous of 2 presses sends one now and queues the second; a press
+    // while a Previous is pending queues all of its presses (no overwrite); the queue is cleared on disconnect;
+    // only a completed Previous takes one from the queue.
+    prev_follow_t pf;
+    prev_follow_reset(&pf);
+    CHECK(pf.follow == 0, "reset: no follow-up");
+    CHECK(prev_follow_press(&pf, 2, false) && pf.follow == 1, "two presses, none pending: send one now, queue one (follow %d)", pf.follow);
+    CHECK(prev_follow_press(&pf, 1, false) && pf.follow == 1, "one press, none pending: send now, nothing queued (follow %d)", pf.follow);
+    prev_follow_reset(&pf);
+    CHECK(!prev_follow_press(&pf, 2, true) && pf.follow == 2, "two presses while a Previous is pending: both queued, send none now (follow %d)", pf.follow);
+    CHECK(prev_follow_on_complete(&pf, AMS_CMD_PREV) && pf.follow == 1, "completed Previous takes one from the queue (follow %d)", pf.follow);
+    CHECK(!prev_follow_on_complete(&pf, AMS_CMD_PLAY) && pf.follow == 1, "another command completing does not touch the queue");
+    CHECK(prev_follow_on_complete(&pf, AMS_CMD_PREV) && pf.follow == 0, "second completed Previous empties the queue");
+    CHECK(!prev_follow_on_complete(&pf, AMS_CMD_PREV) && pf.follow == 0, "completed Previous with an empty queue: nothing to send");
+    prev_follow_reset(&pf);
+    prev_follow_press(&pf, 2, false);
+    prev_follow_press(&pf, 2, true);
+    prev_follow_press(&pf, 2, true);
+    prev_follow_press(&pf, 2, true);
+    prev_follow_press(&pf, 2, true);
+    CHECK(pf.follow == 8, "the queue saturates at 8 (follow %d)", pf.follow);
+    prev_follow_reset(&pf);
+    CHECK(pf.follow == 0, "disconnect clears the queue");
     if (!failures) printf("OK: все тесты ams прошли\n");
     return failures ? 1 : 0;
 }

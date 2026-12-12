@@ -243,9 +243,9 @@ int main(void) {
     const uint8_t ff[] = {0x04, 0x00, 0x29, 0x05}, rew[] = {0x04, 0x00, 0x29, 0x06}, end[] = {0x04, 0x00, 0x29, 0x07};
     CHECK(ext_set_seek_reply("stop") && !strcmp(ext_seek_reply_name(), "stop"), "mode stop");
     car(&c, ff, sizeof(ff));
-    CHECK(nout == 2 && pay(1)[2] == 0x27 && pay(1)[3] == 0x02, "stop: 05 → 27 02 after the ACK (packets %d)", nout);
+    CHECK(nout == 1 && pay(0)[2] == 0x01, "stop: 05 → ACK only; the stop code is sent at 07 (packets %d)", nout);
     car(&c, rew, sizeof(rew));
-    CHECK(nout == 2 && pay(1)[2] == 0x27 && pay(1)[3] == 0x03, "stop: 06 → 27 03 (packets %d)", nout);
+    CHECK(nout == 1 && pay(0)[2] == 0x01, "stop: 06 → ACK only (packets %d)", nout);
     car(&c, end, sizeof(end));  // the last direction was REW: the stop code 03 again
     CHECK(nout == 2 && pay(1)[2] == 0x27 && pay(1)[3] == 0x03, "stop: 07 → 27 03, the last direction (packets %d)", nout);
     CHECK(ext_set_seek_reply("pos") && !strcmp(ext_seek_reply_name(), "pos"), "mode pos");
@@ -253,13 +253,60 @@ int main(void) {
     CHECK(nout == 2 && pay(1)[2] == 0x27 && pay(1)[3] == 0x04, "pos: 05 → 27 04 only (packets %d)", nout);
     CHECK(ext_set_seek_reply("both") && !strcmp(ext_seek_reply_name(), "both"), "mode both");
     car(&c, ff, sizeof(ff));
-    CHECK(nout == 3 && pay(1)[2] == 0x27 && pay(1)[3] == 0x02 && pay(2)[2] == 0x27 && pay(2)[3] == 0x04,
-          "both: 05 → 27 02, then 27 04 (packets %d)", nout);
+    CHECK(nout == 2 && pay(0)[2] == 0x01 && pay(1)[2] == 0x27 && pay(1)[3] == 0x04,
+          "both: 05 → ACK, then 27 04 (packets %d)", nout);
     car(&c, rew, sizeof(rew));
-    CHECK(nout == 3 && pay(1)[2] == 0x27 && pay(1)[3] == 0x03 && pay(2)[2] == 0x27 && pay(2)[3] == 0x04,
-          "both: 06 → 27 03, then 27 04 (packets %d)", nout);
+    CHECK(nout == 2 && pay(0)[2] == 0x01 && pay(1)[2] == 0x27 && pay(1)[3] == 0x04,
+          "both: 06 → ACK, then 27 04 (packets %d)", nout);
     CHECK(!ext_set_seek_reply("sometimes") && !strcmp(ext_seek_reply_name(), "both"), "unknown mode is refused, mode kept");
     CHECK(ext_set_seek_reply("pos"), "default restored");
+    // IPICO-190 review 2 (tests first): the stop code is sent only on 07 in stop and both; 05 and 06 give the ACK
+    // only in stop; in pos and both 05 and 06 give the ACK and 27 04; seek_dir resets after 07 and in ext_init.
+    const uint8_t ff2[] = {0x04, 0x00, 0x29, 0x05}, rew2[] = {0x04, 0x00, 0x29, 0x06}, end2[] = {0x04, 0x00, 0x29, 0x07};
+    ext_init(on_ctrl);
+    ext_player.ext_mode = true;
+    ext_player.notify = true;
+    ext_player.state = 1;
+    CHECK(ext_set_seek_reply("stop"), "review2: mode stop");
+    car(&c, ff2, sizeof(ff2));
+    CHECK(nout == 1 && pay(0)[2] == 0x01 && pay(0)[3] == 0x00, "stop: 05 → ACK only, no stop code yet (packets %d)", nout);
+    car(&c, end2, sizeof(end2));
+    CHECK(nout == 2 && pay(0)[2] == 0x01 && pay(1)[2] == 0x27 && pay(1)[3] == 0x02,
+          "stop: 07 after FF → 27 02 at 07 (packets %d)", nout);
+    car(&c, end2, sizeof(end2));
+    CHECK(nout == 1 && pay(0)[2] == 0x01, "stop: second 07 has no stop code (the direction was used) (packets %d)", nout);
+    ext_init(on_ctrl);
+    ext_player.ext_mode = true; ext_player.notify = true; ext_player.state = 1;
+    CHECK(ext_set_seek_reply("stop"), "review2: mode stop after init");
+    car(&c, rew2, sizeof(rew2));
+    CHECK(nout == 1 && pay(0)[2] == 0x01, "stop: 06 → ACK only (packets %d)", nout);
+    car(&c, end2, sizeof(end2));
+    CHECK(nout == 2 && pay(1)[2] == 0x27 && pay(1)[3] == 0x03, "stop: 07 after REW → 27 03 (packets %d)", nout);
+    ext_init(on_ctrl);
+    ext_player.ext_mode = true; ext_player.notify = true; ext_player.state = 1;
+    CHECK(ext_set_seek_reply("stop"), "review2: mode stop after init again");
+    car(&c, end2, sizeof(end2));
+    CHECK(nout == 1 && pay(0)[2] == 0x01, "after ext_init: 07 with no direction has no stop code (packets %d)", nout);
+    CHECK(ext_set_seek_reply("both"), "review2: mode both");
+    car(&c, ff2, sizeof(ff2));
+    CHECK(nout == 2 && pay(0)[2] == 0x01 && pay(1)[2] == 0x27 && pay(1)[3] == 0x04,
+          "both: 05 → ACK then 27 04 (packets %d)", nout);
+    car(&c, end2, sizeof(end2));
+    CHECK(nout == 3 && pay(1)[2] == 0x27 && pay(1)[3] == 0x02 && pay(2)[2] == 0x27 && pay(2)[3] == 0x04,
+          "both: 07 after FF → ACK, 27 02, 27 04 (packets %d)", nout);
+    ext_init(on_ctrl);
+    ext_player.ext_mode = true; ext_player.notify = true; ext_player.state = 1;
+    CHECK(ext_set_seek_reply("both"), "review2: mode both after init");
+    car(&c, end2, sizeof(end2));
+    CHECK(nout == 2 && pay(1)[2] == 0x27 && pay(1)[3] == 0x04, "both: 07 with no direction → 27 04 only (packets %d)", nout);
+    CHECK(ext_set_seek_reply("pos"), "review2: mode pos");
+    car(&c, ff2, sizeof(ff2));
+    CHECK(nout == 2 && pay(0)[2] == 0x01 && pay(1)[2] == 0x27 && pay(1)[3] == 0x04, "pos: 05 → ACK then 27 04 (packets %d)", nout);
+    car(&c, end2, sizeof(end2));
+    CHECK(nout == 2 && pay(1)[2] == 0x27 && pay(1)[3] == 0x04, "pos: 07 → 27 04 only, no stop code (packets %d)", nout);
+    ext_init(on_ctrl);
+    ext_player.ext_mode = true; ext_player.notify = true; ext_player.state = 1;
+    CHECK(ext_set_seek_reply("pos"), "review2: default restored");
     // stop → 27 00
     const uint8_t stop[] = {0x04, 0x00, 0x29, 0x02};
     car(&c, stop, sizeof(stop));

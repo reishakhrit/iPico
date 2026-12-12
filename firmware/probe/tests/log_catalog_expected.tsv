@@ -89,31 +89,31 @@ firmware/probe/bt.c	373	log_line	MARK BT no AMS service on iPhone	MARK BT no AMS
 firmware/probe/bt.c	380	log_line	MARK BT AMS characteristics: %s%s%s	MARK BT AMS characteristics: xxx	1	
 firmware/probe/bt.c	389	log_line	MARK BT AMS is connected: names and buttons work	MARK BT AMS is connected: names and buttons work	1	
 firmware/probe/bt.c	398	log_line	MARK BT AMS response to %d (%s): ATT status 0x%02X%s	MARK BT AMS response to 0 (x): ATT status 0x0x	1	
-firmware/probe/bt.c	406	log_line	MARK BT ATT status 0x%02X	MARK BT ATT status 0x0	0	
-firmware/probe/bt.c	406	log_line	MARK BT ATT status 0x%02X	MARK BT ATT status 0x00	1	0x00 is an accepted write
-firmware/probe/bt.c	406	log_line	MARK BT ATT status 0x%02X	MARK BT ATT status 0x0E	0	any other ATT status is a refusal
-firmware/probe/bt.c	424	log_line	MARK BT on, address %s, advertised as "%s"	MARK BT on, address x, advertised as "x"	1	
-firmware/probe/bt.c	435	log_line	MARK BT 0x%04X connection: log (phone is already connected)	MARK BT 0x0 connection: log (phone is already connected)	1	
-firmware/probe/bt.c	440	log_line	MARK BT 0x%04X connection: waiting for encryption or log subscription	MARK BT 0x0 connection: waiting for encryption or log subscription	1	
-firmware/probe/bt.c	457	log_line	MARK BT encryption enabled, looking for AMS	MARK BT encryption enabled, looking for AMS	1	
-firmware/probe/bt.c	465	log_line	MARK BT phone disconnected (cause 0x%02X)	MARK BT phone disconnected (cause 0x0)	1	
-firmware/probe/bt.c	475	log_line	MARK BT Mac disconnected (cause 0x%02X)	MARK BT Mac disconnected (cause 0x0)	1	
-firmware/probe/bt.c	481	log_line	MARK BT 0x%04X communication closed pending investigation (cause 0x%02X)	MARK BT 0x0 communication closed pending investigation (cause 0x0)	1	
-firmware/probe/bt.c	488	log_line	MARK BT connection parameters 0x%04X: interval %u (×1,25 ms), latency %u, status 0x%02X	MARK BT connection parameters 0x0: interval 0 (×1,25 ms), latency 0, status 0x0	1	
-firmware/probe/bt.c	497	log_line	MARK BT pairing Just Works confirmed	MARK BT pairing Just Works confirmed	1	
-firmware/probe/bt.c	500	log_line	MARK BT pairing: status 0x%02X	MARK BT pairing: status 0x0	1	
-firmware/probe/bt.c	503	log_line	MARK BT re-encryption: status 0x%02X	MARK BT re-encryption: status 0x0	1	
-firmware/probe/bt.c	527	log_line	MARK BT Bluetooth log: Mac subscribed (connection 0x%04X)	MARK BT Bluetooth log: Mac subscribed (connection 0x0)	1	
-firmware/probe/bt.c	556	log_line	MARK BT error: cyw43_arch_init	MARK BT error: cyw43_arch_init	0	
-firmware/probe/bt.c	597	log_line	MARK BT advertising %s (%u ms)	MARK BT advertising x (0 ms)	1	
-firmware/probe/bt.c	606	log_line	MARK BT 0x%04X connection — phone, encryption request	MARK BT 0x0 connection — phone, encryption request	1	
-firmware/probe/bt.c	623	log_line	MARK BT AMS subscription to the list of available commands	MARK BT AMS subscription to the list of available commands	1	
-firmware/probe/bt.c	634	log_line	MARK BT command to phone %u	MARK BT command to phone 0	1	
-firmware/probe/bt.c	636	log_line	MARK VOL command write failed (cmd %u): counted as refused	MARK VOL command write failed (cmd 0): counted as refused	0	
-firmware/probe/bt.c	681	log_line	MARK VOL ramp skipped reason=%s	MARK VOL ramp skipped reason=x	1	
-firmware/probe/bt.c	706	log_line	MARK EXT deferred title requests sent: mask=0x%02lX title="%s" artist="%s"	MARK EXT deferred title requests sent: mask=0x0 title="x" artist="x"	1	
-firmware/probe/bt.c	738	log_line	BT state=%d con=%s ams=%s autoplay=%d updates=%lu index=%lu log_mac=%s subscription=%d sent-to-log=%lu	BT state=0 con=x ams=x autoplay=0 updates=0 index=0 log_mac=x subscription=0 sent-to-log=0	1	IPICO-187: level set by the rule of loglevel.c (was default-deny level 2)
-firmware/probe/bt.c	748	log_line	MARK BT pairing erased	MARK BT pairing erased	1	
+firmware/probe/bt.c	405	log_line	MARK BT ATT status 0x%02X	MARK BT ATT status 0x0	0	
+firmware/probe/bt.c	405	log_line	MARK BT ATT status 0x%02X	MARK BT ATT status 0x00	1	0x00 is an accepted write
+firmware/probe/bt.c	405	log_line	MARK BT ATT status 0x%02X	MARK BT ATT status 0x0E	0	any other ATT status is a refusal
+firmware/probe/bt.c	423	log_line	MARK BT on, address %s, advertised as "%s"	MARK BT on, address x, advertised as "x"	1	
+firmware/probe/bt.c	434	log_line	MARK BT 0x%04X connection: log (phone is already connected)	MARK BT 0x0 connection: log (phone is already connected)	1	
+firmware/probe/bt.c	439	log_line	MARK BT 0x%04X connection: waiting for encryption or log subscription	MARK BT 0x0 connection: waiting for encryption or log subscription	1	
+firmware/probe/bt.c	456	log_line	MARK BT encryption enabled, looking for AMS	MARK BT encryption enabled, looking for AMS	1	
+firmware/probe/bt.c	464	log_line	MARK BT phone disconnected (cause 0x%02X)	MARK BT phone disconnected (cause 0x0)	1	
+firmware/probe/bt.c	477	log_line	MARK BT Mac disconnected (cause 0x%02X)	MARK BT Mac disconnected (cause 0x0)	1	
+firmware/probe/bt.c	483	log_line	MARK BT 0x%04X communication closed pending investigation (cause 0x%02X)	MARK BT 0x0 communication closed pending investigation (cause 0x0)	1	
+firmware/probe/bt.c	490	log_line	MARK BT connection parameters 0x%04X: interval %u (×1,25 ms), latency %u, status 0x%02X	MARK BT connection parameters 0x0: interval 0 (×1,25 ms), latency 0, status 0x0	1	
+firmware/probe/bt.c	499	log_line	MARK BT pairing Just Works confirmed	MARK BT pairing Just Works confirmed	1	
+firmware/probe/bt.c	502	log_line	MARK BT pairing: status 0x%02X	MARK BT pairing: status 0x0	1	
+firmware/probe/bt.c	505	log_line	MARK BT re-encryption: status 0x%02X	MARK BT re-encryption: status 0x0	1	
+firmware/probe/bt.c	529	log_line	MARK BT Bluetooth log: Mac subscribed (connection 0x%04X)	MARK BT Bluetooth log: Mac subscribed (connection 0x0)	1	
+firmware/probe/bt.c	558	log_line	MARK BT error: cyw43_arch_init	MARK BT error: cyw43_arch_init	0	
+firmware/probe/bt.c	599	log_line	MARK BT advertising %s (%u ms)	MARK BT advertising x (0 ms)	1	
+firmware/probe/bt.c	608	log_line	MARK BT 0x%04X connection — phone, encryption request	MARK BT 0x0 connection — phone, encryption request	1	
+firmware/probe/bt.c	625	log_line	MARK BT AMS subscription to the list of available commands	MARK BT AMS subscription to the list of available commands	1	
+firmware/probe/bt.c	636	log_line	MARK BT command to phone %u	MARK BT command to phone 0	1	
+firmware/probe/bt.c	638	log_line	MARK VOL command write failed (cmd %u): counted as refused	MARK VOL command write failed (cmd 0): counted as refused	0	
+firmware/probe/bt.c	683	log_line	MARK VOL ramp skipped reason=%s	MARK VOL ramp skipped reason=x	1	
+firmware/probe/bt.c	708	log_line	MARK EXT deferred title requests sent: mask=0x%02lX title="%s" artist="%s"	MARK EXT deferred title requests sent: mask=0x0 title="x" artist="x"	1	
+firmware/probe/bt.c	741	log_line	BT state=%d con=%s ams=%s autoplay=%d updates=%lu index=%lu log_mac=%s subscription=%d sent-to-log=%lu	BT state=0 con=x ams=x autoplay=0 updates=0 index=0 log_mac=x subscription=0 sent-to-log=0	1	IPICO-187: level set by the rule of loglevel.c (was default-deny level 2)
+firmware/probe/bt.c	751	log_line	MARK BT pairing erased	MARK BT pairing erased	1	
 firmware/probe/console.c	80	log_line	HELP general: status | mode ipod|pl2303|combo | reconnect [ms] | bootsel | quiet on|off | respond on|off	HELP general: status | mode ipod|pl2303|combo | reconnect [ms] | bootsel | quiet on|off | respond on|off	0	
 firmware/probe/console.c	81	log_line	HELP Bluetooth Log: tools/blelog.py on Mac connects to MINI iPod (Nordic UART service); lines typed there are the same commands	HELP Bluetooth Log: tools/blelog.py on Mac connects to MINI iPod (Nordic UART service); lines typed there are the same commands	0	
 firmware/probe/console.c	82	log_line	HELP sound: aactest (diagnosis of decoder AAC) | codec (SBC/AAC now) | aac on|off (offer AAC; for comparison with SBC) | audio (state) | pins (I2S pin check) | pat <hex>|off (ring = constant word)	HELP sound: aactest (diagnosis of decoder AAC) | codec (SBC/AAC now) | aac on|off (offer AAC; for comparison with SBC) | audio (state) | pins (I2S pin check) | pat <hex>|off (ring = constant word)	0	
