@@ -3,8 +3,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-const uint8_t ams_sub_player[3] = {AMS_ENT_PLAYER, AMS_PLAYER_NAME, AMS_PLAYER_PLAYBACK_INFO};
-const uint8_t ams_sub_volume[2] = {AMS_ENT_PLAYER, AMS_PLAYER_VOLUME};
+// Player registered once with all three attributes: a second write for the same entity may replace the first list (IPICO-190 hypothesis).
+const uint8_t ams_sub_player[4] = {AMS_ENT_PLAYER, AMS_PLAYER_NAME, AMS_PLAYER_PLAYBACK_INFO, AMS_PLAYER_VOLUME};
 const uint8_t ams_sub_queue[5] = {AMS_ENT_QUEUE, AMS_QUEUE_INDEX, AMS_QUEUE_COUNT, AMS_QUEUE_SHUFFLE, AMS_QUEUE_REPEAT};
 const uint8_t ams_sub_track[5] = {AMS_ENT_TRACK, AMS_TRACK_ARTIST, AMS_TRACK_ALBUM, AMS_TRACK_TITLE,
                                   AMS_TRACK_DURATION};

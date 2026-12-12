@@ -37,8 +37,7 @@ bool ams_parse_update(const uint8_t *v, size_t n, ams_update_t *out);
 size_t ams_to_ascii(const uint8_t *in, size_t n, char *out, size_t outmax);
 
 // Entity Update subscription packets: Player (name, state), Queue (number, count), Track (everything).
-extern const uint8_t ams_sub_player[3];
-extern const uint8_t ams_sub_volume[2];  // Player Volume only (a separate registration, so that a refusal does not affect names)
+extern const uint8_t ams_sub_player[4];  // Player: name, playback info, volume (one registration: see ams.c)
 extern const uint8_t ams_sub_queue[5];  // index, count, shuffle, repeat (all logged as MARK BT AMS 1/<attr>)
 extern const uint8_t ams_sub_track[5];
 

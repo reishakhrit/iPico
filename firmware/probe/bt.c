@@ -75,7 +75,6 @@ typedef enum {
     ST_REG_PLAYER, ST_W_REG_PLAYER,
     ST_REG_QUEUE, ST_W_REG_QUEUE,
     ST_REG_TRACK, ST_W_REG_TRACK,
-    ST_REG_VOL, ST_W_REG_VOL,
     ST_READY,
 } bt_state_t;
 
@@ -300,11 +299,6 @@ static void step(void) {
                                                             sizeof(ams_sub_track), (uint8_t *)ams_sub_track);
             st = ST_W_REG_TRACK;
             break;
-        case ST_REG_VOL:
-            err = gatt_client_write_value_of_characteristic(gatt_handler, con, ch_update.value_handle,
-                                                            sizeof(ams_sub_volume), (uint8_t *)ams_sub_volume);
-            st = ST_W_REG_VOL;
-            break;
         default:
             return;
     }
@@ -390,8 +384,7 @@ static void gatt_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet,
                 case ST_W_SUB: st = ST_REG_PLAYER; break;
                 case ST_W_REG_PLAYER: st = ST_REG_QUEUE; break;
                 case ST_W_REG_QUEUE: st = ST_REG_TRACK; break;
-                case ST_W_REG_TRACK: st = ST_REG_VOL; break;  // a refused volume subscription does not stop names and buttons
-                case ST_W_REG_VOL:
+                case ST_W_REG_TRACK:
                     st = ST_READY;
                     log_line("MARK BT AMS is connected: names and buttons work");
                     try_autoplay();  // first: a pending autoplay blocks the volume run through the command slot
