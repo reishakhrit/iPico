@@ -7,6 +7,10 @@
 // IPICO-190 (not in ams.h yet): number of AMS "previous track" presses for a position in the current track.
 int ams_prev_presses(uint32_t pos_ms, bool first_track);
 
+// IPICO-190 (not in ams.h yet): true when new_title is a different track from old_title.
+// Whitespace around the titles is ignored; an empty old title counts as a new track; an empty new title never does.
+bool title_is_new_track(const char *old_title, const char *new_title);
+
 static int failures;
 #define CHECK(c, ...)                              \
     do {                                           \
@@ -103,6 +107,29 @@ int main(void) {
     CHECK(pf.follow == 8, "the queue saturates at 8 (follow %d)", pf.follow);
     prev_follow_reset(&pf);
     CHECK(pf.follow == 0, "disconnect clears the queue");
+    // IPICO-190: a title change is a new track only when the title really differs.
+    // The phone sends the extended title ("... - Ruederich, Meggy, Marek") for the same track, so a
+    // title that only extends or truncates the previous one must not count as a new track.
+    CHECK(!title_is_new_track("Nadir", "Nadir"), "identical titles: not a new track");
+    CHECK(!title_is_new_track("Top of the World - Marek Hemmann Remix",
+                              "Top of the World - Marek Hemmann Remix - Ruederich, Meggy, Marek"),
+          "new title extends the old one: same track");
+    CHECK(!title_is_new_track("Top of the World - Marek Hemmann Remix - Ruederich, Meggy, Marek",
+                              "Top of the World - Marek Hemmann Remix"),
+          "new title is a truncation of the old one: same track");
+    CHECK(!title_is_new_track("Nadir", "  Nadir  "), "whitespace around the new title is ignored");
+    CHECK(!title_is_new_track("  Nadir\t", "Nadir"), "whitespace around the old title is ignored");
+    CHECK(title_is_new_track("Nadir", "Telpyi Dym"), "different titles: new track");
+    CHECK(title_is_new_track("Nadir", " Telpyi Dym "), "different titles with whitespace: new track");
+    CHECK(title_is_new_track("", "Nadir"), "empty old title: new track");
+    CHECK(!title_is_new_track("Nadir", ""), "empty new title: not a new track");
+    // The exact pair from the log (1179-1202 s): the phone shows both forms for the same track.
+    CHECK(!title_is_new_track("Top of the World - Marek Hemmann Remix",
+                              "Top of the World - Marek Hemmann Remix - Ruederich, Meggy, Marek"),
+          "log pair, forward: same track");
+    CHECK(!title_is_new_track("Top of the World - Marek Hemmann Remix - Ruederich, Meggy, Marek",
+                              "Top of the World - Marek Hemmann Remix"),
+          "log pair, back: same track");
     if (!failures) printf("OK: все тесты ams прошли\n");
     return failures ? 1 : 0;
 }
