@@ -45,6 +45,10 @@ extern const uint8_t ams_sub_track[5];
 // so two presses go to the previous track; on the first track, or within the first 3 s, one press (IPICO-190).
 int ams_prev_presses(uint32_t pos_ms, bool first_track);
 
+// A title update is a new track only when it is a different title (IPICO-190). Spaces around both titles are ignored. The same
+// track comes with other forms of its title: extended ("... - artist") or truncated; those are not a new track.
+bool title_is_new_track(const char *old_title, const char *new_title);
+
 // Queue rules of the car "previous" (IPICO-190, review 2): the AMS Previous presses after the first one. Pure, host-tested.
 typedef struct { uint8_t follow; } prev_follow_t;  // follow-up presses still to send (saturates at 8)
 void prev_follow_reset(prev_follow_t *f);          // phone disconnected: nothing is pending any more

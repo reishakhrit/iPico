@@ -229,7 +229,10 @@ static void apply(const ams_update_t *u) {
             case AMS_TRACK_ALBUM: ext_set_text('l', u->text); break;
             case AMS_TRACK_TITLE:
                 if (strcmp(ext_player.title, u->text) != 0) {
+                    // the same track sent with another form of its title keeps the index and the position (IPICO-190)
+                    const bool new_track = title_is_new_track(ext_player.title, u->text);
                     ext_set_text('t', u->text);
+                    if (!new_track) break;
                     // Song change: if the car did not order it (next/ selection), Pico itself increments the number.
                     uint32_t idx = ext_player.index;
                     if (!car_requested) idx = ext_player.total ? (idx + 1) % ext_player.total : idx + 1;

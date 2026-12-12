@@ -145,3 +145,24 @@ bool prev_follow_on_complete(prev_follow_t *f, uint8_t completed) {
     return true;
 }
 
+// Trimmed view of a title: the first character and the length without the spaces at both ends.
+static const char *title_trim(const char *s, size_t *len) {
+    while (*s == ' ' || *s == '\t') s++;
+    size_t n = strlen(s);
+    while (n && (s[n - 1] == ' ' || s[n - 1] == '\t')) n--;
+    *len = n;
+    return s;
+}
+
+bool title_is_new_track(const char *old_title, const char *new_title) {
+    size_t an, bn;
+    const char *a = title_trim(old_title, &an);
+    const char *b = title_trim(new_title, &bn);
+    if (an == bn && memcmp(a, b, an) == 0) return false;  // identical
+    if (bn == 0) return false;                             // an empty new title says nothing
+    if (an == 0) return true;                              // nothing stored yet (checked before the prefix rule)
+    if (bn >= an && memcmp(b, a, an) == 0) return false;   // the new title extends the old one
+    if (an >= bn && memcmp(a, b, bn) == 0) return false;   // the new title is a truncation of the old one
+    return true;
+}
+
