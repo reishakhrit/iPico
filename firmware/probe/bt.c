@@ -719,6 +719,24 @@ void bt_vol_ramp_a2dp_down(void) {
     if (vr_running) vr_feed(VR_EV_DISCONNECT, 0);
 }
 
+// A car Previous (IPICO-190): one AMS Previous; two in a row when a second press comes within 10 s with no track change
+// in between (the first restarts the track on the phone, the second goes back). A series of two is closed.
+static void car_previous(void) {
+    const uint32_t now = to_ms_since_boot(get_absolute_time());
+    if (prev_press_seen && !track_changed_since && (uint32_t)(now - prev_press_ms) <= 10000u) {
+        log_line("STAT ctrl prev x2: second press %lu ms after the first", (unsigned long)(now - prev_press_ms));
+        car_send(AMS_CMD_PREV);
+        prev_again = true;
+        prev_press_seen = false;
+    } else {
+        car_send(AMS_CMD_PREV);
+        prev_press_ms = now;
+        prev_press_seen = true;
+        track_changed_since = false;
+    }
+    car_requested = true;
+}
+
 void bt_on_ctrl(const char *action, uint32_t arg) {
     if (!strcmp(action, "ext_on")) {
         try_autoplay();
@@ -746,26 +764,15 @@ void bt_on_ctrl(const char *action, uint32_t arg) {
         uint32_t last = ext_player.total ? ext_player.total - 1 : 0;
         bool next = (arg == car_index + 1) || (car_index == last && arg == 0);
         bool prev = (arg + 1 == car_index) || (car_index == 0 && arg == last);
+        // the radio's second Previous of a series can carry the index that the first one already set (IPICO-190)
+        const uint32_t tnow = to_ms_since_boot(get_absolute_time());
+        const bool repeat = arg == car_index && prev_press_seen && !track_changed_since && (uint32_t)(tnow - prev_press_ms) <= 10000u;
         if (next) {
             prev_press_seen = false;  // a car Next closes the Previous series
             track_changed_since = true;
             car_send(AMS_CMD_NEXT), car_requested = true;
-        } else if (prev) {
-            // Previous: one AMS Previous; two in a row when a second press comes within 10 s with no track change in between
-            // (the first restarts the track on the phone, the second goes back). A series of two is closed (IPICO-190).
-            const uint32_t now = to_ms_since_boot(get_absolute_time());
-            if (prev_press_seen && !track_changed_since && (uint32_t)(now - prev_press_ms) <= 10000u) {
-                log_line("STAT ctrl prev x2: second press %lu ms after the first", (unsigned long)(now - prev_press_ms));
-                car_send(AMS_CMD_PREV);
-                prev_again = true;
-                prev_press_seen = false;
-            } else {
-                car_send(AMS_CMD_PREV);
-                prev_press_ms = now;
-                prev_press_seen = true;
-                track_changed_since = false;
-            }
-            car_requested = true;
+        } else if (prev || repeat) {
+            car_previous();
         }
         else if (arg != car_index) {
             prev_press_seen = false;
