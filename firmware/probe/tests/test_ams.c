@@ -14,11 +14,14 @@ bool title_is_new_track(const char *old_title, const char *new_title);
 // wrap-safe unsigned subtraction.
 bool toggle_is_echo(uint32_t now_ms, uint32_t last_stream_ms, bool has_stream);
 
-// IPICO-190 press window (not in ams.h yet): how many AMS Previous (or Next) to send for a radio press.
-// 0 = not a repeat (a new series: one AMS Previous is sent by the caller), 1 = repeat, send ONE, 2 = repeat, send TWO.
-// series_open: a press is pending from an earlier one; track_changed: the track changed since it; delta_ms: since it.
-// Window: a repeat only if the delta is at most 10000 ms; under 3000 ms one, from 3000 to 10000 ms two (owner's decision).
-int ams_press_count(bool series_open, bool track_changed, uint32_t delta_ms);
+// IPICO-190 Previous count (not in ams.h yet): how many AMS Previous to send for a radio Previous, by the phone's real position.
+// 0 = not a repeat (a new series: the caller sends one AMS Previous), 1 = repeat, the phone goes back by itself (send ONE),
+// 2 = repeat, the phone restarts first (send TWO). series_open: a series is pending; track_changed: the track changed since;
+// est_pos_ms: the phone's estimated position in the track now (ams_est_position).
+int ams_press_count(bool series_open, bool track_changed, uint32_t est_pos_ms);
+// IPICO-190 (not in ams.h yet): the phone's position now: elapsed + (now - info_time) while playing, elapsed alone when paused.
+// Unsigned subtraction, wrap-safe. elapsed_ms and info_time_ms come from the last PlaybackInfo.
+uint32_t ams_est_position(uint32_t elapsed_ms, uint32_t info_time_ms, uint32_t now_ms, bool playing);
 // Repeated Next: true only if the series is open, no title has arrived since, and the delta is at most 10000 ms.
 bool ams_next_repeat(bool series_open, bool title_arrived, uint32_t delta_ms);
 
@@ -120,15 +123,26 @@ int main(void) {
     CHECK(toggle_is_echo(5000, 5000, true), "same ms as the stream start: echo");
     CHECK(toggle_is_echo(5, 0xFFFFFFF0u, true), "wrap: 21 ms after a stream start just before the counter wrapped: echo");
     CHECK(!toggle_is_echo(0xFFFFFFF0u, 5, true), "toggle at 0xFFFFFFF0 ms, stream start at 5 ms (the other way round): far apart, not an echo");
-    // IPICO-190 press window: the decision is a pure function (bt.c calls it).
-    CHECK(ams_press_count(false, false, 1000) == 0, "series closed: not a repeat (0)");
-    CHECK(ams_press_count(true, true, 1000) == 0, "track changed since the first press: not a repeat (0)");
-    CHECK(ams_press_count(true, false, 1537) == 1, "1537 ms: repeat, send one (1)");
-    CHECK(ams_press_count(true, false, 2999) == 1, "2999 ms: repeat, send one (1)");
-    CHECK(ams_press_count(true, false, 3000) == 2, "3000 ms: repeat, send two (2)");
-    CHECK(ams_press_count(true, false, 5000) == 2, "5000 ms: repeat, send two (2)");
-    CHECK(ams_press_count(true, false, 10000) == 2, "10000 ms: repeat, send two (2)");
-    CHECK(ams_press_count(true, false, 10001) == 0, "10001 ms: outside the window (0)");
+    // IPICO-190 Previous count by the phone's real position (pure function; bt.c calls it).
+    CHECK(ams_press_count(false, false, 1000) == 0, "series closed: new series, one press (0)");
+    CHECK(ams_press_count(true, true, 1000) == 0, "track changed since the first press: new series (0)");
+    CHECK(ams_press_count(true, false, 0) == 1, "position 0: repeat, the phone goes back (1)");
+    CHECK(ams_press_count(true, false, 1500) == 1, "position 1500 ms: repeat, the phone goes back (1)");
+    CHECK(ams_press_count(true, false, 2699) == 1, "position 2699 ms: repeat, the phone goes back (1)");
+    CHECK(ams_press_count(true, false, 2700) == 2, "position 2700 ms: repeat, the phone restarts first (2)");
+    CHECK(ams_press_count(true, false, 3330) == 2, "position 3330 ms: repeat, the phone restarts first (2)");
+    CHECK(ams_press_count(true, false, 5000) == 2, "position 5000 ms: repeat, the phone restarts first (2)");
+    CHECK(ams_press_count(true, false, 60000) == 2, "position 60000 ms: repeat, the phone restarts first (2)");
+    // IPICO-190 estimated position: elapsed from PlaybackInfo, plus the time since it while playing.
+    CHECK(ams_est_position(1000, 100, 1100, true) == 2000, "playing: 1000 at t=100, now 1100 -> 2000");
+    CHECK(ams_est_position(1000, 100, 1100, false) == 1000, "paused: 1000 at t=100, now 1100 -> 1000");
+    CHECK(ams_est_position(1000, 100, 100, true) == 1000, "playing, no time since the info: 1000");
+    CHECK(ams_est_position(1000, 0xFFFFFFF0u, 0x10u, true) == 1032, "playing, now wrapped past zero: 1000 + 32 ms");
+    CHECK(ams_est_position(1000, 0xFFFFFFF0u, 0x10u, false) == 1000, "paused, now wrapped: 1000");
+    // Repeated Next: the 10 s window of the series is unchanged.
+    CHECK(ams_next_repeat(true, false, 9999), "Next 9999 ms, series open, no title: repeat");
+    CHECK(ams_next_repeat(true, false, 10000), "Next 10000 ms: repeat");
+    CHECK(!ams_next_repeat(true, false, 10001), "Next 10001 ms: not a repeat");
     CHECK(ams_press_count(true, false, 0) == 1, "same ms: repeat, send one (1)");
     // Repeated Next: the window closes when the title arrives.
     CHECK(ams_next_repeat(true, false, 9999), "Next 9999 ms, series open, no title: repeat");
