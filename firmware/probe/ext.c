@@ -14,21 +14,10 @@ static uint8_t seek_dir;             // 0 none, 1 FF (05), 2 REW (06); reset aft
 static uint64_t last_tick_us;
 static uint64_t now_cache_us;  // the last time from ext_tick
 
-// Track change on a car command: as in espod — ACK "executed" (06), and "ready" and 27 01 —
-// when the new name (ext_set_track) arrives or after PENDING_MS.
-// 04.12.2026: 3000 ms (bench measurements: the name arrives 0,88–1,11 s after the command; margin for players with a larger delay).
-#define PENDING_MS 5000  // IPICO-190: the phone can take 3 to 4 s to send a new title (Spotify); the radio waits for the answer
-static bool pend;
+// Track change on a car command (IPICO-190): ACK "executed" (06) at once; the final ACK 00 goes out when the phone has
+// accepted the command (ext_track_settled). The title reaches the car by the track notification (27 01) when it arrives.
+static bool pend;      // the final ACK of a car track command is owed
 static uint8_t pend_cmd;
-static uint64_t pend_deadline_us;
-// While “executing”, title, artist, album requests from the car do not get old data
-// (otherwise it remembers the old name under the new number and does not re-read it): the reply is sent when it arrives
-// new name (ext_set_track → pending_finish) or on timeout PENDING_MS.
-#define HOLD_TITLE 0x01
-#define HOLD_ARTIST 0x02
-#define HOLD_ALBUM 0x04
-static bool hold;
-static uint8_t hold_req;
 
 // The order of GetAccessoryInfo requests after IdentifyDeviceLingoes (as in espod).
 static const uint8_t acc_types[] = {0x00, 0x01, 0x04, 0x05, 0x06, 0x07};
@@ -141,34 +130,20 @@ static void seek_reply(iap_ctx_t *c, uint8_t code) {
 }
 
 static void pending_start(iap_ctx_t *c, uint8_t cmd) {
-    uint8_t d[6] = {0x06, cmd};  // ACK "executed": status 06, command (1 byte), wait time in ms
-    put32(d + 2, PENDING_MS);
+    uint8_t d[6] = {0x06, cmd};  // ACK "executed": status 06, command (1 byte), wait time in ms (none: no timeout)
+    put32(d + 2, 0);
     send4(c, 0x01, d, 6);
     pend = true;
-    hold = true;  // name requests wait for a new one (already accumulated hold_req are not reset)
     pend_cmd = cmd;
-    pend_deadline_us = now_cache_us + (uint64_t)PENDING_MS * 1000;
 }
 
 static void ctrl(const char *action, uint32_t arg);
 
-// Answer the deferred title, artist, album requests with the current (already new) data.
-static void release_held(iap_ctx_t *c) {
-    hold = false;
-    uint8_t req = hold_req;
-    hold_req = 0;
-    if (req & HOLD_TITLE) send4_str(c, 0x21, ext_player.title);
-    if (req & HOLD_ARTIST) send4_str(c, 0x23, ext_player.artist);
-    if (req & HOLD_ALBUM) send4_str(c, 0x25, ext_player.album);
-    if (req) ctrl("held", req);  // bt.c will record in the journal what requests were postponed
-}
-
+// The final ACK 00 of the car's track command (no other wait).
 static void pending_finish(iap_ctx_t *c) {
     if (!pend) return;
     pend = false;
-    release_held(c);
     ack4(c, 0x00, pend_cmd);
-    notify_track(c);
 }
 
 static void ctrl(const char *action, uint32_t arg) {
@@ -335,10 +310,6 @@ static bool handle_ext(iap_ctx_t *c, uint8_t cmd, const uint8_t *d, size_t dn) {
         case 0x24: {  // …AlbumName
             uint32_t idx = dn >= 4 ? get32(d) : ext_player.index;
             (void)idx;  // we know only the current song: we return its data for any number.
-            if (hold) {  // track change in progress at the car's request: we will reply when the new name arrives
-                hold_req |= cmd == 0x22 ? HOLD_ARTIST : cmd == 0x24 ? HOLD_ALBUM : HOLD_TITLE;
-                return true;
-            }
             const char *s = cmd == 0x22 ? ext_player.artist : cmd == 0x24 ? ext_player.album : ext_player.title;
             send4_str(c, (uint8_t)(cmd + 1), s);
             return true;
@@ -447,7 +418,6 @@ bool ext_handle(iap_ctx_t *ctx, const uint8_t *p, size_t n) {
 
 void ext_tick(iap_ctx_t *ctx, uint64_t now_us) {
     now_cache_us = now_us;
-    if (pend && now_us >= pend_deadline_us) pending_finish(ctx);  // The name did not arrive — still “ready”
     if (now_us - last_tick_us < 1000000) return;
     uint64_t dt = last_tick_us ? (now_us - last_tick_us) / 1000 : 0;
     last_tick_us = now_us;
@@ -475,14 +445,14 @@ void ext_set_state(iap_ctx_t *ctx, uint8_t state) {
     }
 }
 
+// The phone accepted (or refused) the car's track command: the radio's final ACK goes out now (IPICO-190).
 void ext_track_settled(iap_ctx_t *ctx) {
-    if (pend) pending_finish(ctx);  // the final ACK of the radio's Next/Previous, with the 27 01 that follows
+    pending_finish(ctx);
 }
 
 void ext_set_track(iap_ctx_t *ctx, uint32_t index, uint32_t total) {
     ext_player.index = index;
     if (total) ext_player.total = total;
     ext_player.pos_ms = 0;
-    if (pend) pending_finish(ctx);  // car waited: "ready" + 27 01 with a new name
-    else if (ext_player.ext_mode) notify_track(ctx);
+    if (ext_player.ext_mode) notify_track(ctx);  // the new title is stored by now: 27 01 once (IPICO-190)
 }

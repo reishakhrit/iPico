@@ -45,10 +45,6 @@ extern const uint8_t ams_sub_track[5];
 // track comes with other forms of its title: extended ("... - artist") or truncated; those are not a new track.
 bool title_is_new_track(const char *old_title, const char *new_title);
 
-// The phone's elapsed time restarted (PlaybackInfo at 0 to 1 s): a new track started from the beginning (IPICO-190).
-bool position_restarted(uint32_t pos_ms);
-// A car Next or Previous is settled when the phone accepted the command and the elapsed time restarted (IPICO-190).
-bool track_change_settled(bool response_ok, bool position_reset);
 
 // A radio Toggle that comes right after the phone's own stream change (start or pause) is its echo, not a button press (IPICO-190):
 // true when has_stream and less than 2000 ms passed (wrap-safe). The toggle is then dropped.

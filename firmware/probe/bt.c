@@ -178,25 +178,15 @@ static const char *vr_reason_name(vr_stop_t r) {
     }
 }
 static void vr_try_start(void);
-static bool settle_response;   // the phone accepted the car's Next/Previous (IPICO-190)
-static bool settle_position;   // the phone's elapsed time restarted (new track from the beginning)
-// Settle by the restart only for a car Previous of a track played more than 3 s (the phone restarts the same track). Every
-// other car Next/Previous waits for the new title, so the radio never re-reads the old one (IPICO-190 correction).
-static bool settle_restart;
-static uint32_t pb_ms_last;        // the phone's last reported elapsed time (PlaybackInfo)
-static uint32_t pb_time_last;      // when it was reported (ms since boot)
-static bool pb_playing;            // the phone reported playing
 // Previous window (IPICO-190): a second car Previous within 10 s of the first, with no track change between, sends two AMS Previous.
 static uint32_t prev_press_ms;      // time of the last car Previous press of a series
 static bool prev_press_seen;        // a series is open (its first press was sent)
 static bool track_changed_since;    // a title change or a car Next/index jump since that press
 static bool prev_again;             // the second AMS Previous waits until the first one is accepted
 
-static void settle_check(void) {
-    if (!settle_restart) return;
-    if (!track_change_settled(settle_response, settle_position)) return;
-    settle_response = settle_position = false;
-    ext_track_settled(usbmode_iap());  // the radio's final ACK goes out now, not after the 3 s timeout
+// A car track command that does not reach the phone gets its final ACK at once (no AMS response will come) (IPICO-190).
+static void car_send(uint8_t cmd) {
+    if (!bt_send_command(cmd)) ext_track_settled(usbmode_iap());
 }
 static uint32_t stream_change_ms;   // time of the phone's last A2DP stream change (IPICO-190)
 static bool stream_change_seen;
@@ -278,13 +268,6 @@ static void apply(const ams_update_t *u) {
         }
     } else if (u->entity == AMS_ENT_PLAYER && u->attr == AMS_PLAYER_PLAYBACK_INFO && u->state >= 0) {
         playback_log(u->state, u->ms);
-        pb_ms_last = u->ms;
-        pb_time_last = to_ms_since_boot(get_absolute_time());
-        pb_playing = u->state == 1 || u->state >= 2;
-        if (position_restarted(u->ms)) {
-            settle_position = true;
-            settle_check();
-        }
         ext_set_pos(u->ms);
         ext_set_state(ctx, u->state == 1 || u->state >= 2 ? 1 : 2);
     } else if (u->entity == AMS_ENT_QUEUE && u->attr == AMS_QUEUE_INDEX) {
@@ -434,10 +417,8 @@ static void gatt_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet,
             if (cmd_in_flight >= 0 && st == ST_READY) {
                 log_line("MARK BT AMS response to %d (%s): ATT status 0x%02X%s", cmd_in_flight, ams_cmd_name((uint8_t)cmd_in_flight), att, att ? "- phone rejected." : "- accepted");
                 if (cmd_in_flight == VR_CMD_VOLUP || cmd_in_flight == VR_CMD_VOLDOWN) vr_feed(VR_EV_ACK, att);
-                if ((cmd_in_flight == AMS_CMD_NEXT || cmd_in_flight == AMS_CMD_PREV) && att == 0) {
-                    settle_response = true;
-                    settle_check();
-                }
+                // the phone has answered the car's track command (accepted or refused): the radio's final ACK goes out (IPICO-190)
+                if (cmd_in_flight == AMS_CMD_NEXT || cmd_in_flight == AMS_CMD_PREV || cmd_in_flight == AMS_CMD_PLAY) ext_track_settled(usbmode_iap());
                 if (cmd_in_flight == AMS_CMD_PREV && att == 0 && prev_again && pending_cmd < 0) {
                     pending_cmd = AMS_CMD_PREV;  // the second AMS Previous of a series, after the first one was accepted
                     prev_again = false;
@@ -747,11 +728,6 @@ void bt_on_ctrl(const char *action, uint32_t arg) {
         autoplay_done = false;  // The next time the mode is turned on — auto-run again
         return;
     }
-    if (!strcmp(action, "held")) {  // ext.c responded to pending name requests (see TITLE_HOLD in ext.c)
-        log_line("MARK EXT deferred title requests sent: mask=0x%02lX title=\"%s\" artist=\"%s\"",
-                 (unsigned long)arg, ext_player.title, ext_player.artist);
-        return;
-    }
     if (!strcmp(action, "play")) bt_send_command(AMS_CMD_PLAY);
     else if (!strcmp(action, "pause") || !strcmp(action, "stop")) bt_send_command(AMS_CMD_PAUSE);
     else if (!strcmp(action, "toggle")) {
@@ -767,29 +743,24 @@ void bt_on_ctrl(const char *action, uint32_t arg) {
     else if (!strcmp(action, "track")) {
         // car selected track N (ext.c has already made it current): forward or back by the difference from the previous number
         // Numbers cycle (0 … total-1): last → 0 is “forward”, 0 → last is “back”
-        settle_response = settle_position = settle_restart = false;  // a new car Next/Previous: wait for the phone's answer (IPICO-190)
         uint32_t last = ext_player.total ? ext_player.total - 1 : 0;
         bool next = (arg == car_index + 1) || (car_index == last && arg == 0);
         bool prev = (arg + 1 == car_index) || (car_index == 0 && arg == last);
         if (next) {
             prev_press_seen = false;  // a car Next closes the Previous series
             track_changed_since = true;
-            bt_send_command(AMS_CMD_NEXT), car_requested = true;
+            car_send(AMS_CMD_NEXT), car_requested = true;
         } else if (prev) {
             // Previous: one AMS Previous; two in a row when a second press comes within 10 s with no track change in between
             // (the first restarts the track on the phone, the second goes back). A series of two is closed (IPICO-190).
             const uint32_t now = to_ms_since_boot(get_absolute_time());
-            // the phone's position now, estimated from its last PlaybackInfo: over 3 s means a restart of the same track
-            const uint32_t est = pb_ms_last + (pb_playing ? now - pb_time_last : 0u);
-            settle_restart = est > 3000u;
             if (prev_press_seen && !track_changed_since && (uint32_t)(now - prev_press_ms) <= 10000u) {
-                settle_restart = false;  // two presses: the track changes, so wait for its title
                 log_line("STAT ctrl prev x2: second press %lu ms after the first", (unsigned long)(now - prev_press_ms));
-                bt_send_command(AMS_CMD_PREV);
+                car_send(AMS_CMD_PREV);
                 prev_again = true;
                 prev_press_seen = false;
             } else {
-                bt_send_command(AMS_CMD_PREV);
+                car_send(AMS_CMD_PREV);
                 prev_press_ms = now;
                 prev_press_seen = true;
                 track_changed_since = false;
@@ -799,9 +770,9 @@ void bt_on_ctrl(const char *action, uint32_t arg) {
         else if (arg != car_index) {
             prev_press_seen = false;
             track_changed_since = true;
-            bt_send_command(arg > car_index ? AMS_CMD_NEXT : AMS_CMD_PREV), car_requested = true;
+            car_send(arg > car_index ? AMS_CMD_NEXT : AMS_CMD_PREV), car_requested = true;
         }
-        else bt_send_command(AMS_CMD_PLAY);
+        else car_send(AMS_CMD_PLAY);
         car_index = arg;
     }
 }
