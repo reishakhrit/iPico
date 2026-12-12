@@ -731,11 +731,11 @@ void bt_vol_ramp_a2dp_down(void) {
 static void car_previous(void) {
     next_press_seen = false;  // a Previous closes the Next window
     const uint32_t now = to_ms_since_boot(get_absolute_time());
-    if (prev_press_seen && !track_changed_since && (uint32_t)(now - prev_press_ms) <= 10000u) {
+    const uint32_t delta = now - prev_press_ms;
+    const int count = ams_press_count(prev_press_seen, track_changed_since, delta);
+    if (count > 0) {
         // under 2.5 s after the first press the phone is still inside its 3 s: one Previous goes back to the previous track;
         // later, the first one restarted the track again and a second one goes back (IPICO-190)
-        const uint32_t delta = now - prev_press_ms;
-        const int count = delta < 2500u ? 1 : 2;
         log_line("STAT ctrl prev x%d: second press %lu ms after the first", count, (unsigned long)delta);
         car_send(AMS_CMD_PREV);
         prev_again = count == 2;
@@ -747,7 +747,7 @@ static void car_previous(void) {
         track_changed_since = false;
     }
     car_requested = true;
-    car_requested_ms = to_ms_since_boot(get_absolute_time());
+    car_requested_ms = now;
 }
 
 void bt_on_ctrl(const char *action, uint32_t arg) {
@@ -779,9 +779,9 @@ void bt_on_ctrl(const char *action, uint32_t arg) {
         bool prev = (arg + 1 == car_index) || (car_index == 0 && arg == last);
         // the radio's second Previous of a series can carry the index that the first one already set (IPICO-190)
         const uint32_t tnow = to_ms_since_boot(get_absolute_time());
-        const bool repeat = arg == car_index && prev_press_seen && !track_changed_since && (uint32_t)(tnow - prev_press_ms) <= 10000u;
+        const bool repeat = arg == car_index && ams_press_count(prev_press_seen, track_changed_since, tnow - prev_press_ms) != 0;
         // a second radio Next with the index already moved, before the new title came: one more AMS Next (IPICO-190)
-        const bool repeat_next = arg == car_index && next_press_seen && (uint32_t)(tnow - next_press_ms) <= 10000u;
+        const bool repeat_next = arg == car_index && ams_next_repeat(next_press_seen, false, tnow - next_press_ms);  // no title: next_press_seen closes on it
         if (next || repeat_next) {
             if (!next) {
                 log_line("STAT ctrl next x2: second press %lu ms after the first", (unsigned long)(tnow - next_press_ms));

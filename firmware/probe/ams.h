@@ -46,6 +46,13 @@ extern const uint8_t ams_sub_track[5];
 bool title_is_new_track(const char *old_title, const char *new_title);
 
 
+// The press window of the car's Previous and Next (IPICO-190), pure: a second press within 10 s with no track change.
+// ams_press_count: 0 = not a repeat (a new series: one AMS Previous from the caller), 1 = repeat, send one more Previous
+// (under 2500 ms, the phone is still inside its 3 s), 2 = repeat, send two (2500 to 10000 ms: the first restarts the track).
+int ams_press_count(bool series_open, bool track_changed, uint32_t delta_ms);
+// ams_next_repeat: a second radio Next before the title came, within 10 s: one more AMS Next.
+bool ams_next_repeat(bool series_open, bool title_arrived, uint32_t delta_ms);
+
 // A radio Toggle that comes right after the phone's own stream change (start or pause) is its echo, not a button press (IPICO-190):
 // true when has_stream and less than 2000 ms passed (wrap-safe). The toggle is then dropped.
 bool toggle_is_echo(uint32_t now_ms, uint32_t last_stream_ms, bool has_stream);
