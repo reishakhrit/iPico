@@ -41,26 +41,13 @@ extern const uint8_t ams_sub_player[4];  // Player: name, playback info, volume 
 extern const uint8_t ams_sub_queue[5];  // index, count, shuffle, repeat (all logged as MARK BT AMS 1/<attr>)
 extern const uint8_t ams_sub_track[5];
 
-// Presses of AMS Previous for a car "previous": a track played for more than 3 s is restarted by the first press (the phone),
-// so two presses go to the previous track; on the first track, or within the first 3 s, one press (IPICO-190).
-int ams_prev_presses(uint32_t pos_ms, bool first_track);
+// A title update is a new track only when it is a different title (IPICO-190). Spaces around both titles are ignored. The same
+// track comes with other forms of its title: extended ("... - artist") or truncated; those are not a new track.
+bool title_is_new_track(const char *old_title, const char *new_title);
 
 // A radio Toggle that comes right after the phone's own stream change (start or pause) is its echo, not a button press (IPICO-190):
 // true when has_stream and less than 2000 ms passed (wrap-safe). The toggle is then dropped.
 bool toggle_is_echo(uint32_t now_ms, uint32_t last_stream_ms, bool has_stream);
 
-// A title update is a new track only when it is a different title (IPICO-190). Spaces around both titles are ignored. The same
-// track comes with other forms of its title: extended ("... - artist") or truncated; those are not a new track.
-bool title_is_new_track(const char *old_title, const char *new_title);
-
-// Queue rules of the car "previous" (IPICO-190, review 2): the AMS Previous presses after the first one. Pure, host-tested.
-typedef struct { uint8_t follow; } prev_follow_t;  // follow-up presses still to send (saturates at 8)
-void prev_follow_reset(prev_follow_t *f);          // phone disconnected: nothing is pending any more
-// A car previous of `presses` presses. If an AMS Previous is already pending, all presses become follow-ups and false is
-// returned (nothing is overwritten). Otherwise presses-1 become follow-ups and true is returned: send the first one now.
-bool prev_follow_press(prev_follow_t *f, int presses, bool prev_pending);
-// The in-flight AMS command was acknowledged (`completed`, read before the slot is reset). True, and one follow-up less,
-// only when completed is AMS Previous and a follow-up is waiting: the caller queues the next Previous. Other commands: false.
-bool prev_follow_on_complete(prev_follow_t *f, uint8_t completed);
 
 #endif

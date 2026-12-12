@@ -5,9 +5,6 @@
 
 ext_player_t ext_player;
 static ext_ctrl_fn ctrl_cb;
-static uint32_t pos_before_track;  // position of the track before the last car track change (IPICO-190)
-
-uint32_t ext_pos_before_track(void) { return pos_before_track; }
 
 // Runtime setting for the answer to PlayControl 05/06/07 (a test setting for the car, IPICO-190; default stop, the mode that works on the radio):
 // pos = 27 04 with the position; stop = 27 02 (after FF) or 27 03 (after REW) and nothing else; both = the stop, then 27 04.
@@ -356,7 +353,6 @@ static bool handle_ext(iap_ctx_t *c, uint8_t cmd, const uint8_t *d, size_t dn) {
             // title and artist will be inserted by the bridge (meta), the car gets 27 01.
             uint32_t idx = dn >= 4 ? get32(d) : 0;
             ext_player.index = idx;
-            pos_before_track = ext_player.pos_ms;
             ext_player.pos_ms = 0;
             ext_player.state = 1;
             pending_start(c, cmd);  // “ready” — when the phone sends a new name
@@ -375,16 +371,14 @@ static bool handle_ext(iap_ctx_t *c, uint8_t cmd, const uint8_t *d, size_t dn) {
                 case 0x03:
                 case 0x08:  // Next track (cyclic)
                     ext_player.index = ext_player.total ? (ext_player.index + 1) % ext_player.total : ext_player.index + 1;
-                    pos_before_track = ext_player.pos_ms;
-                    ext_player.pos_ms = 0;
+                            ext_player.pos_ms = 0;
                     ext_player.state = 1;
                     ctrl("track", ext_player.index);
                     break;
                 case 0x04:
                 case 0x09:  // previous track
                     ext_player.index = ext_player.index ? ext_player.index - 1 : (ext_player.total ? ext_player.total - 1 : 0);
-                    pos_before_track = ext_player.pos_ms;
-                    ext_player.pos_ms = 0;
+                            ext_player.pos_ms = 0;
                     ext_player.state = 1;
                     ctrl("track", ext_player.index);
                     break;

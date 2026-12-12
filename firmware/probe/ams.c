@@ -116,35 +116,6 @@ bool ams_parse_update(const uint8_t *v, size_t n, ams_update_t *u) {
     return u->entity <= AMS_ENT_TRACK;
 }
 
-int ams_prev_presses(uint32_t pos_ms, bool first_track) {
-    return (!first_track && pos_ms > 3000) ? 2 : 1;
-}
-
-void prev_follow_reset(prev_follow_t *f) {
-    f->follow = 0;
-}
-
-static void follow_add(prev_follow_t *f, int n) {
-    int v = f->follow + n;
-    f->follow = (uint8_t)(v > 8 ? 8 : v < 0 ? 0 : v);
-}
-
-bool prev_follow_press(prev_follow_t *f, int presses, bool prev_pending) {
-    if (presses < 1) return false;
-    if (prev_pending) {
-        follow_add(f, presses);
-        return false;
-    }
-    follow_add(f, presses - 1);
-    return true;
-}
-
-bool prev_follow_on_complete(prev_follow_t *f, uint8_t completed) {
-    if (completed != AMS_CMD_PREV || f->follow == 0) return false;
-    f->follow--;
-    return true;
-}
-
 // Trimmed view of a title: the first character and the length without the spaces at both ends.
 static const char *title_trim(const char *s, size_t *len) {
     while (*s == ' ' || *s == '\t') s++;
