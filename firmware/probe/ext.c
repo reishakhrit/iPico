@@ -9,10 +9,10 @@ static uint32_t pos_before_track;  // position of the track before the last car 
 
 uint32_t ext_pos_before_track(void) { return pos_before_track; }
 
-// Runtime setting for the answer to PlayControl 05/06/07 (a test setting for the car, IPICO-190; default pos):
+// Runtime setting for the answer to PlayControl 05/06/07 (a test setting for the car, IPICO-190; default stop, the mode that works on the radio):
 // pos = 27 04 with the position; stop = 27 02 (after FF) or 27 03 (after REW) and nothing else; both = the stop, then 27 04.
 // The stop code after 07 is the one that matches the last seek direction (05 = FF, 06 = REW).
-static uint8_t seek_reply_mode = 0;  // 0 pos, 1 stop, 2 both
+static uint8_t seek_reply_mode = 1;  // 0 pos, 1 stop (default), 2 both
 static uint8_t seek_dir;             // 0 none, 1 FF (05), 2 REW (06); reset after 07 and in ext_init
 static uint64_t last_tick_us;
 static uint64_t now_cache_us;  // the last time from ext_tick
