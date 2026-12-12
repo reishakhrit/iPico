@@ -65,6 +65,7 @@ int main(void) {
     c.serial = true;
     c.ext = ext_handle;
     ext_init(on_ctrl);
+    CHECK(!strcmp(ext_seek_reply_name(), "stop"), "default seekreply mode is stop, got %s", ext_seek_reply_name());
 
     const uint8_t idl[] = {0x00, 0x13, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0};
     car(&c, idl, sizeof(idl));
@@ -208,6 +209,7 @@ int main(void) {
     ext_tick(&c, 51500000);  // less than a second — no notification
     CHECK(nout == 1 && pay(0)[2] == 0x27 && pay(0)[3] == 0x04 && ext_player.pos_ms == 1000, "27 04 position once per second, pos=%lu", (unsigned long)ext_player.pos_ms);
     if (0) CHECK(nout == 2 && pay(1)[2] == 0x27 && pay(1)[3] == 0x04 && ext_player.pos_ms == 1000, "27 04 position once per second, pos=%lu", (unsigned long)ext_player.pos_ms);
+    CHECK(ext_set_seek_reply("pos"), "pos set for the position tests below");
     // IPICO-190: PlayControl codes 05/06/07 (the radio's fast forward and rewind): ACK 00, then at once 27 04 (the
     // position) while playing with notifications on. Expected: 2 packets; notifications off: the ACK only.
     ext_player.notify = true;
