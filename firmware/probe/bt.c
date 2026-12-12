@@ -133,6 +133,21 @@ static btstack_packet_callback_registration_t hci_cb, sm_cb;
 // queue of actions performed from bt_task when the GATT client is free
 static bool gatt_busy;
 static int8_t pending_cmd = -1;           // Remote Command
+static void playback_log(int state, uint32_t ms) {
+    // What the phone reports in PlaybackInfo, for the bench (IPICO-190): at each change of the state, or when the position
+    // differs from the box's own count by more than 1 s. Level 2 (own line); the duration and the rate are not parsed.
+    static int last_state = -1;
+    uint32_t board = ext_player.pos_ms;
+    uint32_t diff = ms > board ? ms - board : board - ms;
+    bool changed = state != last_state;
+    if (!changed && diff <= 1000) return;
+    static const char *const names[] = {"pause", "playing", "rewind", "forward"};
+    log_line("STAT ams playback state=%d (%s) position=%lu ms, board=%lu ms%s", state,
+             state >= 0 && state < 4 ? names[state] : "?", (unsigned long)ms, (unsigned long)board,
+             changed ? ", state changed" : "");
+    last_state = state;
+}
+
 static bool prev_again;                    // a car "previous" of a track played for more than 3 s: a second AMS Previous follows (IPICO-190)
 static uint8_t fetch_ent = 0xFF, fetch_attr;  // read the truncated value to the end
 static uint8_t fetch_step;                // 1 — write Entity Attribute, 2 — read
@@ -233,6 +248,7 @@ static void apply(const ams_update_t *u) {
             fetch_step = 1;
         }
     } else if (u->entity == AMS_ENT_PLAYER && u->attr == AMS_PLAYER_PLAYBACK_INFO && u->state >= 0) {
+        playback_log(u->state, u->ms);
         ext_set_pos(u->ms);
         ext_set_state(ctx, u->state == 1 || u->state >= 2 ? 1 : 2);
     } else if (u->entity == AMS_ENT_QUEUE && u->attr == AMS_QUEUE_INDEX) {
