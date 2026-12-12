@@ -180,6 +180,11 @@ static const char *vr_reason_name(vr_stop_t r) {
 static void vr_try_start(void);
 static bool settle_response;   // the phone accepted the car's Next/Previous (IPICO-190)
 static bool settle_position;   // the phone's elapsed time restarted (new track from the beginning)
+// Previous window (IPICO-190): a second car Previous within 10 s of the first, with no track change between, sends two AMS Previous.
+static uint32_t prev_press_ms;      // time of the last car Previous press of a series
+static bool prev_press_seen;        // a series is open (its first press was sent)
+static bool track_changed_since;    // a title change or a car Next/index jump since that press
+static bool prev_again;             // the second AMS Previous waits until the first one is accepted
 
 static void settle_check(void) {
     if (!track_change_settled(settle_response, settle_position)) return;
@@ -247,6 +252,7 @@ static void apply(const ams_update_t *u) {
                     const bool new_track = title_is_new_track(ext_player.title, u->text);
                     ext_set_text('t', u->text);
                     if (!new_track) break;
+                    track_changed_since = true;
                     // Song change: if the car did not order it (next/ selection), Pico itself increments the number.
                     uint32_t idx = ext_player.index;
                     if (!car_requested) idx = ext_player.total ? (idx + 1) % ext_player.total : idx + 1;
@@ -422,6 +428,10 @@ static void gatt_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet,
                     settle_response = true;
                     settle_check();
                 }
+                if (cmd_in_flight == AMS_CMD_PREV && att == 0 && prev_again && pending_cmd < 0) {
+                    pending_cmd = AMS_CMD_PREV;  // the second AMS Previous of a series, after the first one was accepted
+                    prev_again = false;
+                }
                 cmd_in_flight = -1;
             } else if (att) {
                 log_line("MARK BT ATT status 0x%02X", att);
@@ -494,6 +504,8 @@ static void hci_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet, 
                 gatt_busy = false;
                 pending_cmd = -1;
                 cmd_in_flight = -1;
+                prev_press_seen = false;
+                prev_again = false;
             } else if (h == log_con) {
                 log_line("MARK BT Mac disconnected (cause 0x%02X)", why);
                 log_con = HCI_CON_HANDLE_INVALID;
@@ -749,13 +761,32 @@ void bt_on_ctrl(const char *action, uint32_t arg) {
         uint32_t last = ext_player.total ? ext_player.total - 1 : 0;
         bool next = (arg == car_index + 1) || (car_index == last && arg == 0);
         bool prev = (arg + 1 == car_index) || (car_index == 0 && arg == last);
-        if (next) bt_send_command(AMS_CMD_NEXT), car_requested = true;
-        else if (prev) {
-            // one AMS Previous, as in every player: the phone restarts a track played for more than 3 s and goes back within 3 s (IPICO-190)
-            bt_send_command(AMS_CMD_PREV);
+        if (next) {
+            prev_press_seen = false;  // a car Next closes the Previous series
+            track_changed_since = true;
+            bt_send_command(AMS_CMD_NEXT), car_requested = true;
+        } else if (prev) {
+            // Previous: one AMS Previous; two in a row when a second press comes within 10 s with no track change in between
+            // (the first restarts the track on the phone, the second goes back). A series of two is closed (IPICO-190).
+            const uint32_t now = to_ms_since_boot(get_absolute_time());
+            if (prev_press_seen && !track_changed_since && (uint32_t)(now - prev_press_ms) <= 10000u) {
+                log_line("STAT ctrl prev x2: second press %lu ms after the first", (unsigned long)(now - prev_press_ms));
+                bt_send_command(AMS_CMD_PREV);
+                prev_again = true;
+                prev_press_seen = false;
+            } else {
+                bt_send_command(AMS_CMD_PREV);
+                prev_press_ms = now;
+                prev_press_seen = true;
+                track_changed_since = false;
+            }
             car_requested = true;
         }
-        else if (arg != car_index) bt_send_command(arg > car_index ? AMS_CMD_NEXT : AMS_CMD_PREV), car_requested = true;
+        else if (arg != car_index) {
+            prev_press_seen = false;
+            track_changed_since = true;
+            bt_send_command(arg > car_index ? AMS_CMD_NEXT : AMS_CMD_PREV), car_requested = true;
+        }
         else bt_send_command(AMS_CMD_PLAY);
         car_index = arg;
     }
