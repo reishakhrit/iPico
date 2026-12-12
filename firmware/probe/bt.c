@@ -221,6 +221,7 @@ static void vr_feed(vr_event_t ev, int32_t value) {
     vr_event(&vr, ev, value, to_ms_since_boot(get_absolute_time()), &o);
     vr_emit(&o);
 }
+static uint32_t car_requested_ms;         // when the car's track command was sent (IPICO-190: car_requested expires)
 static bool car_requested;                // track change was ordered by the car (waiting for a new name)
 static bool autoplay;                     // Play when iPod mode is switched on (bt autoplay on)
 
@@ -255,7 +256,9 @@ static void apply(const ams_update_t *u) {
                     next_press_seen = false;  // the new title is here: the next radio Next is a new press
                     // Song change: if the car did not order it (next/ selection), Pico itself increments the number.
                     uint32_t idx = ext_player.index;
-                    if (!car_requested) idx = ext_player.total ? (idx + 1) % ext_player.total : idx + 1;
+                    // a car command of the last 10 s moved the index already; an older one (a restart: no title came) does not count
+                    const bool car_ordered = car_requested && (uint32_t)(to_ms_since_boot(get_absolute_time()) - car_requested_ms) <= 10000u;
+                    if (!car_ordered) idx = ext_player.total ? (idx + 1) % ext_player.total : idx + 1;
                     car_requested = false;
                     car_index = idx;
                     ext_set_track(ctx, idx, 0);  // car: 27 01 — track changed
@@ -740,6 +743,7 @@ static void car_previous(void) {
         track_changed_since = false;
     }
     car_requested = true;
+    car_requested_ms = to_ms_since_boot(get_absolute_time());
 }
 
 void bt_on_ctrl(const char *action, uint32_t arg) {
@@ -783,16 +787,16 @@ void bt_on_ctrl(const char *action, uint32_t arg) {
             }
             prev_press_seen = false;  // a car Next closes the Previous series
             track_changed_since = true;
-            car_send(AMS_CMD_NEXT), car_requested = true;
+            car_send(AMS_CMD_NEXT), car_requested = true, car_requested_ms = to_ms_since_boot(get_absolute_time());
         } else if (prev || repeat) {
             car_previous();
         }
         else if (arg != car_index) {
             prev_press_seen = false;
             track_changed_since = true;
-            car_send(arg > car_index ? AMS_CMD_NEXT : AMS_CMD_PREV), car_requested = true;
+            car_send(arg > car_index ? AMS_CMD_NEXT : AMS_CMD_PREV), car_requested = true, car_requested_ms = to_ms_since_boot(get_absolute_time());
         }
-        else car_send(AMS_CMD_PLAY);
+        else ext_track_settled(usbmode_iap());  // the same index: nothing to change; the radio gets its final ACK at once (IPICO-190)
         car_index = arg;
     }
 }
