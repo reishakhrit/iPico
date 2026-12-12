@@ -17,7 +17,7 @@ bool toggle_is_echo(uint32_t now_ms, uint32_t last_stream_ms, bool has_stream);
 // IPICO-190 press window (not in ams.h yet): how many AMS Previous (or Next) to send for a radio press.
 // 0 = not a repeat (a new series: one AMS Previous is sent by the caller), 1 = repeat, send ONE, 2 = repeat, send TWO.
 // series_open: a press is pending from an earlier one; track_changed: the track changed since it; delta_ms: since it.
-// Window: a repeat only if the delta is at most 10000 ms; under 2500 ms one, from 2500 to 10000 ms two.
+// Window: a repeat only if the delta is at most 10000 ms; under 3000 ms one, from 3000 to 10000 ms two (owner's decision).
 int ams_press_count(bool series_open, bool track_changed, uint32_t delta_ms);
 // Repeated Next: true only if the series is open, no title has arrived since, and the delta is at most 10000 ms.
 bool ams_next_repeat(bool series_open, bool title_arrived, uint32_t delta_ms);
@@ -124,8 +124,8 @@ int main(void) {
     CHECK(ams_press_count(false, false, 1000) == 0, "series closed: not a repeat (0)");
     CHECK(ams_press_count(true, true, 1000) == 0, "track changed since the first press: not a repeat (0)");
     CHECK(ams_press_count(true, false, 1537) == 1, "1537 ms: repeat, send one (1)");
-    CHECK(ams_press_count(true, false, 2499) == 1, "2499 ms: repeat, send one (1)");
-    CHECK(ams_press_count(true, false, 2500) == 2, "2500 ms: repeat, send two (2)");
+    CHECK(ams_press_count(true, false, 2999) == 1, "2999 ms: repeat, send one (1)");
+    CHECK(ams_press_count(true, false, 3000) == 2, "3000 ms: repeat, send two (2)");
     CHECK(ams_press_count(true, false, 5000) == 2, "5000 ms: repeat, send two (2)");
     CHECK(ams_press_count(true, false, 10000) == 2, "10000 ms: repeat, send two (2)");
     CHECK(ams_press_count(true, false, 10001) == 0, "10001 ms: outside the window (0)");

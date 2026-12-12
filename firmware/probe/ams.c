@@ -142,11 +142,11 @@ bool toggle_is_echo(uint32_t now_ms, uint32_t last_stream_ms, bool has_stream) {
 }
 
 int ams_press_count(bool series_open, bool track_changed, uint32_t delta_ms) {
-    if (!series_open || track_changed || delta_ms > 10000u) return 0;
-    return delta_ms < 2500u ? 1 : 2;
+    if (!series_open || track_changed || delta_ms > AMS_PRESS_WINDOW_MS) return 0;
+    return delta_ms < AMS_PREV_ONE_BELOW_MS ? 1 : 2;
 }
 
 bool ams_next_repeat(bool series_open, bool title_arrived, uint32_t delta_ms) {
-    return series_open && !title_arrived && delta_ms <= 10000u;
+    return series_open && !title_arrived && delta_ms <= AMS_PRESS_WINDOW_MS;
 }
 

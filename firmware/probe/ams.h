@@ -49,6 +49,10 @@ bool title_is_new_track(const char *old_title, const char *new_title);
 // The press window of the car's Previous and Next (IPICO-190), pure: a second press within 10 s with no track change.
 // ams_press_count: 0 = not a repeat (a new series: one AMS Previous from the caller), 1 = repeat, send one more Previous
 // (under 2500 ms, the phone is still inside its 3 s), 2 = repeat, send two (2500 to 10000 ms: the first restarts the track).
+// Press window constants (IPICO-190, owner's decision): the second press within this window is a repeat; below AMS_PREV_ONE_BELOW_MS
+// the phone is still inside its 3 s and one AMS Previous goes back, from there to the window's end two are sent.
+#define AMS_PRESS_WINDOW_MS 10000u
+#define AMS_PREV_ONE_BELOW_MS 3000u
 int ams_press_count(bool series_open, bool track_changed, uint32_t delta_ms);
 // ams_next_repeat: a second radio Next before the title came, within 10 s: one more AMS Next.
 bool ams_next_repeat(bool series_open, bool title_arrived, uint32_t delta_ms);
