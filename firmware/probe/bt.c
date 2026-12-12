@@ -179,6 +179,9 @@ static const char *vr_reason_name(vr_stop_t r) {
 }
 static void vr_try_start(void);
 // Previous window (IPICO-190): a second car Previous within 10 s of the first, with no track change between, sends two AMS Previous.
+static uint32_t pb_ms_last;        // the phone's last reported elapsed time (PlaybackInfo)
+static uint32_t pb_time_last;      // when it was reported (ms since boot)
+static bool pb_playing;            // the phone reported playing
 static uint32_t prev_press_ms;      // time of the last car Previous press of a series
 static bool prev_press_seen;        // a series is open (its first press was sent)
 static bool track_changed_since;    // a title change or a car Next/index jump since that press
@@ -274,6 +277,9 @@ static void apply(const ams_update_t *u) {
         }
     } else if (u->entity == AMS_ENT_PLAYER && u->attr == AMS_PLAYER_PLAYBACK_INFO && u->state >= 0) {
         playback_log(u->state, u->ms);
+        pb_ms_last = u->ms;
+        pb_time_last = to_ms_since_boot(get_absolute_time());
+        pb_playing = u->state == 1 || u->state >= 2;
         ext_set_pos(u->ms);
         ext_set_state(ctx, u->state == 1 || u->state >= 2 ? 1 : 2);
     } else if (u->entity == AMS_ENT_QUEUE && u->attr == AMS_QUEUE_INDEX) {
@@ -731,12 +737,13 @@ void bt_vol_ramp_a2dp_down(void) {
 static void car_previous(void) {
     next_press_seen = false;  // a Previous closes the Next window
     const uint32_t now = to_ms_since_boot(get_absolute_time());
-    const uint32_t delta = now - prev_press_ms;
-    const int count = ams_press_count(prev_press_seen, track_changed_since, delta);
+    const bool series = prev_press_seen && (uint32_t)(now - prev_press_ms) <= AMS_PRESS_WINDOW_MS;
+    const uint32_t est = ams_est_position(pb_ms_last, pb_time_last, now, pb_playing);
+    const int count = ams_press_count(series, track_changed_since, est);
     if (count > 0) {
-        // under 2.5 s after the first press the phone is still inside its 3 s: one Previous goes back to the previous track;
-        // later, the first one restarted the track again and a second one goes back (IPICO-190)
-        log_line("STAT ctrl prev x%d: second press %lu ms after the first", count, (unsigned long)delta);
+        // the phone's own position decides: under 2700 ms it goes back with one Previous; from there the track restarts first
+        // and a second Previous goes back (IPICO-190, owner's decision)
+        log_line("STAT ctrl prev x%d: second press, phone position est %lu ms", count, (unsigned long)est);
         car_send(AMS_CMD_PREV);
         prev_again = count == 2;
         prev_press_seen = false;
@@ -779,7 +786,9 @@ void bt_on_ctrl(const char *action, uint32_t arg) {
         bool prev = (arg + 1 == car_index) || (car_index == 0 && arg == last);
         // the radio's second Previous of a series can carry the index that the first one already set (IPICO-190)
         const uint32_t tnow = to_ms_since_boot(get_absolute_time());
-        const bool repeat = arg == car_index && ams_press_count(prev_press_seen, track_changed_since, tnow - prev_press_ms) != 0;
+        const bool series_open = prev_press_seen && (uint32_t)(tnow - prev_press_ms) <= AMS_PRESS_WINDOW_MS;
+        const bool repeat = arg == car_index && ams_press_count(series_open, track_changed_since,
+                                                               ams_est_position(pb_ms_last, pb_time_last, tnow, pb_playing)) != 0;
         // a second radio Next with the index already moved, before the new title came: one more AMS Next (IPICO-190)
         const bool repeat_next = arg == car_index && ams_next_repeat(next_press_seen, false, tnow - next_press_ms);  // no title: next_press_seen closes on it
         if (next || repeat_next) {

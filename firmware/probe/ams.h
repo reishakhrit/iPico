@@ -52,8 +52,9 @@ bool title_is_new_track(const char *old_title, const char *new_title);
 // Press window constants (IPICO-190, owner's decision): the second press within this window is a repeat; below AMS_PREV_ONE_BELOW_MS
 // the phone is still inside its 3 s and one AMS Previous goes back, from there to the window's end two are sent.
 #define AMS_PRESS_WINDOW_MS 10000u
-#define AMS_PREV_ONE_BELOW_MS 3000u
-int ams_press_count(bool series_open, bool track_changed, uint32_t delta_ms);
+int ams_press_count(bool series_open, bool track_changed, uint32_t est_pos_ms);
+// The phone's position now, from its last PlaybackInfo: elapsed + (now - info time) while playing, elapsed when paused (IPICO-190).
+uint32_t ams_est_position(uint32_t elapsed_ms, uint32_t info_time_ms, uint32_t now_ms, bool playing);
 // ams_next_repeat: a second radio Next before the title came, within 10 s: one more AMS Next.
 bool ams_next_repeat(bool series_open, bool title_arrived, uint32_t delta_ms);
 

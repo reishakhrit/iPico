@@ -141,9 +141,13 @@ bool toggle_is_echo(uint32_t now_ms, uint32_t last_stream_ms, bool has_stream) {
     return has_stream && (uint32_t)(now_ms - last_stream_ms) < 2000u;
 }
 
-int ams_press_count(bool series_open, bool track_changed, uint32_t delta_ms) {
-    if (!series_open || track_changed || delta_ms > AMS_PRESS_WINDOW_MS) return 0;
-    return delta_ms < AMS_PREV_ONE_BELOW_MS ? 1 : 2;
+int ams_press_count(bool series_open, bool track_changed, uint32_t est_pos_ms) {
+    if (!series_open || track_changed) return 0;
+    return est_pos_ms < 2700u ? 1 : 2;  // the phone's own 3 s: under it one Previous goes back, from it the track restarts first
+}
+
+uint32_t ams_est_position(uint32_t elapsed_ms, uint32_t info_time_ms, uint32_t now_ms, bool playing) {
+    return playing ? elapsed_ms + (uint32_t)(now_ms - info_time_ms) : elapsed_ms;
 }
 
 bool ams_next_repeat(bool series_open, bool title_arrived, uint32_t delta_ms) {
