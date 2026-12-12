@@ -63,11 +63,14 @@ static const uint8_t *pay(int k) { return out[k] + 3; }
 // pending PlayControl (Next/Previous) with the final ACK 00 at once. A second call sends nothing.
 void ext_track_settled(iap_ctx_t *ctx);
 
-// Final ACKs 00 for PlayControl 0x29 among the packets sent from index 'from' on.
+// Final ACKs 00 for PlayControl 0x29 among the packets sent from index 'from' on:
+// 04 00 01 00 00 29 (status 00, command id 00 29).
 static int count_ack00(int from) {
     int n = 0;
     for (int k = from; k < nout; k++)
-        if (pay(k)[0] == 0x04 && pay(k)[1] == 0x00 && pay(k)[2] == 0x01 && pay(k)[3] == 0x00 && pay(k)[4] == 0x29) n++;
+        if (pay(k)[0] == 0x04 && pay(k)[1] == 0x00 && pay(k)[2] == 0x01 && pay(k)[3] == 0x00 && pay(k)[4] == 0x00 &&
+            pay(k)[5] == 0x29)
+            n++;
     return n;
 }
 
@@ -332,15 +335,16 @@ int main(void) {
 
     // IPICO-190 final ACK (tests first): a radio PlayControl 04 waits for the phone ("in progress", ACK 06). The final
     // ACK 00 is sent by ext_track_settled() at once, not before it is called, and only once.
-    // Pending ACK: 04 01 06 29 ...; final ACK: 04 01 00 29 ... (status at pay[3], command echo at pay[4]).
-    // count_ack00: final ACKs for PlayControl 0x29 among the packets sent so far.
+    // Pending ACK: 04 00 01 06 29 ... (status 06, 1-byte command echo); final ACK: 04 00 01 00 00 29 (status 00).
+    // car() resets nout, so the replies to this frame are pay(0) .. pay(nout-1).
     {
-        const uint8_t pc4[] = {0x04, 0x29, 0x04};  // PlayControl: previous
-        int base = nout;
+        const uint8_t pc4[] = {0x04, 0x00, 0x29, 0x04};  // PlayControl: previous
+        int base = 0;
+        ext_tick(&c, 60000000);  // sets the clock the pending deadline is counted from (request time + 3 s)
         car(&c, pc4, sizeof(pc4));
         CHECK(nout == base + 1 && pay(base)[2] == 0x01 && pay(base)[3] == 0x06 && pay(base)[4] == 0x29,
               "PlayControl 04 → pending ACK 06 at once (packets %d)", nout - base);
-        ext_tick(&c, 60000000);  // less than 3 s after the request: still pending
+        ext_tick(&c, 61000000);  // 1 s after the request: still pending
         CHECK(count_ack00(base) == 0, "no final ACK before ext_track_settled (packets %d)", nout - base);
         ext_track_settled(&c);
         CHECK(count_ack00(base) == 1, "ext_track_settled → final ACK 00 for 29 at once (ACKs %d)", count_ack00(base));
