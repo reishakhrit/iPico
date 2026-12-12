@@ -147,7 +147,7 @@ static void playback_log(int state, uint32_t ms) {
     last_state = state;
 }
 
-static bool prev_again;                    // a car "previous" of a track played for more than 3 s: a second AMS Previous follows (IPICO-190)
+static prev_follow_t prev_follow;         // the second and later AMS Previous presses of a car "previous" (IPICO-190)
 static uint8_t fetch_ent = 0xFF, fetch_attr;  // read the truncated value to the end
 static uint8_t fetch_step;                // 1 — write Entity Attribute, 2 — read
 static uint32_t ams_index;                // number in iPhone's queue (for reference)
@@ -397,11 +397,10 @@ static void gatt_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet,
             if (cmd_in_flight >= 0 && st == ST_READY) {
                 log_line("MARK BT AMS response to %d (%s): ATT status 0x%02X%s", cmd_in_flight, ams_cmd_name((uint8_t)cmd_in_flight), att, att ? "- phone rejected." : "- accepted");
                 if (cmd_in_flight == VR_CMD_VOLUP || cmd_in_flight == VR_CMD_VOLDOWN) vr_feed(VR_EV_ACK, att);
+                const uint8_t completed = (uint8_t)cmd_in_flight;
                 cmd_in_flight = -1;
-                if (prev_again && pending_cmd < 0) {  // the second AMS Previous of a car "previous" (IPICO-190)
-                    pending_cmd = AMS_CMD_PREV;
-                    prev_again = false;
-                }
+                // the next follow-up Previous only after a Previous was acknowledged, and only if the slot is free
+                if (pending_cmd < 0 && prev_follow_on_complete(&prev_follow, completed)) pending_cmd = AMS_CMD_PREV;
             } else if (att) {
                 log_line("MARK BT ATT status 0x%02X", att);
             }
@@ -471,6 +470,9 @@ static void hci_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet, 
                 audio_out_set_phone_volume(-1);
                 st = ST_IDLE;
                 gatt_busy = false;
+                prev_follow_reset(&prev_follow);  // nothing of the car's previous survives the connection (IPICO-190)
+                pending_cmd = -1;
+                cmd_in_flight = -1;
             } else if (h == log_con) {
                 log_line("MARK BT Mac disconnected (cause 0x%02X)", why);
                 log_con = HCI_CON_HANDLE_INVALID;
@@ -720,9 +722,10 @@ void bt_on_ctrl(const char *action, uint32_t arg) {
         else if (prev) {
             // two presses after 3 s of a track: the first restarts it on the phone, the second goes back (IPICO-190)
             int presses = ams_prev_presses(ext_pos_before_track(), car_index == 0);
-            bt_send_command(AMS_CMD_PREV);
-            prev_again = presses > 1;
-            car_requested = true;
+            if (st == ST_READY) {  // bt_send_command takes the command only when ready
+                if (prev_follow_press(&prev_follow, presses, pending_cmd == AMS_CMD_PREV)) bt_send_command(AMS_CMD_PREV);
+                car_requested = true;
+            }
         }
         else if (arg != car_index) bt_send_command(arg > car_index ? AMS_CMD_NEXT : AMS_CMD_PREV), car_requested = true;
         else bt_send_command(AMS_CMD_PLAY);

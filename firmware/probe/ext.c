@@ -13,7 +13,7 @@ uint32_t ext_pos_before_track(void) { return pos_before_track; }
 // pos = 27 04 with the position; stop = 27 02 (after FF) or 27 03 (after REW) and nothing else; both = the stop, then 27 04.
 // The stop code after 07 is the one that matches the last seek direction (05 = FF, 06 = REW).
 static uint8_t seek_reply_mode = 0;  // 0 pos, 1 stop, 2 both
-static uint8_t seek_dir;             // 0 none, 1 FF (05), 2 REW (06)
+static uint8_t seek_dir;             // 0 none, 1 FF (05), 2 REW (06); reset after 07 and in ext_init
 static uint64_t last_tick_us;
 static uint64_t now_cache_us;  // the last time from ext_tick
 
@@ -38,6 +38,7 @@ static const uint8_t acc_types[] = {0x00, 0x01, 0x04, 0x05, 0x06, 0x07};
 
 void ext_init(ext_ctrl_fn ctrl) {
     memset(&ext_player, 0, sizeof(ext_player));
+    seek_dir = 0;
     strcpy(ext_player.title, "Test");
     strcpy(ext_player.artist, "Pico");
     strcpy(ext_player.album, "Probe");
@@ -126,16 +127,20 @@ bool ext_set_seek_reply(const char *name) {
     return true;
 }
 
-// The answer after a seek command (IPICO-190): the mode decides what is sent, and only with notifications on.
+// The answer after a seek command (IPICO-190). 05 and 06 only remember the direction; the stop code (27 02 after FF,
+// 27 03 after REW) is sent at the end of the seek, 07, in modes stop and both. The position (27 04) is sent after each
+// seek command in modes pos and both. Everything only with notifications on.
 static void seek_reply(iap_ctx_t *c, uint8_t code) {
     if (code == 0x05) seek_dir = 1;
     else if (code == 0x06) seek_dir = 2;
-    if (!ext_player.notify) return;
-    if (seek_reply_mode != 0 && seek_dir != 0) {
-        const uint8_t stop_type = seek_dir == 1 ? 0x02 : 0x03;  // 02 after FF, 03 after REW
-        send4(c, 0x27, &stop_type, 1);
+    if (ext_player.notify) {
+        if (code == 0x07 && seek_dir != 0 && seek_reply_mode != 0) {
+            const uint8_t stop_type = seek_dir == 1 ? 0x02 : 0x03;  // 02 after FF, 03 after REW
+            send4(c, 0x27, &stop_type, 1);
+        }
+        if (seek_reply_mode != 1) notify_pos(c);
     }
-    if (seek_reply_mode != 1) notify_pos(c);
+    if (code == 0x07) seek_dir = 0;  // the seek is over
 }
 
 static void pending_start(iap_ctx_t *c, uint8_t cmd) {

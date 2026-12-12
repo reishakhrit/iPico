@@ -45,4 +45,14 @@ extern const uint8_t ams_sub_track[5];
 // so two presses go to the previous track; on the first track, or within the first 3 s, one press (IPICO-190).
 int ams_prev_presses(uint32_t pos_ms, bool first_track);
 
+// Queue rules of the car "previous" (IPICO-190, review 2): the AMS Previous presses after the first one. Pure, host-tested.
+typedef struct { uint8_t follow; } prev_follow_t;  // follow-up presses still to send (saturates at 8)
+void prev_follow_reset(prev_follow_t *f);          // phone disconnected: nothing is pending any more
+// A car previous of `presses` presses. If an AMS Previous is already pending, all presses become follow-ups and false is
+// returned (nothing is overwritten). Otherwise presses-1 become follow-ups and true is returned: send the first one now.
+bool prev_follow_press(prev_follow_t *f, int presses, bool prev_pending);
+// The in-flight AMS command was acknowledged (`completed`, read before the slot is reset). True, and one follow-up less,
+// only when completed is AMS Previous and a follow-up is waiting: the caller queues the next Previous. Other commands: false.
+bool prev_follow_on_complete(prev_follow_t *f, uint8_t completed);
+
 #endif
