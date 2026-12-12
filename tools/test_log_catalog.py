@@ -28,7 +28,7 @@ EXPECTED = os.path.join(PROBE, "tests", "log_catalog_expected.tsv")
 
 HEADER = ["file", "line", "call", "level", "rule", "text"]
 EXPECTED_HEADER = ["file", "line", "call", "format", "example", "level", "note"]
-ROWS_ON_MASTER = 303  # rows: 294 call sites (IPICO-190 repeated Next, e46b707), nine of them with two branches (a conditional format)
+ROWS_ON_MASTER = 303  # rows: 294 call sites (IPICO-190 echo drop, ce28b43), nine of them with two branches (a conditional format)
 CALL_SITES = 294
 EXPECTED_DEFAULT = set()  # IPICO-187: no line is default-deny any more (was ten: rec.c, console.c, a2dp.c, bt.c)
 EXPECTED_DYNAMIC = 4  # the five log_line("%s") sites minus audio_out.c:99 (anomaly line, fixed example)
