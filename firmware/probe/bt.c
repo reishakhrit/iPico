@@ -732,9 +732,13 @@ static void car_previous(void) {
     next_press_seen = false;  // a Previous closes the Next window
     const uint32_t now = to_ms_since_boot(get_absolute_time());
     if (prev_press_seen && !track_changed_since && (uint32_t)(now - prev_press_ms) <= 10000u) {
-        log_line("STAT ctrl prev x2: second press %lu ms after the first", (unsigned long)(now - prev_press_ms));
+        // under 2.5 s after the first press the phone is still inside its 3 s: one Previous goes back to the previous track;
+        // later, the first one restarted the track again and a second one goes back (IPICO-190)
+        const uint32_t delta = now - prev_press_ms;
+        const int count = delta < 2500u ? 1 : 2;
+        log_line("STAT ctrl prev x%d: second press %lu ms after the first", count, (unsigned long)delta);
         car_send(AMS_CMD_PREV);
-        prev_again = true;
+        prev_again = count == 2;
         prev_press_seen = false;
     } else {
         car_send(AMS_CMD_PREV);
