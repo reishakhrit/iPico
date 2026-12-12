@@ -17,7 +17,7 @@ static uint64_t now_cache_us;  // the last time from ext_tick
 // Track change on a car command: as in espod — ACK "executed" (06), and "ready" and 27 01 —
 // when the new name (ext_set_track) arrives or after PENDING_MS.
 // 04.12.2026: 3000 ms (bench measurements: the name arrives 0,88–1,11 s after the command; margin for players with a larger delay).
-#define PENDING_MS 3000
+#define PENDING_MS 5000  // IPICO-190: the phone can take 3 to 4 s to send a new title (Spotify); the radio waits for the answer
 static bool pend;
 static uint8_t pend_cmd;
 static uint64_t pend_deadline_us;
@@ -455,6 +455,12 @@ void ext_tick(iap_ctx_t *ctx, uint64_t now_us) {
     ext_player.pos_ms += (uint32_t)dt;
     if (ext_player.len_ms && ext_player.pos_ms > ext_player.len_ms) ext_player.pos_ms = ext_player.len_ms;
     if (ext_player.ext_mode) notify_pos(ctx);
+}
+
+// A late artist or album of a track (IPICO-190): the radio asks again only after a track notification, so one is sent
+// when no pending answer is open. The title itself notifies through ext_set_track.
+void ext_text_updated(iap_ctx_t *ctx) {
+    if (!pend && ext_player.ext_mode) notify_track(ctx);
 }
 
 void ext_set_text(char field, const char *text) {
