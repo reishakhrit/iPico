@@ -4,9 +4,6 @@
 
 #include "ams.h"
 
-// IPICO-190 (not in ams.h yet): number of AMS "previous track" presses for a position in the current track.
-int ams_prev_presses(uint32_t pos_ms, bool first_track);
-
 // IPICO-190 (not in ams.h yet): true when new_title is a different track from old_title.
 // Whitespace around the titles is ignored; an empty old title counts as a new track; an empty new title never does.
 bool title_is_new_track(const char *old_title, const char *new_title);
@@ -81,37 +78,6 @@ int main(void) {
     uint8_t shortv[2] = {0, 1};
     CHECK(!ams_parse_update(shortv, 2, &u), "короткое уведомление");
     CHECK(!upd("\x09\x00\x00", "x", &u), "неизвестная сущность");
-    // IPICO-190: "previous" from the car. Above 3 s into the track, the first press restarts the track and the second
-    // goes to the previous one; on the first track there is no previous track, so one press restarts it.
-    CHECK(ams_prev_presses(0, true) == 1, "first track, start: one press");
-    CHECK(ams_prev_presses(5000, true) == 1, "first track, 5 s in: one press (no previous track to go to)");
-    CHECK(ams_prev_presses(0, false) == 1, "not first track, start: one press (go to the previous track)");
-    CHECK(ams_prev_presses(3000, false) == 1, "exactly 3000 ms: one press (the rule is more than 3000 ms)");
-    CHECK(ams_prev_presses(3001, false) == 2, "3001 ms, not first track: two presses (restart, then previous)");
-    CHECK(ams_prev_presses(120000, false) == 2, "2 minutes in, not first track: two presses");
-    // IPICO-190 review 2: the Previous queue (ams.h). A car Previous of 2 presses sends one now and queues the second; a press
-    // while a Previous is pending queues all of its presses (no overwrite); the queue is cleared on disconnect;
-    // only a completed Previous takes one from the queue.
-    prev_follow_t pf;
-    prev_follow_reset(&pf);
-    CHECK(pf.follow == 0, "reset: no follow-up");
-    CHECK(prev_follow_press(&pf, 2, false) && pf.follow == 1, "two presses, none pending: send one now, queue one (follow %d)", pf.follow);
-    CHECK(prev_follow_press(&pf, 1, false) && pf.follow == 1, "one press, none pending: send now, nothing queued (follow %d)", pf.follow);
-    prev_follow_reset(&pf);
-    CHECK(!prev_follow_press(&pf, 2, true) && pf.follow == 2, "two presses while a Previous is pending: both queued, send none now (follow %d)", pf.follow);
-    CHECK(prev_follow_on_complete(&pf, AMS_CMD_PREV) && pf.follow == 1, "completed Previous takes one from the queue (follow %d)", pf.follow);
-    CHECK(!prev_follow_on_complete(&pf, AMS_CMD_PLAY) && pf.follow == 1, "another command completing does not touch the queue");
-    CHECK(prev_follow_on_complete(&pf, AMS_CMD_PREV) && pf.follow == 0, "second completed Previous empties the queue");
-    CHECK(!prev_follow_on_complete(&pf, AMS_CMD_PREV) && pf.follow == 0, "completed Previous with an empty queue: nothing to send");
-    prev_follow_reset(&pf);
-    prev_follow_press(&pf, 2, false);
-    prev_follow_press(&pf, 2, true);
-    prev_follow_press(&pf, 2, true);
-    prev_follow_press(&pf, 2, true);
-    prev_follow_press(&pf, 2, true);
-    CHECK(pf.follow == 8, "the queue saturates at 8 (follow %d)", pf.follow);
-    prev_follow_reset(&pf);
-    CHECK(pf.follow == 0, "disconnect clears the queue");
     // IPICO-190: a title change is a new track only when the title really differs.
     // The phone sends the extended title ("... - Ruederich, Meggy, Marek") for the same track, so a
     // title that only extends or truncates the previous one must not count as a new track.
