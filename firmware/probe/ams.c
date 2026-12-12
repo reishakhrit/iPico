@@ -141,3 +141,11 @@ bool toggle_is_echo(uint32_t now_ms, uint32_t last_stream_ms, bool has_stream) {
     return has_stream && (uint32_t)(now_ms - last_stream_ms) < 2000u;
 }
 
+bool position_restarted(uint32_t pos_ms) {
+    return pos_ms <= 1000;
+}
+
+bool track_change_settled(bool response_ok, bool position_reset) {
+    return response_ok && position_reset;
+}
+

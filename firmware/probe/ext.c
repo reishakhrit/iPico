@@ -475,6 +475,10 @@ void ext_set_state(iap_ctx_t *ctx, uint8_t state) {
     }
 }
 
+void ext_track_settled(iap_ctx_t *ctx) {
+    if (pend) pending_finish(ctx);  // the final ACK of the radio's Next/Previous, with the 27 01 that follows
+}
+
 void ext_set_track(iap_ctx_t *ctx, uint32_t index, uint32_t total) {
     ext_player.index = index;
     if (total) ext_player.total = total;

@@ -178,6 +178,14 @@ static const char *vr_reason_name(vr_stop_t r) {
     }
 }
 static void vr_try_start(void);
+static bool settle_response;   // the phone accepted the car's Next/Previous (IPICO-190)
+static bool settle_position;   // the phone's elapsed time restarted (new track from the beginning)
+
+static void settle_check(void) {
+    if (!track_change_settled(settle_response, settle_position)) return;
+    settle_response = settle_position = false;
+    ext_track_settled(usbmode_iap());  // the radio's final ACK goes out now, not after the 3 s timeout
+}
 static uint32_t stream_change_ms;   // time of the phone's last A2DP stream change (IPICO-190)
 static bool stream_change_seen;
 
@@ -257,6 +265,10 @@ static void apply(const ams_update_t *u) {
         }
     } else if (u->entity == AMS_ENT_PLAYER && u->attr == AMS_PLAYER_PLAYBACK_INFO && u->state >= 0) {
         playback_log(u->state, u->ms);
+        if (position_restarted(u->ms)) {
+            settle_position = true;
+            settle_check();
+        }
         ext_set_pos(u->ms);
         ext_set_state(ctx, u->state == 1 || u->state >= 2 ? 1 : 2);
     } else if (u->entity == AMS_ENT_QUEUE && u->attr == AMS_QUEUE_INDEX) {
@@ -406,6 +418,10 @@ static void gatt_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet,
             if (cmd_in_flight >= 0 && st == ST_READY) {
                 log_line("MARK BT AMS response to %d (%s): ATT status 0x%02X%s", cmd_in_flight, ams_cmd_name((uint8_t)cmd_in_flight), att, att ? "- phone rejected." : "- accepted");
                 if (cmd_in_flight == VR_CMD_VOLUP || cmd_in_flight == VR_CMD_VOLDOWN) vr_feed(VR_EV_ACK, att);
+                if ((cmd_in_flight == AMS_CMD_NEXT || cmd_in_flight == AMS_CMD_PREV) && att == 0) {
+                    settle_response = true;
+                    settle_check();
+                }
                 cmd_in_flight = -1;
             } else if (att) {
                 log_line("MARK BT ATT status 0x%02X", att);
@@ -729,6 +745,7 @@ void bt_on_ctrl(const char *action, uint32_t arg) {
     else if (!strcmp(action, "track")) {
         // car selected track N (ext.c has already made it current): forward or back by the difference from the previous number
         // Numbers cycle (0 … total-1): last → 0 is “forward”, 0 → last is “back”
+        settle_response = settle_position = false;  // a new car Next/Previous: wait for the phone's answer (IPICO-190)
         uint32_t last = ext_player.total ? ext_player.total - 1 : 0;
         bool next = (arg == car_index + 1) || (car_index == last && arg == 0);
         bool prev = (arg + 1 == car_index) || (car_index == 0 && arg == last);

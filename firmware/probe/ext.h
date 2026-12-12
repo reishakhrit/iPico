@@ -51,6 +51,8 @@ void ext_set_len(uint32_t ms);
 void ext_set_pos(uint32_t ms);
 void ext_set_state(iap_ctx_t *ctx, uint8_t state);
 void ext_set_track(iap_ctx_t *ctx, uint32_t index, uint32_t total);
+// The phone has settled a car Next or Previous (IPICO-190): the answer for the car is sent now, not after the timeout.
+void ext_track_settled(iap_ctx_t *ctx);
 // Answer to PlayControl 05/06/07: "pos", "stop" or "both" (console command seekreply; default stop).
 const char *ext_seek_reply_name(void);
 bool ext_set_seek_reply(const char *name);
