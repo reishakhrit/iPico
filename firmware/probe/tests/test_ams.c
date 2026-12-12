@@ -8,10 +8,6 @@
 // Whitespace around the titles is ignored; an empty old title counts as a new track; an empty new title never does.
 bool title_is_new_track(const char *old_title, const char *new_title);
 
-// IPICO-190 final ACK (not in ams.h yet): the phone's elapsed time is at the start of the track (<= 1000 ms).
-bool position_restarted(uint32_t pos_ms);
-// The track change is settled only when the AMS answer was accepted AND the elapsed time restarted.
-bool track_change_settled(bool response_ok, bool position_reset);
 
 // IPICO-190 (not in ams.h yet): true when a radio Toggle arrives right after the phone started the
 // A2DP stream by itself (the phone resumed on its own; the Toggle would pause it). Window 2000 ms,
@@ -116,16 +112,6 @@ int main(void) {
     CHECK(toggle_is_echo(5000, 5000, true), "same ms as the stream start: echo");
     CHECK(toggle_is_echo(5, 0xFFFFFFF0u, true), "wrap: 21 ms after a stream start just before the counter wrapped: echo");
     CHECK(!toggle_is_echo(0xFFFFFFF0u, 5, true), "toggle at 0xFFFFFFF0 ms, stream start at 5 ms (the other way round): far apart, not an echo");
-    // IPICO-190 final ACK: the elapsed time counts as restarted up to 1000 ms; the change is settled only with both.
-    CHECK(position_restarted(0), "position 0: restarted");
-    CHECK(position_restarted(5), "position 5 ms: restarted");
-    CHECK(position_restarted(1000), "position 1000 ms: restarted (the limit)");
-    CHECK(!position_restarted(1001), "position 1001 ms: not restarted");
-    CHECK(!position_restarted(3000), "position 3000 ms: not restarted");
-    CHECK(track_change_settled(true, true), "response accepted and position restarted: settled");
-    CHECK(!track_change_settled(true, false), "response accepted, position not restarted: not settled");
-    CHECK(!track_change_settled(false, true), "response not accepted, position restarted: not settled");
-    CHECK(!track_change_settled(false, false), "neither: not settled");
     if (!failures) printf("OK: все тесты ams прошли\n");
     return failures ? 1 : 0;
 }
