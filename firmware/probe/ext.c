@@ -457,12 +457,6 @@ void ext_tick(iap_ctx_t *ctx, uint64_t now_us) {
     if (ext_player.ext_mode) notify_pos(ctx);
 }
 
-// A late artist or album of a track (IPICO-190): the radio asks again only after a track notification, so one is sent
-// when no pending answer is open. The title itself notifies through ext_set_track.
-void ext_text_updated(iap_ctx_t *ctx) {
-    if (!pend && ext_player.ext_mode) notify_track(ctx);
-}
-
 void ext_set_text(char field, const char *text) {
     char *dst = field == 't' ? ext_player.title : field == 'a' ? ext_player.artist
               : field == 'l' ? ext_player.album : ext_player.genre;

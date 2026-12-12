@@ -251,18 +251,8 @@ static void apply(const ams_update_t *u) {
     n_updates++;
     if (u->entity == AMS_ENT_TRACK) {
         switch (u->attr) {
-            case AMS_TRACK_ARTIST:
-                if (strcmp(ext_player.artist, u->text) != 0) {
-                    ext_set_text('a', u->text);
-                    ext_text_updated(ctx);
-                }
-                break;
-            case AMS_TRACK_ALBUM:
-                if (strcmp(ext_player.album, u->text) != 0) {
-                    ext_set_text('l', u->text);
-                    ext_text_updated(ctx);
-                }
-                break;
+            case AMS_TRACK_ARTIST: ext_set_text('a', u->text); break;
+            case AMS_TRACK_ALBUM: ext_set_text('l', u->text); break;
             case AMS_TRACK_TITLE:
                 if (strcmp(ext_player.title, u->text) != 0) {
                     // the same track sent with another form of its title keeps the index and the position (IPICO-190)
