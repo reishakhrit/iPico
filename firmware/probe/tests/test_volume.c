@@ -100,12 +100,13 @@ static void test_volume_other_updates(void) {
           "Track Title must not set a volume, got %d", u.permille);
 }
 
-// The volume subscription: Player entity, Volume attribute, a separate 2-byte array.
-static void test_volume_subscription(void) {
-    CHECK(sizeof ams_sub_volume == 2, "ams_sub_volume has 2 bytes, got %zu", sizeof ams_sub_volume);
-    CHECK(ams_sub_volume[0] == AMS_ENT_PLAYER && ams_sub_volume[1] == AMS_PLAYER_VOLUME,
-          "ams_sub_volume = {Player, Volume}");
-    CHECK(sizeof ams_sub_player == 3, "ams_sub_player unchanged (3 bytes)");
+// IPICO-190: one Player registration with four attributes {Name, PlaybackInfo, Volume}: the second write for the
+// same entity replaced the first list, so the volume is in the Player list (ams_sub_volume is removed).
+static void test_player_subscription(void) {
+    CHECK(sizeof ams_sub_player == 4, "ams_sub_player has 4 bytes, got %zu", sizeof ams_sub_player);
+    CHECK(ams_sub_player[0] == AMS_ENT_PLAYER && ams_sub_player[1] == AMS_PLAYER_NAME &&
+              ams_sub_player[2] == AMS_PLAYER_PLAYBACK_INFO && ams_sub_player[3] == AMS_PLAYER_VOLUME,
+          "ams_sub_player = {Player, Name, PlaybackInfo, Volume}");
 }
 
 int main(void) {
@@ -115,7 +116,7 @@ int main(void) {
     test_volume_malformed();
     test_volume_truncated_flag();
     test_volume_other_updates();
-    test_volume_subscription();
+    test_player_subscription();
     if (!failures) printf("OK: all volume tests passed\n");
     return failures ? 1 : 0;
 }

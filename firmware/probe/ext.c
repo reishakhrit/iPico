@@ -5,30 +5,30 @@
 
 ext_player_t ext_player;
 static ext_ctrl_fn ctrl_cb;
+
+// Runtime setting for the answer to PlayControl 05/06/07 (a test setting for the car, IPICO-190; default stop, the mode that works on the radio):
+// pos = 27 04 with the position; stop = 27 02 (after FF) or 27 03 (after REW) and nothing else; both = the stop, then 27 04.
+// The stop code after 07 is the one that matches the last seek direction (05 = FF, 06 = REW).
+static uint8_t seek_reply_mode = 1;  // 0 pos, 1 stop (default), 2 both
+static uint8_t seek_dir;             // 0 none, 1 FF (05), 2 REW (06); reset after 07 and in ext_init
 static uint64_t last_tick_us;
 static uint64_t now_cache_us;  // the last time from ext_tick
 
-// Track change on a car command: as in espod — ACK "executed" (06), and "ready" and 27 01 —
-// when the new name (ext_set_track) arrives or after PENDING_MS.
-// 04.12.2026: 3000 ms (bench measurements: the name arrives 0,88–1,11 s after the command; margin for players with a larger delay).
-#define PENDING_MS 3000
-static bool pend;
-static uint8_t pend_cmd;
-static uint64_t pend_deadline_us;
-// While “executing”, title, artist, album requests from the car do not get old data
-// (otherwise it remembers the old name under the new number and does not re-read it): the reply is sent when it arrives
-// new name (ext_set_track → pending_finish) or on timeout PENDING_MS.
-#define HOLD_TITLE 0x01
-#define HOLD_ARTIST 0x02
-#define HOLD_ALBUM 0x04
-static bool hold;
-static uint8_t hold_req;
+// Track change on a car command (IPICO-190): ACK "executed" (06) at once; the final ACK 00 goes out when the phone has
+// accepted the command (ext_track_settled). The title reaches the car by the track notification (27 01) when it arrives.
+// The final ACKs of the car's track commands, owed in arrival order (IPICO-191: several orders may wait at once).
+// Bound of the owed final ACKs. Owed at once: the running order and up to CO_QUEUE_MAX (4) queued ones, and a dropped
+// order is settled by bt.c at once; so at most 5 are owed in the car. A ninth (not reachable there) is not recorded.
+#define PEND_MAX 8u
+static uint8_t pend_cmds[PEND_MAX];
+static uint8_t pend_n;
 
 // The order of GetAccessoryInfo requests after IdentifyDeviceLingoes (as in espod).
 static const uint8_t acc_types[] = {0x00, 0x01, 0x04, 0x05, 0x06, 0x07};
 
 void ext_init(ext_ctrl_fn ctrl) {
     memset(&ext_player, 0, sizeof(ext_player));
+    seek_dir = 0;
     strcpy(ext_player.title, "Test");
     strcpy(ext_player.artist, "Pico");
     strcpy(ext_player.album, "Probe");
@@ -105,35 +105,58 @@ static void notify_pos(iap_ctx_t *c) {
     send4(c, 0x27, d, 5);
 }
 
+const char *ext_seek_reply_name(void) {
+    return seek_reply_mode == 1 ? "stop" : seek_reply_mode == 2 ? "both" : "pos";
+}
+
+bool ext_set_seek_reply(const char *name) {
+    if (!strcmp(name, "pos")) seek_reply_mode = 0;
+    else if (!strcmp(name, "stop")) seek_reply_mode = 1;
+    else if (!strcmp(name, "both")) seek_reply_mode = 2;
+    else return false;
+    return true;
+}
+
+// The answer after a seek command (IPICO-190). 05 and 06 only remember the direction; the stop code (27 02 after FF,
+// 27 03 after REW) is sent at the end of the seek, 07, in modes stop and both. The position (27 04) is sent after each
+// seek command in modes pos and both. Everything only with notifications on.
+static void seek_reply(iap_ctx_t *c, uint8_t code) {
+    if (code == 0x05) seek_dir = 1;
+    else if (code == 0x06) seek_dir = 2;
+    if (ext_player.notify) {
+        if (code == 0x07 && seek_dir != 0 && seek_reply_mode != 0) {
+            const uint8_t stop_type = seek_dir == 1 ? 0x02 : 0x03;  // 02 after FF, 03 after REW
+            send4(c, 0x27, &stop_type, 1);
+        }
+        if (seek_reply_mode != 1) notify_pos(c);
+    }
+    if (code == 0x07) seek_dir = 0;  // the seek is over
+}
+
 static void pending_start(iap_ctx_t *c, uint8_t cmd) {
-    uint8_t d[6] = {0x06, cmd};  // ACK "executed": status 06, command (1 byte), wait time in ms
-    put32(d + 2, PENDING_MS);
+    uint8_t d[6] = {0x06, cmd};  // ACK "executed": status 06, command (1 byte), wait time in ms (none: no timeout)
+    put32(d + 2, 0);
     send4(c, 0x01, d, 6);
-    pend = true;
-    hold = true;  // name requests wait for a new one (already accumulated hold_req are not reset)
-    pend_cmd = cmd;
-    pend_deadline_us = now_cache_us + (uint64_t)PENDING_MS * 1000;
+    if (pend_n < PEND_MAX) pend_cmds[pend_n++] = cmd;  // the final ACK 00 is owed for it
 }
 
 static void ctrl(const char *action, uint32_t arg);
 
-// Answer the deferred title, artist, album requests with the current (already new) data.
-static void release_held(iap_ctx_t *c) {
-    hold = false;
-    uint8_t req = hold_req;
-    hold_req = 0;
-    if (req & HOLD_TITLE) send4_str(c, 0x21, ext_player.title);
-    if (req & HOLD_ARTIST) send4_str(c, 0x23, ext_player.artist);
-    if (req & HOLD_ALBUM) send4_str(c, 0x25, ext_player.album);
-    if (req) ctrl("held", req);  // bt.c will record in the journal what requests were postponed
+// The final ACK 00 of the newest owed car track command (a command answered at its arrival: ignored, dropped, no-op).
+void ext_track_settled_last(iap_ctx_t *ctx) {
+    if (!pend_n) return;
+    pend_n--;
+    ack4(ctx, 0x00, pend_cmds[pend_n]);
 }
 
+// The final ACK 00 of the oldest car track command that is still owed (no other wait). Orders complete in arrival order, so
+// each call settles the oldest unanswered command; its ACK carries that command's id (IPICO-191).
 static void pending_finish(iap_ctx_t *c) {
-    if (!pend) return;
-    pend = false;
-    release_held(c);
-    ack4(c, 0x00, pend_cmd);
-    notify_track(c);
+    if (!pend_n) return;
+    const uint8_t cmd = pend_cmds[0];
+    for (uint8_t i = 1; i < pend_n; i++) pend_cmds[i - 1] = pend_cmds[i];
+    pend_n--;
+    ack4(c, 0x00, cmd);
 }
 
 static void ctrl(const char *action, uint32_t arg) {
@@ -300,10 +323,6 @@ static bool handle_ext(iap_ctx_t *c, uint8_t cmd, const uint8_t *d, size_t dn) {
         case 0x24: {  // …AlbumName
             uint32_t idx = dn >= 4 ? get32(d) : ext_player.index;
             (void)idx;  // we know only the current song: we return its data for any number.
-            if (hold) {  // track change in progress at the car's request: we will reply when the new name arrives
-                hold_req |= cmd == 0x22 ? HOLD_ARTIST : cmd == 0x24 ? HOLD_ALBUM : HOLD_TITLE;
-                return true;
-            }
             const char *s = cmd == 0x22 ? ext_player.artist : cmd == 0x24 ? ext_player.album : ext_player.title;
             send4_str(c, (uint8_t)(cmd + 1), s);
             return true;
@@ -331,24 +350,28 @@ static bool handle_ext(iap_ctx_t *c, uint8_t cmd, const uint8_t *d, size_t dn) {
             if (change) pending_start(c, cmd);
             else ack4(c, 0x00, cmd);
             switch (code) {
-                case 0x01: ext_player.state = ext_player.state == 1 ? 2 : 1; ctrl("toggle", code); break;  // the phone knows its own state
+                case 0x01: ext_player.prev_state = ext_player.state; ext_player.state = ext_player.state == 1 ? 2 : 1; ctrl("toggle", code); break;  // the phone knows its own state
                 case 0x02: ext_player.state = 0; ctrl("stop", code); break;
                 case 0x03:
-                case 0x08:  // Next track (cyclic)
-                    ext_player.index = ext_player.total ? (ext_player.index + 1) % ext_player.total : ext_player.index + 1;
+                case 0x08:  // Next: the board decides the number (IPICO-191); the index is not changed here
                     ext_player.pos_ms = 0;
                     ext_player.state = 1;
-                    ctrl("track", ext_player.index);
+                    ctrl("next", 0);
                     break;
                 case 0x04:
-                case 0x09:  // previous track
-                    ext_player.index = ext_player.index ? ext_player.index - 1 : (ext_player.total ? ext_player.total - 1 : 0);
-                    ext_player.pos_ms = 0;
+                case 0x09:  // previous: "to the start of the track" (IPICO-191); bt.c decides restart or back one track
                     ext_player.state = 1;
-                    ctrl("track", ext_player.index);
+                    ctrl("restart", 0);
                     break;
                 case 0x0A: ext_player.state = 1; ctrl("play", code); break;
                 case 0x0B: ext_player.state = 2; ctrl("pause", code); break;
+                case 0x05:  // start fast forward
+                case 0x06:  // start rewind
+                case 0x07:  // end fast forward / rewind
+                    // after the ACK (sent above) the position is reported at once, while notifications are on (IPICO-190)
+                    ctrl("seek", code);
+                    seek_reply(c, code);  // whatever the state: the radio seeks; see seek_reply()
+                    break;
                 default: ctrl("seek", code); break;
             }
             if (ext_player.state == 0 && ext_player.notify) {
@@ -405,7 +428,6 @@ bool ext_handle(iap_ctx_t *ctx, const uint8_t *p, size_t n) {
 
 void ext_tick(iap_ctx_t *ctx, uint64_t now_us) {
     now_cache_us = now_us;
-    if (pend && now_us >= pend_deadline_us) pending_finish(ctx);  // The name did not arrive — still “ready”
     if (now_us - last_tick_us < 1000000) return;
     uint64_t dt = last_tick_us ? (now_us - last_tick_us) / 1000 : 0;
     last_tick_us = now_us;
@@ -433,10 +455,14 @@ void ext_set_state(iap_ctx_t *ctx, uint8_t state) {
     }
 }
 
+// The phone accepted (or refused) the car's track command: the radio's final ACK goes out now (IPICO-190).
+void ext_track_settled(iap_ctx_t *ctx) {
+    pending_finish(ctx);
+}
+
 void ext_set_track(iap_ctx_t *ctx, uint32_t index, uint32_t total) {
     ext_player.index = index;
     if (total) ext_player.total = total;
     ext_player.pos_ms = 0;
-    if (pend) pending_finish(ctx);  // car waited: "ready" + 27 01 with a new name
-    else if (ext_player.ext_mode) notify_track(ctx);
+    if (ext_player.ext_mode) notify_track(ctx);  // the new title is stored by now: 27 01 once (IPICO-190)
 }

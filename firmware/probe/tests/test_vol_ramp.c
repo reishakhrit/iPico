@@ -377,16 +377,61 @@ static void test_silent_writes_stop_with_no_change(void) {
     CHECK(s.reason == VR_STOP_NO_CHANGE, "reason no-change, got %d", (int)s.reason);
 }
 
-static void test_other_command_during_run(void) {
+// IPICO-190: VR_EV_OTHER_CMD carries the AMS command id (Play 0, Pause 1, Toggle 2, Next 3, Previous 4, VolUp 5,
+// VolDown 6). Only a volume command another party sends stops the run; a transport command does not.
+static void test_volume_command_during_run_stops(void) {
+    const int32_t volumes[2] = {5, 6};  // VolUp, VolDown
+    for (int k = 0; k < 2; k++) {
+        vr_t s;
+        vr_out_t out;
+        uint32_t now = 0;
+        phone_t p = {5, false};
+        start_run(&s, &p, &now, &out, 395);
+        vr_event(&s, VR_EV_ACK, 0, now += 100, &out);
+        vr_event(&s, VR_EV_OTHER_CMD, volumes[k], now += 100, &out);   // a car button or autoplay sends a volume command
+        CHECK(s.state == VR_DONE && s.reason == VR_STOP_OTHER_CMD, "AMS id %d during the run stops it, got %d",
+              (int)volumes[k], (int)s.reason);
+        CHECK(out.send == 0, "no further command after the volume command (AMS id %d)", (int)volumes[k]);
+    }
+}
+
+// Like run_ramp, but the car sends a transport command (Play, Pause, Toggle in turn) while no volume command is
+// pending. The ramp must not stop and must not change the command it sends.
+static int run_with_transport(vr_t *s, phone_t *p, uint32_t *now, vr_out_t *out, int max_cmds) {
+    const int32_t transport[3] = {0, 1, 2};  // Play, Pause, Toggle
+    int cmds = 0;
+    int guard = 0;
+    int k = 0;
+    while (s->state != VR_DONE && cmds < max_cmds && guard++ < 10000) {
+        if (out->send) {
+            int cmd = out->send;
+            cmds++;
+            vr_event(s, VR_EV_ACK, 0, *now, out);
+            *now += 300;
+            phone_command(p, cmd);
+            vr_event(s, VR_EV_VALUE, phone_value(p), *now, out);
+            continue;
+        }
+        *now += 100;
+        vr_event(s, VR_EV_TICK, 0, *now, out);
+        if (!out->send && s->state != VR_DONE) {
+            vr_event(s, VR_EV_OTHER_CMD, transport[k++ % 3], *now, out);
+        }
+    }
+    return cmds;
+}
+
+static void test_transport_command_during_run_does_not_stop(void) {
     vr_t s;
     vr_out_t out;
     uint32_t now = 0;
-    phone_t p = {5, false};
-    start_run(&s, &p, &now, &out, 395);
-    vr_event(&s, VR_EV_ACK, 0, now += 100, &out);
-    vr_event(&s, VR_EV_OTHER_CMD, 0, now += 100, &out);   // autoplay or a car button
-    CHECK(s.state == VR_DONE && s.reason == VR_STOP_OTHER_CMD, "other command stops the run, got %d", (int)s.reason);
-    CHECK(out.send == 0, "no further command after the other command");
+    phone_t p = {6, false};                           // 458: 7 VolUp steps to 895
+    start_run(&s, &p, &now, &out, 458);
+    int sent = run_with_transport(&s, &p, &now, &out, 20);
+    CHECK(s.state == VR_DONE && s.reason == VR_STOP_DONE, "Play/Pause/Toggle during the run: the ramp is done, got %d",
+          (int)s.reason);
+    CHECK(sent == 7, "7 steps from 458 to 895 with transport commands in between, sent %d", sent);
+    CHECK(phone_value(&p) == 895, "the phone ends at 895, got %ld", (long)phone_value(&p));
 }
 
 static void test_disconnect_stops_while_waiting_for_baseline(void) {
@@ -622,7 +667,8 @@ int main(void) {
     test_budget_time();
     test_att_error_retries_then_stops();
     test_silent_writes_stop_with_no_change();
-    test_other_command_during_run();
+    test_volume_command_during_run_stops();
+    test_transport_command_during_run_does_not_stop();
     test_disconnect_stops_while_waiting_for_baseline();
     test_disconnect_stops_during_steps();
     test_done_is_absorbing();

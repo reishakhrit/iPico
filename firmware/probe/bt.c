@@ -10,6 +10,7 @@
 #include "a2dp.h"
 #include "audio_out.h"
 #include "ams.h"
+#include "car_order.h"
 #include "ble/gatt-service/nordic_spp_service_server.h"
 #include "btstack.h"
 #include "ext.h"
@@ -75,7 +76,6 @@ typedef enum {
     ST_REG_PLAYER, ST_W_REG_PLAYER,
     ST_REG_QUEUE, ST_W_REG_QUEUE,
     ST_REG_TRACK, ST_W_REG_TRACK,
-    ST_REG_VOL, ST_W_REG_VOL,
     ST_READY,
 } bt_state_t;
 
@@ -133,10 +133,24 @@ static btstack_packet_callback_registration_t hci_cb, sm_cb;
 // queue of actions performed from bt_task when the GATT client is free
 static bool gatt_busy;
 static int8_t pending_cmd = -1;           // Remote Command
+static void playback_log(int state, uint32_t ms) {
+    // What the phone reports in PlaybackInfo, for the bench (IPICO-190): at each change of the state, or when the position
+    // differs from the box's own count by more than 1 s. Level 2 (own line); the duration and the rate are not parsed.
+    static int last_state = -1;
+    uint32_t board = ext_player.pos_ms;
+    uint32_t diff = ms > board ? ms - board : board - ms;
+    bool changed = state != last_state;
+    if (!changed && diff <= 1000) return;
+    static const char *const names[] = {"pause", "playing", "rewind", "forward"};
+    log_line("STAT ams playback state=%d (%s) position=%lu ms, board=%lu ms%s", state,
+             state >= 0 && state < 4 ? names[state] : "?", (unsigned long)ms, (unsigned long)board,
+             changed ? ", state changed" : "");
+    last_state = state;
+}
+
 static uint8_t fetch_ent = 0xFF, fetch_attr;  // read the truncated value to the end
 static uint8_t fetch_step;                // 1 — write Entity Attribute, 2 — read
 static uint32_t ams_index;                // number in iPhone's queue (for reference)
-static uint32_t car_index;                // number the car knows
 static uint32_t n_updates;
 static int phone_volume = -1;             // the phone's volume in permille (AMS Player Volume); -1 — not known
 
@@ -164,6 +178,22 @@ static const char *vr_reason_name(vr_stop_t r) {
     }
 }
 static void vr_try_start(void);
+static uint32_t pb_ms_last;        // the phone's last reported elapsed time (PlaybackInfo)
+static uint32_t pb_time_last;      // when it was reported (ms since boot)
+static bool pb_playing;            // the phone reported playing
+// Car order module (IPICO-191): the radio's commands become AMS commands one at a time; see car_order.h.
+static car_order_t order;
+// Radio Toggle, Play and Pause that arrive while an order runs wait here, in arrival order (IPICO-191).
+#define RADIO_WAIT_MAX 4u
+static uint8_t radio_wait[RADIO_WAIT_MAX];
+static uint8_t radio_wait_n;
+static uint32_t stream_change_ms;   // time of the phone's last A2DP stream change (IPICO-190)
+static bool stream_change_seen;
+
+void bt_note_stream_change(void) {
+    stream_change_ms = to_ms_since_boot(get_absolute_time());
+    stream_change_seen = true;
+}
 static void vr_emit(const vr_out_t *o) {
     if (o->log_start) log_line("MARK VOL ramp start value=%ld target=%ld", (long)vr.value, (long)vr.target);
     if (o->log_baseline)
@@ -188,8 +218,75 @@ static void vr_feed(vr_event_t ev, int32_t value) {
     vr_event(&vr, ev, value, to_ms_since_boot(get_absolute_time()), &o);
     vr_emit(&o);
 }
-static bool car_requested;                // track change was ordered by the car (waiting for a new name)
 static bool autoplay;                     // Play when iPod mode is switched on (bt autoplay on)
+
+// Position of the phone now (for the order module): elapsed from its last PlaybackInfo plus the time since (IPICO-191).
+static uint32_t order_pos(uint32_t now) {
+    return ams_est_position(pb_ms_last, pb_time_last, now, pb_playing);
+}
+
+// The generation of the order command written to the phone and not yet answered; the ATT answer must carry it (IPICO-191 review).
+static bool order_cmd_waiting;     // an order command waits in pending_cmd for its write
+static uint32_t order_cmd_gen;     // its generation
+static uint32_t cmd_in_flight_gen; // the generation of cmd_in_flight
+
+// Applies one result of the order module: 27 01, the radio's final ACKs, the AMS writes, and the log lines (IPICO-191).
+static void order_apply(const co_out_t *o) {
+    iap_ctx_t *ctx = usbmode_iap();
+    if (o->ignored) log_line("MARK EXT back select ignored: 27 01 with number %lu again", (unsigned long)o->number);
+    if (o->dropped) log_line("MARK EXT radio order dropped: the queue of %u is full", (unsigned)CO_QUEUE_MAX);
+    if (o->send_27_01) ext_set_track(ctx, o->number, 0);
+    if (o->ack_arrival) ext_track_settled_last(ctx);  // the command that just arrived (ignored, dropped, no-op)
+    for (uint8_t i = 0; i < o->settled; i++) ext_track_settled(ctx);  // completed earlier orders, oldest first
+    ext_player.index = co_current(&order);  // the radio's index queries see the target of the order
+    if (o->send != CO_CMD_NONE) {
+        const uint8_t cmd = o->send == CO_CMD_NEXT ? AMS_CMD_NEXT : AMS_CMD_PREV;
+        if (!bt_send_command(cmd)) {  // the phone is not ready: the command fails at once (confirmed 0)
+            const uint32_t now = to_ms_since_boot(get_absolute_time());
+            co_out_t f = co_att_ack(&order, false, order_pos(now), now);
+            order_apply(&f);
+        } else {
+            order_cmd_waiting = true;
+            order_cmd_gen = co_inflight_gen(&order);
+        }
+    }
+}
+
+// Phone disconnect: the order module is cleared; every order still owed its final ACK is answered (IPICO-191).
+static void order_apply_reset(void) {
+    co_out_t o = co_reset(&order, co_current(&order));
+    order_apply(&o);
+}
+
+// Radio Toggle, Play and Pause: sent now when no order runs and nothing waits, otherwise kept in arrival order (IPICO-191).
+static void radio_media_cmd(uint8_t cmd) {
+    if (!co_busy(&order) && co_queue_len(&order) == 0 && radio_wait_n == 0) {
+        bt_send_command(cmd);
+        return;
+    }
+    if (radio_wait_n >= RADIO_WAIT_MAX) {
+        log_line("MARK EXT radio command dropped: the wait of %u is full", (unsigned)RADIO_WAIT_MAX);
+        return;
+    }
+    radio_wait[radio_wait_n++] = cmd;
+}
+
+// Sends the next waiting radio command when the order module is idle and the link has no command pending.
+static void radio_wait_flush(void) {
+    if (!radio_wait_n || co_busy(&order) || co_queue_len(&order) > 0 || pending_cmd >= 0 || cmd_in_flight >= 0) return;
+    const uint8_t cmd = radio_wait[0];
+    for (uint8_t i = 1; i < radio_wait_n; i++) radio_wait[i - 1] = radio_wait[i];
+    radio_wait_n--;
+    bt_send_command(cmd);
+}
+
+// Called from bt_task: the order's 6 s title wait and the waiting radio commands (IPICO-191).
+static void order_tick(void) {
+    const uint32_t now = to_ms_since_boot(get_absolute_time());
+    co_out_t o = co_tick(&order, order_pos(now), now);
+    order_apply(&o);
+    radio_wait_flush();
+}
 
 static void gatt_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet, uint16_t size);
 
@@ -200,7 +297,7 @@ static bool autoplay_done;
 static void try_autoplay(void) {
     if (!autoplay || autoplay_done || !ext_player.ext_mode || st != ST_READY) return;
     autoplay_done = true;
-    vr_feed(VR_EV_OTHER_CMD, 0);
+    vr_feed(VR_EV_OTHER_CMD, AMS_CMD_PLAY);
     pending_cmd = AMS_CMD_PLAY;  // The last-played app will be started.
     log_line("MARK BT autoplay: Play (iPod mode enabled)");
 }
@@ -214,13 +311,14 @@ static void apply(const ams_update_t *u) {
             case AMS_TRACK_ALBUM: ext_set_text('l', u->text); break;
             case AMS_TRACK_TITLE:
                 if (strcmp(ext_player.title, u->text) != 0) {
+                    // the same track sent with another form of its title keeps the index and the position (IPICO-190)
+                    const bool new_track = title_is_new_track(ext_player.title, u->text);
                     ext_set_text('t', u->text);
-                    // Song change: if the car did not order it (next/ selection), Pico itself increments the number.
-                    uint32_t idx = ext_player.index;
-                    if (!car_requested) idx = ext_player.total ? (idx + 1) % ext_player.total : idx + 1;
-                    car_requested = false;
-                    car_index = idx;
-                    ext_set_track(ctx, idx, 0);  // car: 27 01 — track changed
+                    if (!new_track) break;
+                    // Song change: the order module decides the number and the 27 01 (IPICO-191)
+                    const uint32_t now = to_ms_since_boot(get_absolute_time());
+                    co_out_t o = co_title(&order, order_pos(now), now);
+                    order_apply(&o);
                 }
                 break;
             case AMS_TRACK_DURATION: ext_set_len(u->ms); break;
@@ -232,6 +330,10 @@ static void apply(const ams_update_t *u) {
             fetch_step = 1;
         }
     } else if (u->entity == AMS_ENT_PLAYER && u->attr == AMS_PLAYER_PLAYBACK_INFO && u->state >= 0) {
+        playback_log(u->state, u->ms);
+        pb_ms_last = u->ms;
+        pb_time_last = to_ms_since_boot(get_absolute_time());
+        pb_playing = u->state == 1 || u->state >= 2;
         ext_set_pos(u->ms);
         ext_set_state(ctx, u->state == 1 || u->state >= 2 ? 1 : 2);
     } else if (u->entity == AMS_ENT_QUEUE && u->attr == AMS_QUEUE_INDEX) {
@@ -282,11 +384,6 @@ static void step(void) {
             err = gatt_client_write_value_of_characteristic(gatt_handler, con, ch_update.value_handle,
                                                             sizeof(ams_sub_track), (uint8_t *)ams_sub_track);
             st = ST_W_REG_TRACK;
-            break;
-        case ST_REG_VOL:
-            err = gatt_client_write_value_of_characteristic(gatt_handler, con, ch_update.value_handle,
-                                                            sizeof(ams_sub_volume), (uint8_t *)ams_sub_volume);
-            st = ST_W_REG_VOL;
             break;
         default:
             return;
@@ -373,8 +470,7 @@ static void gatt_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet,
                 case ST_W_SUB: st = ST_REG_PLAYER; break;
                 case ST_W_REG_PLAYER: st = ST_REG_QUEUE; break;
                 case ST_W_REG_QUEUE: st = ST_REG_TRACK; break;
-                case ST_W_REG_TRACK: st = ST_REG_VOL; break;  // a refused volume subscription does not stop names and buttons
-                case ST_W_REG_VOL:
+                case ST_W_REG_TRACK:
                     st = ST_READY;
                     log_line("MARK BT AMS is connected: names and buttons work");
                     try_autoplay();  // first: a pending autoplay blocks the volume run through the command slot
@@ -387,6 +483,12 @@ static void gatt_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet,
             if (cmd_in_flight >= 0 && st == ST_READY) {
                 log_line("MARK BT AMS response to %d (%s): ATT status 0x%02X%s", cmd_in_flight, ams_cmd_name((uint8_t)cmd_in_flight), att, att ? "- phone rejected." : "- accepted");
                 if (cmd_in_flight == VR_CMD_VOLUP || cmd_in_flight == VR_CMD_VOLDOWN) vr_feed(VR_EV_ACK, att);
+                // the phone has answered a command of the car order: the next one goes out, or the order completes (IPICO-191)
+                if (cmd_in_flight == AMS_CMD_NEXT || cmd_in_flight == AMS_CMD_PREV) {
+                    const uint32_t now = to_ms_since_boot(get_absolute_time());
+                    co_out_t o = co_att_ack_gen(&order, att == 0, cmd_in_flight_gen, order_pos(now), now);  // a stale answer counts for nothing
+                    order_apply(&o);
+                }
                 cmd_in_flight = -1;
             } else if (att) {
                 log_line("MARK BT ATT status 0x%02X", att);
@@ -457,6 +559,10 @@ static void hci_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet, 
                 audio_out_set_phone_volume(-1);
                 st = ST_IDLE;
                 gatt_busy = false;
+                pending_cmd = -1;
+                cmd_in_flight = -1;
+                order_apply_reset();  // the order and its queue end with the link: their final ACKs go out (IPICO-191)
+                radio_wait_n = 0;
             } else if (h == log_con) {
                 log_line("MARK BT Mac disconnected (cause 0x%02X)", why);
                 log_con = HCI_CON_HANDLE_INVALID;
@@ -538,6 +644,7 @@ static void nus_can_send(void *ctx) {
 }
 
 bool bt_init(void) {
+    co_init(&order, ext_player.total);
     if (cyw43_arch_init()) {
         log_line("MARK BT error: cyw43_arch_init");
         return false;
@@ -573,6 +680,7 @@ void bt_task(void) {
     a2dp_task();
     vr_try_start();  // retries "command-pending" and "not-ready" until the budget is used
     vr_feed(VR_EV_TICK, 0);
+    order_tick();
     if (st != ST_OFF) {
         bool want_slow = con != HCI_CON_HANDLE_INVALID;
         if (want_slow != adv_slow) {
@@ -617,6 +725,12 @@ void bt_task(void) {
             if (!gatt_client_write_value_of_characteristic(gatt_handler, con, ch_remote.value_handle, 1, &cmd_buf)) {
                 gatt_busy = true;
                 cmd_in_flight = cmd_buf;
+                if (order_cmd_waiting && (cmd_buf == AMS_CMD_NEXT || cmd_buf == AMS_CMD_PREV)) {
+                    // the 6 s ATT timer starts at the real write (IPICO-191 review)
+                    order_cmd_waiting = false;
+                    cmd_in_flight_gen = order_cmd_gen;
+                    co_written(&order, order_cmd_gen, to_ms_since_boot(get_absolute_time()));
+                }
                 log_line("MARK BT command to phone %u", cmd_buf);
             } else if (cmd_buf == VR_CMD_VOLUP || cmd_buf == VR_CMD_VOLDOWN) {
                 log_line("MARK VOL command write failed (cmd %u): counted as refused", cmd_buf);  // a fault
@@ -642,7 +756,7 @@ void bt_task(void) {
 
 bool bt_send_command(uint8_t cmd) {
     if (st != ST_READY) return false;
-    if (!vr_sending) vr_feed(VR_EV_OTHER_CMD, 0);  // a car button or autoplay during a volume run: the run stops
+    if (!vr_sending) vr_feed(VR_EV_OTHER_CMD, cmd);  // a car button or autoplay: only a volume command stops the run (IPICO-190)
     pending_cmd = (int8_t)cmd;
     return true;
 }
@@ -688,25 +802,27 @@ void bt_on_ctrl(const char *action, uint32_t arg) {
         autoplay_done = false;  // The next time the mode is turned on — auto-run again
         return;
     }
-    if (!strcmp(action, "held")) {  // ext.c responded to pending name requests (see TITLE_HOLD in ext.c)
-        log_line("MARK EXT deferred title requests sent: mask=0x%02lX title=\"%s\" artist=\"%s\"",
-                 (unsigned long)arg, ext_player.title, ext_player.artist);
-        return;
+    if (!strcmp(action, "play")) radio_media_cmd(AMS_CMD_PLAY);
+    else if (!strcmp(action, "pause") || !strcmp(action, "stop")) radio_media_cmd(AMS_CMD_PAUSE);
+    else if (!strcmp(action, "toggle")) {
+        // the radio's Toggle right after the phone's own stream change is the echo of it: nothing is sent (IPICO-190)
+        const uint32_t now = to_ms_since_boot(get_absolute_time());
+        if (toggle_is_echo(now, stream_change_ms, stream_change_seen)) {
+            ext_player.state = ext_player.prev_state;
+            log_line("STAT ctrl toggle dropped: echo of a phone stream change, %lu ms", (unsigned long)(now - stream_change_ms));
+        } else {
+            radio_media_cmd(AMS_CMD_TOGGLE);
+        }
     }
-    if (!strcmp(action, "play")) bt_send_command(AMS_CMD_PLAY);
-    else if (!strcmp(action, "pause") || !strcmp(action, "stop")) bt_send_command(AMS_CMD_PAUSE);
-    else if (!strcmp(action, "toggle")) bt_send_command(AMS_CMD_TOGGLE);
-    else if (!strcmp(action, "track")) {
-        // car selected track N (ext.c has already made it current): forward or back by the difference from the previous number
-        // Numbers cycle (0 … total-1): last → 0 is “forward”, 0 → last is “back”
-        uint32_t last = ext_player.total ? ext_player.total - 1 : 0;
-        bool next = (arg == car_index + 1) || (car_index == last && arg == 0);
-        bool prev = (arg + 1 == car_index) || (car_index == 0 && arg == last);
-        if (next) bt_send_command(AMS_CMD_NEXT), car_requested = true;
-        else if (prev) bt_send_command(AMS_CMD_PREV), car_requested = true;
-        else if (arg != car_index) bt_send_command(arg > car_index ? AMS_CMD_NEXT : AMS_CMD_PREV), car_requested = true;
-        else bt_send_command(AMS_CMD_PLAY);
-        car_index = arg;
+    else if (!strcmp(action, "restart") || !strcmp(action, "next") || !strcmp(action, "track")) {
+        // the radio's track commands (IPICO-191): restart = PlayControl Previous, next = PlayControl Next, track = select n
+        const uint32_t now = to_ms_since_boot(get_absolute_time());
+        const uint32_t pos = order_pos(now);
+        co_out_t o;
+        if (!strcmp(action, "restart")) o = co_radio(&order, CO_RADIO_START, 0, pos, now);
+        else if (!strcmp(action, "next")) o = co_radio(&order, CO_RADIO_NEXT, 0, pos, now);
+        else o = co_radio(&order, CO_RADIO_SELECT, arg, pos, now);
+        order_apply(&o);
     }
 }
 

@@ -107,6 +107,7 @@ static void status(void) {
     if (usbmode_get() != USBMODE_IPOD) pl_print();
     if (usbmode_get() != USBMODE_PL2303) usbdesc_print();
     log_line("STATUS version %s build %s %s", PROBE_VERSION, __DATE__, __TIME__);
+    log_line("STATUS seekreply=%s", ext_seek_reply_name());
     int pv = bt_phone_volume();
     if (pv < 0) log_line("STATUS phone volume: unknown");
     else log_line("STATUS phone volume=%d permille", pv);
@@ -302,6 +303,23 @@ void console_exec(const char *text) {
         if (n < 1) log_line("CMD error: %s <hex>", cmd);
         else if (pl) pl_send_raw(bytes, (uint16_t)n);
         else ipod_usb_send_report(bytes, (uint16_t)n);  // in ipod mode — raw HID report (with report ID)
+    } else if (!strcmp(cmd, "seekreply")) {
+        if (ext_set_seek_reply(arg)) log_line("CMD ok seekreply=%s", ext_seek_reply_name());
+        else log_line("CMD error: seekreply pos|stop|both");
+    } else if (!strcmp(cmd, "radio")) {
+        // feeds the bytes to the iAP handler as if the head unit had sent them (IPICO-190); the bytes are logged at level 2
+        int n = parse_hex(arg, bytes, 64);
+        if (n < 2) {
+            log_line("CMD error: radio <hex> (at least 2 bytes: lingo, command)");
+        } else {
+            char hx[3 * 64 + 8];
+            size_t k = 0;
+            for (int i = 0; i < n && k + 3 < sizeof hx; i++) k += (size_t)snprintf(hx + k, sizeof hx - k, "%02X ", bytes[i]);
+            log_line("TRACE radio in: %s", hx);
+            iap_ctx_t *ctx = pl ? pl_iap() : ipod_usb_iap();
+            bool ok = ext_handle(ctx, bytes, (size_t)n);
+            log_line("CMD ok radio: %s", ok ? "handled" : "not handled");
+        }
     } else if (!strcmp(cmd, "combo") && (!strcmp(arg, "first pl") || !strcmp(arg, "first ipod"))) {
         usbmode_set_combo_pl_first(!strcmp(arg, "first pl"));
         log_line("CMD ok combo: the first %s interface (after reconnect)", usbmode_get_combo_pl_first() ? "PL2303" : "iPod");
