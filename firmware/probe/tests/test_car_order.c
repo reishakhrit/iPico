@@ -6,65 +6,6 @@
 #include "ams.h"
 #include "car_order.h"
 
-// IPICO-191 (not in car_order.h yet): placeholders so the test links before the implementation exists. The definitions in
-// car_order.c override them (weak symbols). The placeholders return values no rule produces, so the cases below fail on
-// their assertions. The developer deletes this block.
-__attribute__((weak)) void co_init(car_order_t *s, uint32_t total) {
-    (void)s;
-    (void)total;
-}
-__attribute__((weak)) void co_reset(car_order_t *s, uint32_t current) {
-    (void)s;
-    (void)current;
-}
-__attribute__((weak)) co_out_t co_radio(car_order_t *s, co_radio_kind_t kind, uint32_t n, uint32_t pos_ms, uint32_t now_ms) {
-    (void)s;
-    (void)kind;
-    (void)n;
-    (void)pos_ms;
-    (void)now_ms;
-    return (co_out_t){CO_CMD_NONE, false, 0, false, false, 0};
-}
-__attribute__((weak)) co_out_t co_att_ack(car_order_t *s, bool ok, uint32_t pos_ms, uint32_t now_ms) {
-    (void)s;
-    (void)ok;
-    (void)pos_ms;
-    (void)now_ms;
-    return (co_out_t){CO_CMD_NONE, false, 0, false, false, 0};
-}
-__attribute__((weak)) co_out_t co_title(car_order_t *s, uint32_t pos_ms, uint32_t now_ms) {
-    (void)s;
-    (void)pos_ms;
-    (void)now_ms;
-    return (co_out_t){CO_CMD_NONE, false, 0, false, false, 0};
-}
-__attribute__((weak)) co_out_t co_tick(car_order_t *s, uint32_t pos_ms, uint32_t now_ms) {
-    (void)s;
-    (void)pos_ms;
-    (void)now_ms;
-    return (co_out_t){CO_CMD_NONE, false, 0, false, false, 0};
-}
-__attribute__((weak)) uint32_t co_current(const car_order_t *s) {
-    (void)s;
-    return 0xFFFFFFFFu;
-}
-__attribute__((weak)) uint32_t co_known_by_radio(const car_order_t *s) {
-    (void)s;
-    return 0xFFFFFFFFu;
-}
-__attribute__((weak)) uint8_t co_queue_len(const car_order_t *s) {
-    (void)s;
-    return 0xFFu;
-}
-__attribute__((weak)) uint8_t co_expected_titles(const car_order_t *s) {
-    (void)s;
-    return 0xFFu;
-}
-__attribute__((weak)) bool co_busy(const car_order_t *s) {
-    (void)s;
-    return true;
-}
-
 static int failures;
 #define CHECK(c, ...)                              \
     do {                                           \

@@ -24,7 +24,33 @@ typedef struct {
     uint8_t settled;   // how many radio commands may get their final ACK now
 } co_out_t;
 
-typedef struct { uint8_t priv[256]; } car_order_t;  // placeholder; the developer defines the real fields
+#define CO_SWITCH_KEEP 4  // phone-side switches remembered for T
+
+typedef struct {
+    bool start;   // CO_RADIO_START (n unused) or a select of n
+    uint32_t n;
+} co_queued_t;
+
+typedef struct {
+    uint32_t total;                   // size of the fake list
+    uint32_t C;                       // number of the track on the phone (target of the last planned order)
+    uint32_t R;                       // number of our last 27 01
+    bool have27;                      // a 27 01 has been sent since the reset
+    uint32_t last27_ms;               // when that 27 01 was sent (the 500 ms window of a back select)
+    bool ignored;                     // a back select was ignored for this 27 01
+    uint32_t sw_ms[CO_SWITCH_KEEP];   // times of the last phone-side switches (ring)
+    uint8_t sw_n;
+    uint8_t sw_next;
+    bool active;                      // an order runs (commands or titles pending)
+    bool in_flight;                   // a command waits for its ATT response
+    uint8_t cmds_left;                // commands not yet sent
+    co_cmd_t cmd;                     // direction of the order's commands
+    uint32_t titles;                  // titles still expected for the order
+    uint32_t last_ack_ms;             // when the last command of the order was acknowledged
+    uint8_t qn;                       // queued orders
+    uint8_t qhead;
+    co_queued_t q[CO_QUEUE_MAX];
+} car_order_t;
 
 // Rules (owner, 14.12.2026; IPICO-191 / IPICO-192):
 // - C = number of the track on the phone; R = number of our last 27 01; T = phone-side switches (a title with no command of ours)

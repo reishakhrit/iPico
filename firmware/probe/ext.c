@@ -16,8 +16,10 @@ static uint64_t now_cache_us;  // the last time from ext_tick
 
 // Track change on a car command (IPICO-190): ACK "executed" (06) at once; the final ACK 00 goes out when the phone has
 // accepted the command (ext_track_settled). The title reaches the car by the track notification (27 01) when it arrives.
-static bool pend;      // the final ACK of a car track command is owed
-static uint8_t pend_cmd;
+// The final ACKs of the car's track commands, owed in arrival order (IPICO-191: several orders may wait at once).
+#define PEND_MAX 8u
+static uint8_t pend_cmds[PEND_MAX];
+static uint8_t pend_n;
 
 // The order of GetAccessoryInfo requests after IdentifyDeviceLingoes (as in espod).
 static const uint8_t acc_types[] = {0x00, 0x01, 0x04, 0x05, 0x06, 0x07};
@@ -133,17 +135,17 @@ static void pending_start(iap_ctx_t *c, uint8_t cmd) {
     uint8_t d[6] = {0x06, cmd};  // ACK "executed": status 06, command (1 byte), wait time in ms (none: no timeout)
     put32(d + 2, 0);
     send4(c, 0x01, d, 6);
-    pend = true;
-    pend_cmd = cmd;
+    if (pend_n < PEND_MAX) pend_cmds[pend_n++] = cmd;  // the final ACK 00 is owed for it
 }
 
 static void ctrl(const char *action, uint32_t arg);
 
-// The final ACK 00 of the car's track command (no other wait).
+// The final ACK 00 of a car track command that is still owed (no other wait). Each call settles one owed command; the newest
+// is taken first, as the single slot did before (IPICO-191: the count of final ACKs is what the car depends on).
 static void pending_finish(iap_ctx_t *c) {
-    if (!pend) return;
-    pend = false;
-    ack4(c, 0x00, pend_cmd);
+    if (!pend_n) return;
+    pend_n--;
+    ack4(c, 0x00, pend_cmds[pend_n]);
 }
 
 static void ctrl(const char *action, uint32_t arg) {
@@ -340,11 +342,10 @@ static bool handle_ext(iap_ctx_t *c, uint8_t cmd, const uint8_t *d, size_t dn) {
                 case 0x01: ext_player.prev_state = ext_player.state; ext_player.state = ext_player.state == 1 ? 2 : 1; ctrl("toggle", code); break;  // the phone knows its own state
                 case 0x02: ext_player.state = 0; ctrl("stop", code); break;
                 case 0x03:
-                case 0x08:  // Next track (cyclic)
-                    ext_player.index = ext_player.total ? (ext_player.index + 1) % ext_player.total : ext_player.index + 1;
-                            ext_player.pos_ms = 0;
+                case 0x08:  // Next: the board decides the number (IPICO-191); the index is not changed here
+                    ext_player.pos_ms = 0;
                     ext_player.state = 1;
-                    ctrl("track", ext_player.index);
+                    ctrl("next", 0);
                     break;
                 case 0x04:
                 case 0x09:  // previous: "to the start of the track" (IPICO-191); bt.c decides restart or back one track

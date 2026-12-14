@@ -158,7 +158,7 @@ int ams_cmd_plan(ams_radio_kind_t kind, int32_t diff, uint32_t t_forward, uint32
         return n;
     }
     if (diff == 0) return 0;  // the same number: nothing to send
-    const int32_t m = diff - (int32_t)t_forward;  // Next steps still needed after the phone's own steps
+    const int32_t m = diff;  // GOTO ignores T: the order's own diff is the whole plan (IPICO-191, car_order)
     if (m > 0) {
         *dir = AMS_PLAN_NEXT;
         return (int)m;
