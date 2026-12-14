@@ -26,6 +26,15 @@ typedef struct {
 
 typedef struct { uint8_t priv[256]; } car_order_t;  // placeholder; the developer defines the real fields
 
+// Rules (owner, 14.12.2026; IPICO-191 / IPICO-192):
+// - C = number of the track on the phone; R = number of our last 27 01; T = phone-side switches (a title with no command of ours)
+//   less than CO_T_WINDOW_MS ago (strict). A phone-side switch sends 27 01 at once with the new C and sets R = C.
+// - NEXT (PlayControl Next): n = R + 1 is taken at ARRIVAL (the radio's knowledge when it pressed) and kept in the queue.
+// - SELECT n: diff = n - C (cyclic); a queued order is planned when it starts, with the C of the previous order's target.
+// - Order complete (all commands acknowledged and no titles expected, or the 6 s timeout, or an ATT failure) with the queue
+//   EMPTY and R != C: one 27 01 with number C (R = C, the window starts); R == C: nothing. Queue NOT empty: no 27 01, the
+//   next order starts in the same call. A no-op order (diff 0, START with T == 0 and pos < 3500) completes at once.
+// - Queue: one order running plus up to CO_QUEUE_MAX queued; a further radio command is dropped (settled 1).
 void co_init(car_order_t *s, uint32_t total);                    // total = size of the fake list (tests use 10)
 void co_reset(car_order_t *s, uint32_t current);                 // phone connect/disconnect: clears orders, queue, windows; C = R = current; no 27 01 known
 co_out_t co_radio(car_order_t *s, co_radio_kind_t kind, uint32_t n, uint32_t pos_ms, uint32_t now_ms);

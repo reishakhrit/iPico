@@ -247,6 +247,33 @@ int main(void) {
     CHECK(!co_busy(&s) && co_known_by_radio(&s) == 6, "queue done: busy %d, R %u", co_busy(&s),
           (unsigned)co_known_by_radio(&s));
 
+    // Queue drains into a no-op (IPICO-191 rule, 14.12.2026): order 1 selects 3 (back one, titles expected), a queued
+    // SELECT 3 arrives meanwhile (a no-op: its number is the target of order 1). When order 1's title arrives the queue is
+    // not empty, so no 27 01 for order 1; the no-op starts and completes at once; the queue is empty and R (4) != C (3),
+    // so exactly one 27 01 with C goes out in the same call (settled 2: order 1 and the no-op).
+    setup4(&s);
+    out_is("no-op drain: order 1 select 3, first Previous", co_radio(&s, CO_RADIO_SELECT, 3, 1000, 1000), CO_CMD_PREV, false,
+           0, false, false, 0);
+    out_is("no-op drain: queued SELECT 3 (same as the target of order 1)", co_radio(&s, CO_RADIO_SELECT, 3, 1100, 1100),
+           CO_CMD_NONE, false, 0, false, false, 0);
+    CHECK(co_queue_len(&s) == 1, "no-op drain: queue %u, want 1", co_queue_len(&s));
+    out_is("no-op drain: order 1 acknowledged, waiting for its title", co_att_ack(&s, true, 1000, 1600), CO_CMD_NONE, false,
+           0, false, false, 0);
+    out_is("no-op drain: order 1 title: queued no-op completes, exactly one 27 01 number 3, settled 2",
+           co_title(&s, 1000, 1700), CO_CMD_NONE, true, 3, false, false, 2);
+    CHECK(!co_busy(&s) && co_queue_len(&s) == 0 && co_known_by_radio(&s) == 3 && co_current(&s) == 3,
+          "no-op drain done: busy %d, queue %u, R %u, C %u", co_busy(&s), co_queue_len(&s),
+          (unsigned)co_known_by_radio(&s), (unsigned)co_current(&s));
+
+    // START with T == 0 and C == R sends no 27 01 at the end (no-op or one Previous); checked again under the new rule.
+    setup4(&s);
+    out_is("START T=0, C == R, pos 1000: no 27 01", co_radio(&s, CO_RADIO_START, 0, 1000, 1000), CO_CMD_NONE, false, 0,
+           false, false, 1);
+    out_is("START T=0, C == R, pos 4000: one Previous, no 27 01 at the end", co_radio(&s, CO_RADIO_START, 0, 4000, 1000),
+           CO_CMD_PREV, false, 0, false, false, 0);
+    out_is("START T=0, C == R, pos 4000: ack completes it, no 27 01", co_att_ack(&s, true, 4000, 1600), CO_CMD_NONE, false,
+           0, false, false, 1);
+
     // Queue full: one order running and four queued; the fifth radio command is dropped and settled at once.
     setup4(&s);
     co_radio(&s, CO_RADIO_SELECT, 3, 1000, 1000);
