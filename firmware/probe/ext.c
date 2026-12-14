@@ -142,6 +142,13 @@ static void pending_start(iap_ctx_t *c, uint8_t cmd) {
 
 static void ctrl(const char *action, uint32_t arg);
 
+// The final ACK 00 of the newest owed car track command (a command answered at its arrival: ignored, dropped, no-op).
+void ext_track_settled_last(iap_ctx_t *ctx) {
+    if (!pend_n) return;
+    pend_n--;
+    ack4(ctx, 0x00, pend_cmds[pend_n]);
+}
+
 // The final ACK 00 of the oldest car track command that is still owed (no other wait). Orders complete in arrival order, so
 // each call settles the oldest unanswered command; its ACK carries that command's id (IPICO-191).
 static void pending_finish(iap_ctx_t *c) {

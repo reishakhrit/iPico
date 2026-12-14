@@ -56,6 +56,8 @@ typedef enum { AMS_PLAN_NONE = 0, AMS_PLAN_NEXT = 1, AMS_PLAN_PREV = 2 } ams_pla
 // Returns the number of AMS commands to send (0 = none); *dir tells which one. diff = the radio's target minus C (the number
 // the board holds for the track on the phone), in tracks; t_forward = T (phone-side switches just before the radio's command);
 // pos_ms = P (the phone's estimated position, ams_est_position). P >= 3500 ms adds one Previous (the first one restarts).
+// From this position on the phone's first Previous only restarts the track (IPICO-191): one more is planned.
+#define AMS_RESTART_FROM_MS 3500u
 int ams_cmd_plan(ams_radio_kind_t kind, int32_t diff, uint32_t t_forward, uint32_t pos_ms, ams_plan_dir_t *dir);
 
 // True if a 'back' select (diff < 0) must be ignored: it arrives within 500 ms (inclusive) after our last 27 01, and no select

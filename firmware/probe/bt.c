@@ -231,7 +231,8 @@ static void order_apply(const co_out_t *o) {
     if (o->ignored) log_line("MARK EXT back select ignored: 27 01 with number %lu again", (unsigned long)o->number);
     if (o->dropped) log_line("MARK EXT radio order dropped: the queue of %u is full", (unsigned)CO_QUEUE_MAX);
     if (o->send_27_01) ext_set_track(ctx, o->number, 0);
-    for (uint8_t i = 0; i < o->settled; i++) ext_track_settled(ctx);
+    if (o->ack_arrival) ext_track_settled_last(ctx);  // the command that just arrived (ignored, dropped, no-op)
+    for (uint8_t i = 0; i < o->settled; i++) ext_track_settled(ctx);  // completed earlier orders, oldest first
     ext_player.index = co_current(&order);  // the radio's index queries see the target of the order
     if (o->send != CO_CMD_NONE) {
         const uint8_t cmd = o->send == CO_CMD_NEXT ? AMS_CMD_NEXT : AMS_CMD_PREV;
@@ -241,6 +242,12 @@ static void order_apply(const co_out_t *o) {
             order_apply(&f);
         }
     }
+}
+
+// Phone disconnect: the order module is cleared; every order still owed its final ACK is answered (IPICO-191).
+static void order_apply_reset(void) {
+    co_out_t o = co_reset(&order, co_current(&order));
+    order_apply(&o);
 }
 
 // Radio Toggle, Play and Pause: sent now when no order runs and nothing waits, otherwise kept in arrival order (IPICO-191).
@@ -546,7 +553,7 @@ static void hci_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet, 
                 gatt_busy = false;
                 pending_cmd = -1;
                 cmd_in_flight = -1;
-                co_reset(&order, co_current(&order));  // the order and its queue end with the link (IPICO-191)
+                order_apply_reset();  // the order and its queue end with the link: their final ACKs go out (IPICO-191)
                 radio_wait_n = 0;
             } else if (h == log_con) {
                 log_line("MARK BT Mac disconnected (cause 0x%02X)", why);

@@ -1,9 +1,15 @@
-// Car order state machine (IPICO-191 / IPICO-192): see car_order.h for the rules. Pure: no hardware, no log.
+// Car order state machine (IPICO-191 / IPICO-192, round 3): see car_order.h for the rules. Pure: no hardware, no log.
 #include "car_order.h"
 
 #include <string.h>
 
 #include "ams.h"
+
+static co_out_t no_out(void) {
+    co_out_t o;
+    memset(&o, 0, sizeof o);
+    return o;
+}
 
 // Track number moved by step (cyclic over the fake list; a list of 0 or 1 track gives 0).
 static uint32_t step_track(const car_order_t *s, uint32_t from, int64_t step) {
@@ -41,62 +47,88 @@ static void note_switch(car_order_t *s, uint32_t now) {
     if (s->sw_n < CO_SWITCH_KEEP) s->sw_n++;
 }
 
-// A 27 01 with the number on the phone; R follows it and the 500 ms window starts.
+// A real 27 01 with the number on the phone: R and RN follow it and the 500 ms window starts.
 static void send_27(car_order_t *s, uint32_t now, co_out_t *o) {
     o->send_27_01 = true;
     o->number = s->C;
     s->R = s->C;
+    s->RN = s->C;
     s->have27 = true;
     s->last27_ms = now;
     s->ignored = false;
 }
 
-// Plans an order (START: back T steps; select n) and sends its first command. The order's C is its target.
-static void begin(car_order_t *s, bool start, uint32_t n, uint32_t pos, uint32_t now, co_out_t *o) {
+// Plans an order (START: back t steps; select n) and writes its first command. The order's C is its target.
+static void begin(car_order_t *s, bool start, uint32_t n, uint32_t t, uint32_t pos, uint32_t now, co_out_t *o) {
     ams_plan_dir_t dir = AMS_PLAN_NONE;
     int cnt;
     uint32_t target, titles;
+    s->C0 = s->C;
     if (start) {
-        const uint32_t t = switches_recent(s, now);
         cnt = ams_cmd_plan(AMS_RADIO_START, 0, t, pos, &dir);
         target = step_track(s, s->C, -(int64_t)t);
         titles = t;
+        s->prefix = pos >= AMS_RESTART_FROM_MS ? 1 : 0;
     } else {
         const int32_t diff = cyc_diff(s, n);
         cnt = ams_cmd_plan(AMS_RADIO_GOTO, diff, 0, pos, &dir);
         target = n;
         titles = diff < 0 ? (uint32_t)(-diff) : (uint32_t)diff;
+        s->prefix = (diff < 0 && pos >= AMS_RESTART_FROM_MS) ? 1 : 0;
     }
     s->C = target;
     s->active = true;
     s->titles = titles;
     s->cmds_left = 0;
     s->in_flight = false;
+    s->confirmed = 0;
     if (cnt > 0 && dir != AMS_PLAN_NONE) {
         s->cmd = dir == AMS_PLAN_NEXT ? CO_CMD_NEXT : CO_CMD_PREV;
         s->cmds_left = (uint8_t)(cnt - 1);
         s->in_flight = true;
+        s->cmd_sent_ms = now;
         o->send = s->cmd;
     }
 }
 
-// The current order is complete (no command in flight or waiting, no title expected): it is settled, the queue goes on
-// (no 27 01 for this order), and when nothing is queued and R != C one 27 01 with C is sent.
-static void advance(car_order_t *s, uint32_t pos, uint32_t now, co_out_t *o) {
+// The current order is complete (no command in flight or waiting, no title expected). It is settled, the queue goes on (no
+// 27 01 for this order), and when nothing is queued and R != C one 27 01 with C is sent. The first completion is the arrival's
+// own when 'arrival' is set (its ACK is answered at once); every other completed order is settled (oldest first).
+static void advance(car_order_t *s, uint32_t pos, uint32_t now, co_out_t *o, bool arrival) {
     while (s->active && !s->in_flight && s->cmds_left == 0 && s->titles == 0) {
         s->active = false;
-        o->settled++;
+        if (arrival) {
+            o->ack_arrival = true;
+        } else {
+            o->settled++;
+        }
+        arrival = false;
         if (s->qn == 0) break;
         const co_queued_t e = s->q[s->qhead];
         s->qhead = (uint8_t)((s->qhead + 1) % CO_QUEUE_MAX);
         s->qn--;
-        begin(s, e.start, e.n, pos, now, o);
+        begin(s, e.start, e.n, e.t, pos, now, o);
     }
     if (!s->active && s->R != s->C) send_27(s, now, o);
 }
 
 static void done_check(car_order_t *s, uint32_t pos, uint32_t now, co_out_t *o) {
-    if (s->active && !s->in_flight && s->cmds_left == 0 && s->titles == 0) advance(s, pos, now, o);
+    if (s->active && !s->in_flight && s->cmds_left == 0 && s->titles == 0) advance(s, pos, now, o, false);
+}
+
+// A failed order (ATT refusal or no ATT response in time): the remaining commands are not sent; C follows the confirmed
+// commands only. Previous: back by the confirmed ones beyond the restart prefix. Next: forward by the confirmed ones.
+static void fail_order(car_order_t *s, uint32_t pos, uint32_t now, co_out_t *o) {
+    if (s->cmd == CO_CMD_NEXT) {
+        s->C = step_track(s, s->C0, (int64_t)s->confirmed);
+    } else {
+        const uint32_t beyond = s->confirmed > s->prefix ? s->confirmed - s->prefix : 0;
+        s->C = step_track(s, s->C0, -(int64_t)beyond);
+    }
+    s->cmds_left = 0;
+    s->in_flight = false;
+    s->titles = 0;
+    advance(s, pos, now, o, false);
 }
 
 void co_init(car_order_t *s, uint32_t total) {
@@ -104,59 +136,70 @@ void co_init(car_order_t *s, uint32_t total) {
     s->total = total;
 }
 
-void co_reset(car_order_t *s, uint32_t current) {
+co_out_t co_reset(car_order_t *s, uint32_t current) {
+    co_out_t o = no_out();
+    o.settled = (uint8_t)((s->active ? 1 : 0) + s->qn);  // every order still owed its final ACK
     const uint32_t total = s->total;
     memset(s, 0, sizeof *s);
     s->total = total;
     s->C = current;
     s->R = current;
+    s->RN = current;
+    return o;
 }
 
 co_out_t co_radio(car_order_t *s, co_radio_kind_t kind, uint32_t n, uint32_t pos_ms, uint32_t now_ms) {
-    co_out_t o;
-    memset(&o, 0, sizeof o);
+    co_out_t o = no_out();
     const bool start = kind == CO_RADIO_START;
-    if (kind == CO_RADIO_NEXT) n = step_track(s, s->R, 1);  // the number the radio expects: R + 1, taken at arrival
-    if (!s->active && s->qn == 0) {
-        if (!start) {
-            const int32_t diff = cyc_diff(s, n);
-            if (diff < 0 && ams_ignore_back_select(diff, s->have27, now_ms, s->last27_ms, s->ignored)) {
-                s->ignored = true;
-                o.ignored = true;
-                o.send_27_01 = true;  // the same 27 01 again, with the number on the phone; the window does not restart
-                o.number = s->C;
-                o.settled = 1;
-                return o;
-            }
+    if (kind == CO_RADIO_NEXT) n = step_track(s, s->RN, 1);  // the number the radio expects: RN + 1, taken at arrival
+    const uint32_t t = start ? switches_recent(s, now_ms) : 0;  // T of a START, at its arrival
+    if (!start) {
+        const int32_t diff = cyc_diff(s, n);
+        if (diff < 0 && ams_ignore_back_select(diff, s->have27, now_ms, s->last27_ms, s->ignored)) {
+            // not executed: 27 01 again with the number on the phone; the window does not restart
+            s->ignored = true;
+            s->R = s->C;
+            s->RN = s->C;
+            o.ignored = true;
+            o.ack_arrival = true;
+            o.send_27_01 = true;
+            o.number = s->C;
+            return o;
         }
-        begin(s, start, n, pos_ms, now_ms, &o);
-        done_check(s, pos_ms, now_ms, &o);
+        s->RN = n;  // the radio's select: it now holds n
+        if (s->active && n == s->C) {  // the same number while its order runs: a no-op against the target
+            o.ack_arrival = true;
+            return o;
+        }
+    }
+    if (!s->active && s->qn == 0) {
+        begin(s, start, n, t, pos_ms, now_ms, &o);
+        if (s->active && !s->in_flight && s->cmds_left == 0 && s->titles == 0) advance(s, pos_ms, now_ms, &o, true);
         return o;
     }
     if (s->qn >= CO_QUEUE_MAX) {
         o.dropped = true;
-        o.settled = 1;
+        o.ack_arrival = true;
         return o;
     }
-    s->q[(s->qhead + s->qn) % CO_QUEUE_MAX] = (co_queued_t){start, n};
+    s->q[(s->qhead + s->qn) % CO_QUEUE_MAX] = (co_queued_t){start, n, t};
     s->qn++;
     return o;
 }
 
 co_out_t co_att_ack(car_order_t *s, bool ok, uint32_t pos_ms, uint32_t now_ms) {
-    co_out_t o;
-    memset(&o, 0, sizeof o);
+    co_out_t o = no_out();
     if (!s->active || !s->in_flight) return o;
     s->in_flight = false;
     if (!ok) {  // the phone refused: the rest of the order is cancelled
-        s->cmds_left = 0;
-        s->titles = 0;
-        advance(s, pos_ms, now_ms, &o);
+        fail_order(s, pos_ms, now_ms, &o);
         return o;
     }
+    s->confirmed++;
     if (s->cmds_left > 0) {
         s->cmds_left--;
         s->in_flight = true;
+        s->cmd_sent_ms = now_ms;
         o.send = s->cmd;
         return o;
     }
@@ -166,8 +209,7 @@ co_out_t co_att_ack(car_order_t *s, bool ok, uint32_t pos_ms, uint32_t now_ms) {
 }
 
 co_out_t co_title(car_order_t *s, uint32_t pos_ms, uint32_t now_ms) {
-    co_out_t o;
-    memset(&o, 0, sizeof o);
+    co_out_t o = no_out();
     if (s->active && s->titles > 0) {  // the title of one of our commands
         s->titles--;
         done_check(s, pos_ms, now_ms, &o);
@@ -181,12 +223,13 @@ co_out_t co_title(car_order_t *s, uint32_t pos_ms, uint32_t now_ms) {
 }
 
 co_out_t co_tick(car_order_t *s, uint32_t pos_ms, uint32_t now_ms) {
-    co_out_t o;
-    memset(&o, 0, sizeof o);
-    if (s->active && !s->in_flight && s->cmds_left == 0 && s->titles > 0 &&
-        (uint32_t)(now_ms - s->last_ack_ms) >= CO_TITLE_WAIT_MS) {
+    co_out_t o = no_out();
+    if (!s->active) return o;
+    if (s->in_flight) {
+        if ((uint32_t)(now_ms - s->cmd_sent_ms) >= CO_ATT_WAIT_MS) fail_order(s, pos_ms, now_ms, &o);
+    } else if (s->cmds_left == 0 && s->titles > 0 && (uint32_t)(now_ms - s->last_ack_ms) >= CO_TITLE_WAIT_MS) {
         s->titles = 0;  // the title did not come: the order completes
-        advance(s, pos_ms, now_ms, &o);
+        advance(s, pos_ms, now_ms, &o, false);
     }
     return o;
 }
@@ -197,6 +240,10 @@ uint32_t co_current(const car_order_t *s) {
 
 uint32_t co_known_by_radio(const car_order_t *s) {
     return s->R;
+}
+
+uint32_t co_radio_number(const car_order_t *s) {
+    return s->RN;
 }
 
 uint8_t co_queue_len(const car_order_t *s) {

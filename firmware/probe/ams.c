@@ -145,8 +145,6 @@ uint32_t ams_est_position(uint32_t elapsed_ms, uint32_t info_time_ms, uint32_t n
     return playing ? elapsed_ms + (uint32_t)(now_ms - info_time_ms) : elapsed_ms;
 }
 
-// IPICO-191: the phone's position from 3500 ms on: its first Previous only restarts the track, so one more is needed.
-#define AMS_RESTART_FROM_MS 3500u
 
 int ams_cmd_plan(ams_radio_kind_t kind, int32_t diff, uint32_t t_forward, uint32_t pos_ms, ams_plan_dir_t *dir) {
     const int bump = pos_ms >= AMS_RESTART_FROM_MS ? 1 : 0;
