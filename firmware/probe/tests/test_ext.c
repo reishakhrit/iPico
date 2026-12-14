@@ -63,6 +63,12 @@ static const uint8_t *pay(int k) { return out[k] + 3; }
 // pending PlayControl (Next/Previous) with the final ACK 00 at once. A second call sends nothing.
 void ext_track_settled(iap_ctx_t *ctx);
 
+// IPICO-191 round 3 (not in ext.h yet): answers the NEWEST owed final ACK (the command that just arrived, e.g. a dropped or
+// ignored one). The old ext_track_settled answers the OLDEST. Placeholder so the test links; the developer deletes it.
+__attribute__((weak)) void ext_track_settled_last(iap_ctx_t *ctx) {
+    (void)ctx;
+}
+
 // Final ACKs 00 for PlayControl 0x29 among the packets sent from index 'from' on:
 // 04 00 01 00 00 29 (status 00, command id 00 29).
 static int count_ack00(int from) {
@@ -391,6 +397,35 @@ int main(void) {
               "Next 08 at track 9 of 10: index stays 9, ctrl next 0 (index %lu, ctrl %s %lu)",
               (unsigned long)ext_player.index, last_ctrl, (unsigned long)last_arg);
         ext_track_settled(&c);
+    }
+    // IPICO-191 round 3: the owed final ACKs are a FIFO. First settle all owed ones (counted), then owe a 0x29 (oldest) and a
+    // 0x37 (newest). ext_track_settled_last answers the newest (37); ext_track_settled answers the oldest (29).
+    {
+        int owed = 0;
+        for (;;) {
+            nout = 0;
+            ext_track_settled(&c);
+            if (!nout || owed > 8) break;
+            owed++;
+        }
+        nout = 0;
+        ext_track_settled_last(&c);
+        CHECK(nout == 0, "nothing owed: ext_track_settled_last sends nothing (packets %d)", nout);
+        const uint8_t n29[] = {0x04, 0x00, 0x29, 0x03};  // Next: owes the final ACK 00 for 29 (the oldest)
+        car(&c, n29, sizeof(n29));
+        const uint8_t s37[] = {0x04, 0x00, 0x37, 0, 0, 0, 2};  // select 2: owes the final ACK 00 for 37 (the newest)
+        car(&c, s37, sizeof(s37));
+        nout = 0;
+        ext_track_settled_last(&c);
+        CHECK(nout == 1 && pay(0)[2] == 0x01 && pay(0)[3] == 0x00 && pay(0)[5] == 0x37,
+              "newest first: ext_track_settled_last answers 37 with final ACK 00 (packets %d, id %02X)", nout, pay(0)[5]);
+        nout = 0;
+        ext_track_settled(&c);
+        CHECK(nout == 1 && pay(0)[2] == 0x01 && pay(0)[3] == 0x00 && pay(0)[5] == 0x29,
+              "oldest: ext_track_settled answers 29 with final ACK 00 (packets %d, id %02X)", nout, pay(0)[5]);
+        nout = 0;
+        ext_track_settled(&c);
+        CHECK(nout == 0, "after both: nothing owed (packets %d)", nout);
     }
     // exit from mode
     const uint8_t exitm[] = {0x00, 0x06};
