@@ -21,7 +21,9 @@ typedef struct {
     uint32_t number;   // the number for it
     bool ignored;      // a 'back' select was ignored (the caller logs a line)
     bool dropped;      // the queue was full, the radio command is not executed
-    uint8_t settled;   // how many radio commands may get their final ACK now
+    bool ack_arrival;  // the command that JUST arrived must be answered now (ignored, dropped, no-op at arrival): the caller
+                       // answers it with its own final ACK, not with the oldest owed one (IPICO-191 round 3)
+    uint8_t settled;   // how many EARLIER radio commands (completed orders, oldest first, FIFO) may get their final ACK now
 } co_out_t;
 
 #define CO_SWITCH_KEEP 4  // phone-side switches remembered for T
@@ -55,20 +57,35 @@ typedef struct {
 // Rules (owner, 14.12.2026; IPICO-191 / IPICO-192):
 // - C = number of the track on the phone; R = number of our last 27 01; T = phone-side switches (a title with no command of ours)
 //   less than CO_T_WINDOW_MS ago (strict). A phone-side switch sends 27 01 at once with the new C and sets R = C.
-// - NEXT (PlayControl Next): n = R + 1 is taken at ARRIVAL (the radio's knowledge when it pressed) and kept in the queue.
+// - Radio number (co_radio_number): the number the radio holds. It is set to n by every non-ignored SELECT, to the sent
+//   number by every 27 01 (also the resend of an ignore), and is unchanged by START. After co_reset it is current.
+// - NEXT (PlayControl Next): n = radio number + 1, taken at ARRIVAL and kept in the queue.
+// - START: T (phone-side switches within CO_T_WINDOW_MS before the ARRIVAL) is stored with the queue entry and used
+//   when the order starts; it is not recomputed at start.
 // - SELECT n: diff = n - C (cyclic); a queued order is planned when it starts, with the C of the previous order's target.
-// - Order complete (all commands acknowledged and no titles expected, or the 6 s timeout, or an ATT failure) with the queue
+// - Arrival answers (ack_arrival, nothing queued, nothing sent): a no-op against C (SELECT of C, including while an order
+//   runs: C is the target of the running order); an ignored 'back' select; a dropped command. The ignore check runs at
+//   arrival ALWAYS (also while an order runs or the queue is not empty): a 'back' select (diff < 0 against C) within
+//   500 ms (inclusive, the ignore window) after any real 27 01, once per 27 01.
+// - Order complete (all commands acknowledged and no titles expected, or the 6 s title timeout, or a failure) with the queue
 //   EMPTY and R != C: one 27 01 with number C (R = C, the window starts); R == C: nothing. Queue NOT empty: no 27 01, the
-//   next order starts in the same call. A no-op order (diff 0, START with T == 0 and pos < 3500) completes at once.
-// - Queue: one order running plus up to CO_QUEUE_MAX queued; a further radio command is dropped (settled 1).
+//   next order starts in the same call. A no-op order (START with T == 0 and pos < 3500) completes at once.
+// - Failure: an ATT failure (co_att_ack ok=false) or an in-flight timeout (>= 6000 ms from the write of a command, checked in
+//   co_tick) cancels the rest of the order; C follows the CONFIRMED commands only:
+//   Previous plan: C = C_start - max(0, confirmed - restart), restart = 1 when pos >= 3500 at planning, else 0;
+//   Next plan: C = C_start + confirmed; START plan: the same as Previous (the restart is the first Previous).
+// - Queue: one order running plus up to CO_QUEUE_MAX queued; a further radio command is dropped (ack_arrival, settled 0).
+// - co_reset (phone disconnect) returns settled = 1 (if an order runs) + the queue length: every radio command still waiting
+//   gets its final ACK now.
 void co_init(car_order_t *s, uint32_t total);                    // total = size of the fake list (tests use 10)
-void co_reset(car_order_t *s, uint32_t current);                 // phone connect/disconnect: clears orders, queue, windows; C = R = current; no 27 01 known
+co_out_t co_reset(car_order_t *s, uint32_t current);             // phone connect/disconnect: clears orders, queue, windows; C = R = current; no 27 01 known
 co_out_t co_radio(car_order_t *s, co_radio_kind_t kind, uint32_t n, uint32_t pos_ms, uint32_t now_ms);
 co_out_t co_att_ack(car_order_t *s, bool ok, uint32_t pos_ms, uint32_t now_ms);  // ATT response of the AMS command in flight
 co_out_t co_title(car_order_t *s, uint32_t pos_ms, uint32_t now_ms);            // a new track title arrived from the phone
 co_out_t co_tick(car_order_t *s, uint32_t pos_ms, uint32_t now_ms);             // called often; handles the 6 s wait
 uint32_t co_current(const car_order_t *s);        // C: number of the track now on the phone (target of the last planned order)
 uint32_t co_known_by_radio(const car_order_t *s); // R: number of our last `27 01`
+uint32_t co_radio_number(const car_order_t *s);   // the number the radio holds (see the rules above)
 uint8_t co_queue_len(const car_order_t *s);
 uint8_t co_expected_titles(const car_order_t *s);
 bool co_busy(const car_order_t *s);               // an order is running (commands or titles pending)
