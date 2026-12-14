@@ -239,6 +239,11 @@ static void order_apply(const co_out_t *o) {
     if (o->ack_arrival) ext_track_settled_last(ctx);  // the command that just arrived (ignored, dropped, no-op)
     for (uint8_t i = 0; i < o->settled; i++) ext_track_settled(ctx);  // completed earlier orders, oldest first
     ext_player.index = co_current(&order);  // the radio's index queries see the target of the order
+    if (o->unsent_gen != 0 && order_cmd_waiting && order_cmd_gen == o->unsent_gen) {
+        // the order's command timed out before its write: it must not be written later (IPICO-197)
+        pending_cmd = -1;
+        order_cmd_waiting = false;
+    }
     if (o->send != CO_CMD_NONE) {
         const uint8_t cmd = o->send == CO_CMD_NEXT ? AMS_CMD_NEXT : AMS_CMD_PREV;
         if (!bt_send_command(cmd)) {  // the phone is not ready: the command fails at once (confirmed 0)

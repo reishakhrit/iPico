@@ -92,6 +92,7 @@ static void begin(car_order_t *s, bool start, uint32_t n, uint32_t t, uint32_t p
         s->cmd = dir == AMS_PLAN_NEXT ? CO_CMD_NEXT : CO_CMD_PREV;
         s->cmds_left = (uint8_t)(cnt - 1);
         s->in_flight = true;
+        s->in_written = false;
         s->in_gen = ++s->wseq;
         s->cmd_sent_ms = now;
         o->send = s->cmd;
@@ -213,6 +214,7 @@ co_out_t co_att_ack(car_order_t *s, bool ok, uint32_t pos_ms, uint32_t now_ms) {
     if (s->cmds_left > 0) {
         s->cmds_left--;
         s->in_flight = true;
+        s->in_written = false;
         s->in_gen = ++s->wseq;
         s->cmd_sent_ms = now_ms;
         o.send = s->cmd;
@@ -242,7 +244,10 @@ co_out_t co_tick(car_order_t *s, uint32_t pos_ms, uint32_t now_ms) {
     co_out_t o = no_out();
     if (!s->active) return o;
     if (s->in_flight) {
-        if ((uint32_t)(now_ms - s->cmd_sent_ms) >= CO_ATT_WAIT_MS) fail_order(s, pos_ms, now_ms, &o);
+        if ((uint32_t)(now_ms - s->cmd_sent_ms) >= CO_ATT_WAIT_MS) {
+            if (!s->in_written) o.unsent_gen = s->in_gen;  // never written: the caller removes it from its pending command
+            fail_order(s, pos_ms, now_ms, &o);
+        }
     } else if (s->cmds_left == 0 && s->titles > 0 && (uint32_t)(now_ms - s->last_ack_ms) >= CO_TITLE_WAIT_MS) {
         s->titles = 0;  // the title did not come: the order completes
         advance(s, pos_ms, now_ms, &o, false);
@@ -286,5 +291,8 @@ co_out_t co_att_ack_gen(car_order_t *s, bool ok, uint32_t gen, uint32_t pos_ms, 
 
 // The 6 s ATT timer starts at the real write (bt.c), not at the planning.
 void co_written(car_order_t *s, uint32_t gen, uint32_t now_ms) {
-    if (s->in_flight && gen == s->in_gen) s->cmd_sent_ms = now_ms;
+    if (s->in_flight && gen == s->in_gen) {
+        s->cmd_sent_ms = now_ms;
+        s->in_written = true;
+    }
 }
