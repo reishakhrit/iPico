@@ -178,21 +178,21 @@ static const char *vr_reason_name(vr_stop_t r) {
     }
 }
 static void vr_try_start(void);
-// Previous window (IPICO-190): a second car Previous within 10 s of the first, with no track change between, sends two AMS Previous.
 static uint32_t pb_ms_last;        // the phone's last reported elapsed time (PlaybackInfo)
 static uint32_t pb_time_last;      // when it was reported (ms since boot)
 static bool pb_playing;            // the phone reported playing
-static uint32_t prev_press_ms;      // time of the last car Previous press of a series
-static bool prev_press_seen;        // a series is open (its first press was sent)
-static bool track_changed_since;    // a title change or a car Next/index jump since that press
-static bool prev_again;             // the second AMS Previous waits until the first one is accepted
-static uint32_t next_press_ms;      // time of the last car Next press (IPICO-190 Next window)
-static bool next_press_seen;        // a Next press is open: the title has not arrived since it
-
-// A car track command that does not reach the phone gets its final ACK at once (no AMS response will come) (IPICO-190).
-static void car_send(uint8_t cmd) {
-    if (!bt_send_command(cmd)) ext_track_settled(usbmode_iap());
-}
+// AMS commands of one radio order (IPICO-191): sent one after another, the next one when the previous one is acknowledged.
+static int ams_left;               // commands still to send
+static uint8_t ams_left_cmd;       // AMS_CMD_NEXT or AMS_CMD_PREV
+static int car_step;               // +1 or -1: direction of the board's last command; a title that follows it moves the number
+static bool have_27_01;            // a title change (27 01) has been sent
+static uint32_t last_27_01_ms;     // when the last title change was sent (the 500 ms window of a back select)
+static bool ignored_27_01;         // a back select was already ignored for this 27 01
+// Phone-side switches (a title without a board command) with the time of their 27 01: T of ams_cmd_plan.
+#define SW_KEEP 4
+static uint32_t sw_27_ms[SW_KEEP];
+static bool sw_seen[SW_KEEP];
+static int sw_next;
 static uint32_t stream_change_ms;   // time of the phone's last A2DP stream change (IPICO-190)
 static bool stream_change_seen;
 
@@ -228,6 +228,49 @@ static uint32_t car_requested_ms;         // when the car's track command was se
 static bool car_requested;                // track change was ordered by the car (waiting for a new name)
 static bool autoplay;                     // Play when iPod mode is switched on (bt autoplay on)
 
+// Track number after a step: cyclic over the fake list of total tracks (IPICO-191).
+static uint32_t track_step(uint32_t from, int step) {
+    int64_t n = (int64_t)from + step;
+    if (ext_player.total) {
+        n %= (int64_t)ext_player.total;
+        if (n < 0) n += ext_player.total;
+    } else if (n < 0) {
+        n = 0;
+    }
+    return (uint32_t)n;
+}
+
+// T of ams_cmd_plan: phone-side switches whose 27 01 was sent less than 500 ms before now (wrap-safe).
+static uint32_t phone_switches_recent(uint32_t now) {
+    uint32_t t = 0;
+    for (int i = 0; i < SW_KEEP; i++)
+        if (sw_seen[i] && (uint32_t)(now - sw_27_ms[i]) < 500u) t++;
+    return t;
+}
+
+// The next AMS command of the radio's order goes out; a command the board cannot send ends the order at once (IPICO-191).
+static void ams_step(void) {
+    ams_left--;
+    car_step = ams_left_cmd == AMS_CMD_NEXT ? 1 : -1;
+    car_requested = true;
+    car_requested_ms = to_ms_since_boot(get_absolute_time());
+    if (!bt_send_command(ams_left_cmd)) {
+        ams_left = 0;
+        ext_track_settled(usbmode_iap());  // no AMS response will come
+    }
+}
+
+// A radio order as n AMS commands of one direction. Nothing to send: the radio's final ACK goes out at once (IPICO-190).
+static void ams_order(int n, ams_plan_dir_t dir) {
+    if (n <= 0 || dir == AMS_PLAN_NONE) {
+        ext_track_settled(usbmode_iap());
+        return;
+    }
+    ams_left = n;
+    ams_left_cmd = dir == AMS_PLAN_NEXT ? AMS_CMD_NEXT : AMS_CMD_PREV;
+    ams_step();
+}
+
 static void gatt_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet, uint16_t size);
 
 // Autostart: Play — only when the head unit has switched on iPod mode (car ignition on, iPod source)
@@ -255,15 +298,24 @@ static void apply(const ams_update_t *u) {
                     const bool new_track = title_is_new_track(ext_player.title, u->text);
                     ext_set_text('t', u->text);
                     if (!new_track) break;
-                    track_changed_since = true;
-                    next_press_seen = false;  // the new title is here: the next radio Next is a new press
-                    // Song change: if the car did not order it (next/ selection), Pico itself increments the number.
-                    uint32_t idx = ext_player.index;
-                    // a car command of the last 10 s moved the index already; an older one (a restart: no title came) does not count
-                    const bool car_ordered = car_requested && (uint32_t)(to_ms_since_boot(get_absolute_time()) - car_requested_ms) <= 10000u;
-                    if (!car_ordered) idx = ext_player.total ? (idx + 1) % ext_player.total : idx + 1;
-                    car_requested = false;
+                    // Song change (IPICO-191): a title that follows a command of the board moves the number by that command;
+                    // a title the phone chose by itself moves it by one, and counts as a phone-side switch for T.
+                    const uint32_t now = to_ms_since_boot(get_absolute_time());
+                    const bool car_ordered = car_requested && (uint32_t)(now - car_requested_ms) <= 10000u;
+                    uint32_t idx;
+                    if (car_ordered) {
+                        idx = track_step(car_index, car_step);
+                    } else {
+                        idx = track_step(car_index, 1);
+                        sw_27_ms[sw_next] = now;
+                        sw_seen[sw_next] = true;
+                        sw_next = (sw_next + 1) % SW_KEEP;
+                    }
+                    if (ams_left == 0) car_requested = false;  // the last command of the order has its title
                     car_index = idx;
+                    have_27_01 = true;
+                    last_27_01_ms = now;
+                    ignored_27_01 = false;  // a new 27 01: one back select may be ignored for it
                     ext_set_track(ctx, idx, 0);  // car: 27 01 — track changed
                 }
                 break;
@@ -429,11 +481,17 @@ static void gatt_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet,
             if (cmd_in_flight >= 0 && st == ST_READY) {
                 log_line("MARK BT AMS response to %d (%s): ATT status 0x%02X%s", cmd_in_flight, ams_cmd_name((uint8_t)cmd_in_flight), att, att ? "- phone rejected." : "- accepted");
                 if (cmd_in_flight == VR_CMD_VOLUP || cmd_in_flight == VR_CMD_VOLDOWN) vr_feed(VR_EV_ACK, att);
-                // the phone has answered the car's track command (accepted or refused): the radio's final ACK goes out (IPICO-190)
-                if (cmd_in_flight == AMS_CMD_NEXT || cmd_in_flight == AMS_CMD_PREV || cmd_in_flight == AMS_CMD_PLAY) ext_track_settled(usbmode_iap());
-                if (cmd_in_flight == AMS_CMD_PREV && att == 0 && prev_again && pending_cmd < 0) {
-                    pending_cmd = AMS_CMD_PREV;  // the second AMS Previous of a series, after the first one was accepted
-                    prev_again = false;
+                // the phone has answered the board's track command: the next command of the radio's order goes out when it was
+                // accepted; otherwise the order ends and the radio's final ACK goes out (IPICO-190, IPICO-191)
+                if (cmd_in_flight == AMS_CMD_NEXT || cmd_in_flight == AMS_CMD_PREV) {
+                    if (att == 0 && ams_left > 0) {
+                        ams_step();
+                    } else {
+                        ams_left = 0;
+                        ext_track_settled(usbmode_iap());
+                    }
+                } else if (cmd_in_flight == AMS_CMD_PLAY) {
+                    ext_track_settled(usbmode_iap());
                 }
                 cmd_in_flight = -1;
             } else if (att) {
@@ -507,9 +565,7 @@ static void hci_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet, 
                 gatt_busy = false;
                 pending_cmd = -1;
                 cmd_in_flight = -1;
-                prev_press_seen = false;
-                prev_again = false;
-                next_press_seen = false;
+                ams_left = 0;  // the radio's order ends with the link
             } else if (h == log_con) {
                 log_line("MARK BT Mac disconnected (cause 0x%02X)", why);
                 log_con = HCI_CON_HANDLE_INVALID;
@@ -732,31 +788,6 @@ void bt_vol_ramp_a2dp_down(void) {
     if (vr_running) vr_feed(VR_EV_DISCONNECT, 0);
 }
 
-// A car Previous (IPICO-190): one AMS Previous; two in a row when a second press comes within 10 s with no track change
-// in between (the first restarts the track on the phone, the second goes back). A series of two is closed.
-static void car_previous(void) {
-    next_press_seen = false;  // a Previous closes the Next window
-    const uint32_t now = to_ms_since_boot(get_absolute_time());
-    const bool series = prev_press_seen && (uint32_t)(now - prev_press_ms) <= AMS_PRESS_WINDOW_MS;
-    const uint32_t est = ams_est_position(pb_ms_last, pb_time_last, now, pb_playing);
-    const int count = ams_press_count(series, track_changed_since, est);
-    if (count > 0) {
-        // the phone's own position decides: under 2700 ms it goes back with one Previous; from there the track restarts first
-        // and a second Previous goes back (IPICO-190, owner's decision)
-        log_line("STAT ctrl prev x%d: second press, phone position est %lu ms", count, (unsigned long)est);
-        car_send(AMS_CMD_PREV);
-        prev_again = count == 2;
-        prev_press_seen = false;
-    } else {
-        car_send(AMS_CMD_PREV);
-        prev_press_ms = now;
-        prev_press_seen = true;
-        track_changed_since = false;
-    }
-    car_requested = true;
-    car_requested_ms = now;
-}
-
 void bt_on_ctrl(const char *action, uint32_t arg) {
     if (!strcmp(action, "ext_on")) {
         try_autoplay();
@@ -778,39 +809,38 @@ void bt_on_ctrl(const char *action, uint32_t arg) {
             bt_send_command(AMS_CMD_TOGGLE);
         }
     }
+    else if (!strcmp(action, "restart")) {
+        // PlayControl Previous = "to the start of the track" (IPICO-191): the number does not change; the plan decides how many
+        // AMS Previous go out (restart, or back one track from 3500 ms on).
+        const uint32_t now = to_ms_since_boot(get_absolute_time());
+        ams_plan_dir_t dir = AMS_PLAN_NONE;
+        const int n = ams_cmd_plan(AMS_RADIO_START, 0, phone_switches_recent(now),
+                                   ams_est_position(pb_ms_last, pb_time_last, now, pb_playing), &dir);
+        ams_order(n, dir);
+    }
     else if (!strcmp(action, "track")) {
-        // car selected track N (ext.c has already made it current): forward or back by the difference from the previous number
-        // Numbers cycle (0 … total-1): last → 0 is “forward”, 0 → last is “back”
-        uint32_t last = ext_player.total ? ext_player.total - 1 : 0;
-        bool next = (arg == car_index + 1) || (car_index == last && arg == 0);
-        bool prev = (arg + 1 == car_index) || (car_index == 0 && arg == last);
-        // the radio's second Previous of a series can carry the index that the first one already set (IPICO-190)
-        const uint32_t tnow = to_ms_since_boot(get_absolute_time());
-        const bool series_open = prev_press_seen && (uint32_t)(tnow - prev_press_ms) <= AMS_PRESS_WINDOW_MS;
-        const bool repeat = arg == car_index && ams_press_count(series_open, track_changed_since,
-                                                               ams_est_position(pb_ms_last, pb_time_last, tnow, pb_playing)) != 0;
-        // a second radio Next with the index already moved, before the new title came: one more AMS Next (IPICO-190)
-        const bool repeat_next = arg == car_index && ams_next_repeat(next_press_seen, false, tnow - next_press_ms);  // no title: next_press_seen closes on it
-        if (next || repeat_next) {
-            if (!next) {
-                log_line("STAT ctrl next x2: second press %lu ms after the first", (unsigned long)(tnow - next_press_ms));
-            } else {
-                next_press_ms = tnow;
-                next_press_seen = true;
-            }
-            prev_press_seen = false;  // a car Next closes the Previous series
-            track_changed_since = true;
-            car_send(AMS_CMD_NEXT), car_requested = true, car_requested_ms = to_ms_since_boot(get_absolute_time());
-        } else if (prev || repeat) {
-            car_previous();
+        // car selected track N (ext.c has already made it current); diff = N - C, numbers cycle (0 … total-1):
+        // last → 0 is +1, 0 → last is -1 (IPICO-191)
+        const uint32_t now = to_ms_since_boot(get_absolute_time());
+        const uint32_t last = ext_player.total > 1 ? ext_player.total - 1 : 0;
+        int32_t diff = (int32_t)arg - (int32_t)car_index;
+        if (ext_player.total > 1) {
+            if (arg == car_index + 1 || (car_index == last && arg == 0)) diff = 1;
+            else if (car_index + 1 == arg || (car_index == 0 && arg == last)) diff = -1;
         }
-        else if (arg != car_index) {
-            prev_press_seen = false;
-            track_changed_since = true;
-            car_send(arg > car_index ? AMS_CMD_NEXT : AMS_CMD_PREV), car_requested = true, car_requested_ms = to_ms_since_boot(get_absolute_time());
+        if (ams_ignore_back_select(diff, have_27_01, now, last_27_01_ms, ignored_27_01)) {
+            // a back select right after our 27 01 is not executed: 27 01 again with the board's number
+            ignored_27_01 = true;
+            log_line("MARK EXT back select ignored: radio %lu, board %lu, %lu ms after 27 01", (unsigned long)arg,
+                     (unsigned long)car_index, (unsigned long)(now - last_27_01_ms));
+            ext_set_track(usbmode_iap(), car_index, 0);  // no new 500 ms window: last_27_01_ms stays
+            ext_track_settled(usbmode_iap());
+        } else {
+            ams_plan_dir_t dir = AMS_PLAN_NONE;
+            const int n = ams_cmd_plan(AMS_RADIO_GOTO, diff, 0,
+                                       ams_est_position(pb_ms_last, pb_time_last, now, pb_playing), &dir);
+            ams_order(n, dir);  // the same number: n = 0, nothing is sent, the final ACK goes out at once
         }
-        else ext_track_settled(usbmode_iap());  // the same index: nothing to change; the radio gets its final ACK at once (IPICO-190)
-        car_index = arg;
     }
 }
 

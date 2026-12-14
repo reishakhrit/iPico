@@ -18,41 +18,6 @@ bool toggle_is_echo(uint32_t now_ms, uint32_t last_stream_ms, bool has_stream);
 // Unsigned subtraction, wrap-safe. elapsed_ms and info_time_ms come from the last PlaybackInfo.
 uint32_t ams_est_position(uint32_t elapsed_ms, uint32_t info_time_ms, uint32_t now_ms, bool playing);
 
-// IPICO-191 (not in ams.h yet): how the board reaches the radio's goal with AMS commands (pure function, see ams.c).
-// START = PlayControl Previous ("to the start of the track"); GOTO = select of an index or PlayControl Next.
-// The two enums below must be removed from this file once ams.h declares them.
-typedef enum { AMS_RADIO_START = 0, AMS_RADIO_GOTO = 1 } ams_radio_kind_t;
-typedef enum { AMS_PLAN_NONE = 0, AMS_PLAN_NEXT = 1, AMS_PLAN_PREV = 2 } ams_plan_dir_t;
-// Returns the number of AMS commands to send; *dir tells which one.
-// diff = the radio's target minus R (the track the radio knows) in tracks; t_forward = T (how many times the phone went
-// to the next track by itself after our last 27 01); pos_ms = P (estimated position of the track playing on the phone).
-int ams_cmd_plan(ams_radio_kind_t kind, int32_t diff, uint32_t t_forward, uint32_t pos_ms, ams_plan_dir_t *dir);
-
-// IPICO-191 (not in ams.h yet): true if a 'back' select (diff < 0) must be ignored. It arrives within 500 ms (inclusive)
-// after our last 27 01 and no select was ignored for that 27 01 yet. Wrap-safe unsigned subtraction.
-bool ams_ignore_back_select(int32_t diff, bool have_27_01, uint32_t now_ms, uint32_t last_27_01_ms, bool already_ignored);
-
-// IPICO-191: placeholders so the test links before the implementation exists. The definitions in ams.c override them
-// (weak symbols). The placeholders return values no rule produces, so the cases below fail on their assertions.
-__attribute__((weak)) int ams_cmd_plan(ams_radio_kind_t kind, int32_t diff, uint32_t t_forward, uint32_t pos_ms,
-                                       ams_plan_dir_t *dir) {
-    (void)kind;
-    (void)diff;
-    (void)t_forward;
-    (void)pos_ms;
-    *dir = AMS_PLAN_NONE;
-    return -1;
-}
-__attribute__((weak)) bool ams_ignore_back_select(int32_t diff, bool have_27_01, uint32_t now_ms,
-                                                  uint32_t last_27_01_ms, bool already_ignored) {
-    (void)diff;
-    (void)have_27_01;
-    (void)now_ms;
-    (void)last_27_01_ms;
-    (void)already_ignored;
-    return false;
-}
-
 static int failures;
 #define CHECK(c, ...)                              \
     do {                                           \

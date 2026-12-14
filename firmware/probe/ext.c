@@ -347,11 +347,9 @@ static bool handle_ext(iap_ctx_t *c, uint8_t cmd, const uint8_t *d, size_t dn) {
                     ctrl("track", ext_player.index);
                     break;
                 case 0x04:
-                case 0x09:  // previous track
-                    ext_player.index = ext_player.index ? ext_player.index - 1 : (ext_player.total ? ext_player.total - 1 : 0);
-                            ext_player.pos_ms = 0;
+                case 0x09:  // previous: "to the start of the track" (IPICO-191); bt.c decides restart or back one track
                     ext_player.state = 1;
-                    ctrl("track", ext_player.index);
+                    ctrl("restart", 0);
                     break;
                 case 0x0A: ext_player.state = 1; ctrl("play", code); break;
                 case 0x0B: ext_player.state = 2; ctrl("pause", code); break;

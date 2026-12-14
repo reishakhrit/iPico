@@ -141,16 +141,34 @@ bool toggle_is_echo(uint32_t now_ms, uint32_t last_stream_ms, bool has_stream) {
     return has_stream && (uint32_t)(now_ms - last_stream_ms) < 2000u;
 }
 
-int ams_press_count(bool series_open, bool track_changed, uint32_t est_pos_ms) {
-    if (!series_open || track_changed) return 0;
-    return est_pos_ms < 2700u ? 1 : 2;  // the phone's own 3 s: under it one Previous goes back, from it the track restarts first
-}
-
 uint32_t ams_est_position(uint32_t elapsed_ms, uint32_t info_time_ms, uint32_t now_ms, bool playing) {
     return playing ? elapsed_ms + (uint32_t)(now_ms - info_time_ms) : elapsed_ms;
 }
 
-bool ams_next_repeat(bool series_open, bool title_arrived, uint32_t delta_ms) {
-    return series_open && !title_arrived && delta_ms <= AMS_PRESS_WINDOW_MS;
+// IPICO-191: the phone's position from 3500 ms on: its first Previous only restarts the track, so one more is needed.
+#define AMS_RESTART_FROM_MS 3500u
+
+int ams_cmd_plan(ams_radio_kind_t kind, int32_t diff, uint32_t t_forward, uint32_t pos_ms, ams_plan_dir_t *dir) {
+    const int bump = pos_ms >= AMS_RESTART_FROM_MS ? 1 : 0;
+    *dir = AMS_PLAN_NONE;
+    if (kind == AMS_RADIO_START) {
+        // to the start of the track: the phone's own steps forward are undone, and one more Previous restarts it from 3500 ms
+        const int n = (int)t_forward + bump;
+        if (n > 0) *dir = AMS_PLAN_PREV;
+        return n;
+    }
+    if (diff == 0) return 0;  // the same number: nothing to send
+    const int32_t m = diff - (int32_t)t_forward;  // Next steps still needed after the phone's own steps
+    if (m > 0) {
+        *dir = AMS_PLAN_NEXT;
+        return (int)m;
+    }
+    if (m == 0) return 0;
+    *dir = AMS_PLAN_PREV;
+    return (int)(-m) + bump;
+}
+
+bool ams_ignore_back_select(int32_t diff, bool have_27_01, uint32_t now_ms, uint32_t last_27_01_ms, bool already_ignored) {
+    return diff < 0 && have_27_01 && !already_ignored && (uint32_t)(now_ms - last_27_01_ms) <= 500u;
 }
 

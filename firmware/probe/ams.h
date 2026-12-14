@@ -46,17 +46,21 @@ extern const uint8_t ams_sub_track[5];
 bool title_is_new_track(const char *old_title, const char *new_title);
 
 
-// The press window of the car's Previous and Next (IPICO-190), pure: a second press within 10 s with no track change.
-// ams_press_count: 0 = not a repeat (a new series: one AMS Previous from the caller), 1 = repeat, send one more Previous
-// (under 2500 ms, the phone is still inside its 3 s), 2 = repeat, send two (2500 to 10000 ms: the first restarts the track).
-// Press window constants (IPICO-190, owner's decision): the second press within this window is a repeat; below AMS_PREV_ONE_BELOW_MS
-// the phone is still inside its 3 s and one AMS Previous goes back, from there to the window's end two are sent.
-#define AMS_PRESS_WINDOW_MS 10000u
-int ams_press_count(bool series_open, bool track_changed, uint32_t est_pos_ms);
 // The phone's position now, from its last PlaybackInfo: elapsed + (now - info time) while playing, elapsed when paused (IPICO-190).
 uint32_t ams_est_position(uint32_t elapsed_ms, uint32_t info_time_ms, uint32_t now_ms, bool playing);
-// ams_next_repeat: a second radio Next before the title came, within 10 s: one more AMS Next.
-bool ams_next_repeat(bool series_open, bool title_arrived, uint32_t delta_ms);
+
+// How the board reaches the radio's goal with AMS commands (IPICO-191). START = PlayControl Previous ("to the start of the
+// track"); GOTO = select of an index or PlayControl Next.
+typedef enum { AMS_RADIO_START = 0, AMS_RADIO_GOTO = 1 } ams_radio_kind_t;
+typedef enum { AMS_PLAN_NONE = 0, AMS_PLAN_NEXT = 1, AMS_PLAN_PREV = 2 } ams_plan_dir_t;
+// Returns the number of AMS commands to send (0 = none); *dir tells which one. diff = the radio's target minus C (the number
+// the board holds for the track on the phone), in tracks; t_forward = T (phone-side switches just before the radio's command);
+// pos_ms = P (the phone's estimated position, ams_est_position). P >= 3500 ms adds one Previous (the first one restarts).
+int ams_cmd_plan(ams_radio_kind_t kind, int32_t diff, uint32_t t_forward, uint32_t pos_ms, ams_plan_dir_t *dir);
+
+// True if a 'back' select (diff < 0) must be ignored: it arrives within 500 ms (inclusive) after our last 27 01, and no select
+// was ignored for that 27 01 yet (IPICO-191). Wrap-safe unsigned subtraction.
+bool ams_ignore_back_select(int32_t diff, bool have_27_01, uint32_t now_ms, uint32_t last_27_01_ms, bool already_ignored);
 
 // A radio Toggle that comes right after the phone's own stream change (start or pause) is its echo, not a button press (IPICO-190):
 // true when has_stream and less than 2000 ms passed (wrap-safe). The toggle is then dropped.
