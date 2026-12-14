@@ -17,6 +17,8 @@ static uint64_t now_cache_us;  // the last time from ext_tick
 // Track change on a car command (IPICO-190): ACK "executed" (06) at once; the final ACK 00 goes out when the phone has
 // accepted the command (ext_track_settled). The title reaches the car by the track notification (27 01) when it arrives.
 // The final ACKs of the car's track commands, owed in arrival order (IPICO-191: several orders may wait at once).
+// Bound of the owed final ACKs. Owed at once: the running order and up to CO_QUEUE_MAX (4) queued ones, and a dropped
+// order is settled by bt.c at once; so at most 5 are owed in the car. A ninth (not reachable there) is not recorded.
 #define PEND_MAX 8u
 static uint8_t pend_cmds[PEND_MAX];
 static uint8_t pend_n;

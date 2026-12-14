@@ -149,7 +149,11 @@ int main(void) {
               ext_player.state == 1,
           "next → ctrl next 0, index unchanged at 5, playing: %s %lu index %lu", last_ctrl, (unsigned long)last_arg,
           (unsigned long)ext_player.index);
-    for (int i = 0; i < 8; i++) ext_track_settled(&c);  // IPICO-191: clear the final ACKs owed by earlier cases
+    // the Next's own final ACK 00 (0x29) is owed until the phone answers: settled here and checked (IPICO-191)
+    nout = 0;
+    ext_track_settled(&c);
+    CHECK(nout == 1 && pay(0)[2] == 0x01 && pay(0)[3] == 0x00 && pay(0)[5] == 0x29,
+          "Next: final ACK 00 for 0x29 when settled (packets %d)", nout);
     const uint8_t sel[] = {0x04, 0x00, 0x37, 0, 0, 0, 9};
     car(&c, sel, sizeof(sel));
     CHECK(ext_player.index == 9 && ext_player.state == 1 && nout == 1 && pay(0)[2] == 0x01 && pay(0)[3] == 0x06 &&
@@ -328,7 +332,15 @@ int main(void) {
     {
         const uint8_t pc4[] = {0x04, 0x00, 0x29, 0x04};  // PlayControl: previous
         int base = 0;
-        for (int i = 0; i < 8; i++) ext_track_settled(&c);  // IPICO-191: clear the final ACKs owed by the earlier cases (never settled)
+        // owed final ACKs left by the earlier cases: each settle answers one, so the count is checked (must be 0 here)
+        int owed = 0;
+        for (;;) {
+            nout = 0;
+            ext_track_settled(&c);
+            if (!nout || owed > 8) break;
+            owed++;
+        }
+        CHECK(owed == 0, "owed final ACKs before the 04 request: %d", owed);
         ext_tick(&c, 60000000);  // sets the clock the pending deadline is counted from (request time + 3 s)
         car(&c, pc4, sizeof(pc4));
         CHECK(nout == base + 1 && pay(base)[2] == 0x01 && pay(base)[3] == 0x06 && pay(base)[4] == 0x29,
