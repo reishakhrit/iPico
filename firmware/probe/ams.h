@@ -37,9 +37,36 @@ bool ams_parse_update(const uint8_t *v, size_t n, ams_update_t *out);
 size_t ams_to_ascii(const uint8_t *in, size_t n, char *out, size_t outmax);
 
 // Entity Update subscription packets: Player (name, state), Queue (number, count), Track (everything).
-extern const uint8_t ams_sub_player[3];
-extern const uint8_t ams_sub_volume[2];  // Player Volume only (a separate registration, so that a refusal does not affect names)
+extern const uint8_t ams_sub_player[4];  // Player: name, playback info, volume (one registration: see ams.c)
 extern const uint8_t ams_sub_queue[5];  // index, count, shuffle, repeat (all logged as MARK BT AMS 1/<attr>)
 extern const uint8_t ams_sub_track[5];
+
+// A title update is a new track only when it is a different title (IPICO-190). Spaces around both titles are ignored. The same
+// track comes with other forms of its title: extended ("... - artist") or truncated; those are not a new track.
+bool title_is_new_track(const char *old_title, const char *new_title);
+
+
+// The phone's position now, from its last PlaybackInfo: elapsed + (now - info time) while playing, elapsed when paused (IPICO-190).
+uint32_t ams_est_position(uint32_t elapsed_ms, uint32_t info_time_ms, uint32_t now_ms, bool playing);
+
+// How the board reaches the radio's goal with AMS commands (IPICO-191). START = PlayControl Previous ("to the start of the
+// track"); GOTO = select of an index or PlayControl Next.
+typedef enum { AMS_RADIO_START = 0, AMS_RADIO_GOTO = 1 } ams_radio_kind_t;
+typedef enum { AMS_PLAN_NONE = 0, AMS_PLAN_NEXT = 1, AMS_PLAN_PREV = 2 } ams_plan_dir_t;
+// Returns the number of AMS commands to send (0 = none); *dir tells which one. diff = the radio's target minus C (the number
+// the board holds for the track on the phone), in tracks; t_forward = T (phone-side switches just before the radio's command);
+// pos_ms = P (the phone's estimated position, ams_est_position). P >= 3500 ms adds one Previous (the first one restarts).
+// From this position on the phone's first Previous only restarts the track (IPICO-191): one more is planned.
+#define AMS_RESTART_FROM_MS 3500u
+int ams_cmd_plan(ams_radio_kind_t kind, int32_t diff, uint32_t t_forward, uint32_t pos_ms, ams_plan_dir_t *dir);
+
+// True if a 'back' select (diff < 0) must be ignored: it arrives within 500 ms (inclusive) after our last 27 01, and no select
+// was ignored for that 27 01 yet (IPICO-191). Wrap-safe unsigned subtraction.
+bool ams_ignore_back_select(int32_t diff, bool have_27_01, uint32_t now_ms, uint32_t last_27_01_ms, bool already_ignored);
+
+// A radio Toggle that comes right after the phone's own stream change (start or pause) is its echo, not a button press (IPICO-190):
+// true when has_stream and less than 2000 ms passed (wrap-safe). The toggle is then dropped.
+bool toggle_is_echo(uint32_t now_ms, uint32_t last_stream_ms, bool has_stream);
+
 
 #endif

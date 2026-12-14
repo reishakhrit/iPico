@@ -501,6 +501,7 @@ static void a2dp_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet,
             tot.start_ms = to_ms_since_boot(get_absolute_time());
             rec_stream_start();
             log_line("MARK A2DP stream started");
+            bt_note_stream_change();
             break;
         case A2DP_SUBEVENT_STREAM_SUSPENDED:
             stream_state = "pause";
@@ -509,6 +510,7 @@ static void a2dp_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet,
             aac_dec_close();
             audio_out_stop();
             log_line("MARK A2DP pause");
+            bt_note_stream_change();
             break;
         case A2DP_SUBEVENT_STREAM_RELEASED:
             stream_state = "closed";
@@ -517,6 +519,7 @@ static void a2dp_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet,
             aac_dec_close();
             audio_out_stop();
             log_line("MARK A2DP stream closed");
+            bt_note_stream_change();
             break;
         case A2DP_SUBEVENT_SIGNALING_CONNECTION_RELEASED:
             stream_state = "no connection";

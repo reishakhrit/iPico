@@ -3,8 +3,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-const uint8_t ams_sub_player[3] = {AMS_ENT_PLAYER, AMS_PLAYER_NAME, AMS_PLAYER_PLAYBACK_INFO};
-const uint8_t ams_sub_volume[2] = {AMS_ENT_PLAYER, AMS_PLAYER_VOLUME};
+// Player registered once with all three attributes: a second write for the same entity may replace the first list (IPICO-190 hypothesis).
+const uint8_t ams_sub_player[4] = {AMS_ENT_PLAYER, AMS_PLAYER_NAME, AMS_PLAYER_PLAYBACK_INFO, AMS_PLAYER_VOLUME};
 const uint8_t ams_sub_queue[5] = {AMS_ENT_QUEUE, AMS_QUEUE_INDEX, AMS_QUEUE_COUNT, AMS_QUEUE_SHUFFLE, AMS_QUEUE_REPEAT};
 const uint8_t ams_sub_track[5] = {AMS_ENT_TRACK, AMS_TRACK_ARTIST, AMS_TRACK_ALBUM, AMS_TRACK_TITLE,
                                   AMS_TRACK_DURATION};
@@ -115,3 +115,58 @@ bool ams_parse_update(const uint8_t *v, size_t n, ams_update_t *u) {
     }
     return u->entity <= AMS_ENT_TRACK;
 }
+
+// Trimmed view of a title: the first character and the length without the spaces at both ends.
+static const char *title_trim(const char *s, size_t *len) {
+    while (*s == ' ' || *s == '\t') s++;
+    size_t n = strlen(s);
+    while (n && (s[n - 1] == ' ' || s[n - 1] == '\t')) n--;
+    *len = n;
+    return s;
+}
+
+bool title_is_new_track(const char *old_title, const char *new_title) {
+    size_t an, bn;
+    const char *a = title_trim(old_title, &an);
+    const char *b = title_trim(new_title, &bn);
+    if (an == bn && memcmp(a, b, an) == 0) return false;  // identical
+    if (bn == 0) return false;                             // an empty new title says nothing
+    if (an == 0) return true;                              // nothing stored yet (checked before the prefix rule)
+    if (bn >= an && memcmp(b, a, an) == 0) return false;   // the new title extends the old one
+    if (an >= bn && memcmp(a, b, bn) == 0) return false;   // the new title is a truncation of the old one
+    return true;
+}
+
+bool toggle_is_echo(uint32_t now_ms, uint32_t last_stream_ms, bool has_stream) {
+    return has_stream && (uint32_t)(now_ms - last_stream_ms) < 2000u;
+}
+
+uint32_t ams_est_position(uint32_t elapsed_ms, uint32_t info_time_ms, uint32_t now_ms, bool playing) {
+    return playing ? elapsed_ms + (uint32_t)(now_ms - info_time_ms) : elapsed_ms;
+}
+
+
+int ams_cmd_plan(ams_radio_kind_t kind, int32_t diff, uint32_t t_forward, uint32_t pos_ms, ams_plan_dir_t *dir) {
+    const int bump = pos_ms >= AMS_RESTART_FROM_MS ? 1 : 0;
+    *dir = AMS_PLAN_NONE;
+    if (kind == AMS_RADIO_START) {
+        // to the start of the track: the phone's own steps forward are undone, and one more Previous restarts it from 3500 ms
+        const int n = (int)t_forward + bump;
+        if (n > 0) *dir = AMS_PLAN_PREV;
+        return n;
+    }
+    if (diff == 0) return 0;  // the same number: nothing to send
+    const int32_t m = diff;  // GOTO ignores T: the order's own diff is the whole plan (IPICO-191, car_order)
+    if (m > 0) {
+        *dir = AMS_PLAN_NEXT;
+        return (int)m;
+    }
+    if (m == 0) return 0;
+    *dir = AMS_PLAN_PREV;
+    return (int)(-m) + bump;
+}
+
+bool ams_ignore_back_select(int32_t diff, bool have_27_01, uint32_t now_ms, uint32_t last_27_01_ms, bool already_ignored) {
+    return diff < 0 && have_27_01 && !already_ignored && (uint32_t)(now_ms - last_27_01_ms) <= 500u;
+}
+

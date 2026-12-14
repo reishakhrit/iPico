@@ -43,6 +43,7 @@ set(PROBE_SOURCES
     anomaly.c
     logline.c
     vol_ramp.c
+    car_order.c
     abs_volume.c
 )
 
