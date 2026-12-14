@@ -149,6 +149,7 @@ int main(void) {
               ext_player.state == 1,
           "next → ctrl next 0, index unchanged at 5, playing: %s %lu index %lu", last_ctrl, (unsigned long)last_arg,
           (unsigned long)ext_player.index);
+    for (int i = 0; i < 8; i++) ext_track_settled(&c);  // IPICO-191: clear the final ACKs owed by earlier cases
     const uint8_t sel[] = {0x04, 0x00, 0x37, 0, 0, 0, 9};
     car(&c, sel, sizeof(sel));
     CHECK(ext_player.index == 9 && ext_player.state == 1 && nout == 1 && pay(0)[2] == 0x01 && pay(0)[3] == 0x06 &&
