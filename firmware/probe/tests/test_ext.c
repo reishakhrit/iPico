@@ -151,8 +151,8 @@ int main(void) {
     const uint8_t sel[] = {0x04, 0x00, 0x37, 0, 0, 0, 9};
     car(&c, sel, sizeof(sel));
     CHECK(ext_player.index == 9 && ext_player.state == 1 && nout == 1 && pay(0)[2] == 0x01 && pay(0)[3] == 0x06 &&
-              pay(0)[4] == 0x37,
-          "0x37 → index 9, ACK “in progress”");
+              pay(0)[4] == 0x37 && !strcmp(last_ctrl, "track") && last_arg == 9,
+          "0x37 → index 9, ctrl track 9, ACK “in progress” (ctrl %s %lu)", last_ctrl, (unsigned long)last_arg);
     nout = 0;
     ext_set_text('t', "New");
     ext_set_track(&c, 9, 0);  // new name
@@ -338,16 +338,42 @@ int main(void) {
         ext_track_settled(&c);
         CHECK(nout == after && count_ack00(base) == 1, "second ext_track_settled sends nothing (packets %d)", nout - after);
     }
-    // IPICO-190 wrap (B review): the first track and a radio Previous: the number goes 0 -> total-1 (9 of 10), sent as one
-    // "track" control; the car side (bt.c, track 0 -> last is a “back” step) cannot be checked on the host.
+    // IPICO-191: PlayControl Previous (04 and 09) is a restart request: the index does not change, the board gets
+    // ctrl("restart", 0) instead of a track number. The board decides between restart and back-one-track (ams_cmd_plan).
     {
         ext_set_track(&c, 0, 10);
         nout = 0;
         last_ctrl[0] = 0;
+        last_arg = 99;
         const uint8_t prev4[] = {0x04, 0x00, 0x29, 0x04};
         car(&c, prev4, sizeof(prev4));
-        CHECK(ext_player.index == 9 && !strcmp(last_ctrl, "track") && last_arg == 9,
-              "Previous at track 0 → 9 of 10 (index %lu, ctrl %s %lu)", (unsigned long)ext_player.index, last_ctrl,
+        CHECK(ext_player.index == 0 && !strcmp(last_ctrl, "restart") && last_arg == 0,
+              "Previous 04 at track 0: index stays 0, restart request (index %lu, ctrl %s %lu)",
+              (unsigned long)ext_player.index, last_ctrl, (unsigned long)last_arg);
+        ext_track_settled(&c);
+    }
+    {
+        ext_set_track(&c, 4, 10);
+        nout = 0;
+        last_ctrl[0] = 0;
+        last_arg = 99;
+        const uint8_t prev9[] = {0x04, 0x00, 0x29, 0x09};
+        car(&c, prev9, sizeof(prev9));
+        CHECK(ext_player.index == 4 && !strcmp(last_ctrl, "restart") && last_arg == 0,
+              "Previous 09 at track 4: index stays 4, restart request (index %lu, ctrl %s %lu)",
+              (unsigned long)ext_player.index, last_ctrl, (unsigned long)last_arg);
+        ext_track_settled(&c);
+    }
+    {
+        // PlayControl Next (08) is unchanged: index + 1, cyclic, sent as a track control.
+        ext_set_track(&c, 9, 10);
+        nout = 0;
+        last_ctrl[0] = 0;
+        last_arg = 99;
+        const uint8_t next8[] = {0x04, 0x00, 0x29, 0x08};
+        car(&c, next8, sizeof(next8));
+        CHECK(ext_player.index == 0 && !strcmp(last_ctrl, "track") && last_arg == 0,
+              "Next 08 at track 9 of 10: track 0 (index %lu, ctrl %s %lu)", (unsigned long)ext_player.index, last_ctrl,
               (unsigned long)last_arg);
         ext_track_settled(&c);
     }
