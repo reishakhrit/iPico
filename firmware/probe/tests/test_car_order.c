@@ -516,6 +516,57 @@ int main(void) {
     out_is("T at arrival: title at 6100 ms: one 27 01 number 4 once", co_title(&s, 1000, 6100), CO_CMD_NONE, true, 4, false,
            false, false, 1);
 
+    // Same number as C while an order runs but NOT the last queued target (round 3 review): C = 5, select 4 runs (target 4),
+    // select 7 is queued (last queued target 7), then select 4 arrives. Its comparison is against the last queued target 7
+    // (diff -3), not against C = 4: it is queued, not a no-op. When its turn comes (C = 7) it plans 3 Previous (pos 1000).
+    co_init(&s, 10);
+    co_reset(&s, 5);
+    out_is("review: select 4 runs (one Previous)", co_radio(&s, CO_RADIO_SELECT, 4, 1000, 1000), CO_CMD_PREV, false, 0, false,
+           false, false, 0);
+    out_is("review: select 7 queued (last queued target 7)", co_radio(&s, CO_RADIO_SELECT, 7, 1100, 1100), CO_CMD_NONE, false, 0,
+           false, false, false, 0);
+    out_is("review: select 4 arrives: queued, not a no-op (diff -3 against the last queued target 7)",
+           co_radio(&s, CO_RADIO_SELECT, 4, 1200, 1200), CO_CMD_NONE, false, 0, false, false, false, 0);
+    CHECK(co_queue_len(&s) == 2, "review: queue %u, want 2", co_queue_len(&s));
+    out_is("review: first order acknowledged, waiting for its title", co_att_ack(&s, true, 1000, 1500), CO_CMD_NONE, false, 0,
+           false, false, false, 0);
+    out_is("review: first order's title: select 7 starts (3 Next from 4), settled 1, no 27 01",
+           co_title(&s, 1000, 1600), CO_CMD_NEXT, false, 0, false, false, false, 1);
+    out_is("review: select 7: ack 1 -> second Next", co_att_ack(&s, true, 1000, 1700), CO_CMD_NEXT, false, 0, false, false, false,
+           0);
+    out_is("review: select 7: ack 2 -> third Next", co_att_ack(&s, true, 1000, 1800), CO_CMD_NEXT, false, 0, false, false, false,
+           0);
+    out_is("review: select 7: ack 3 -> waiting for titles", co_att_ack(&s, true, 1000, 1900), CO_CMD_NONE, false, 0, false,
+           false, false, 0);
+    out_is("review: select 7: title 1", co_title(&s, 1000, 2000), CO_CMD_NONE, false, 0, false, false, false, 0);
+    out_is("review: select 7: title 2", co_title(&s, 1000, 2100), CO_CMD_NONE, false, 0, false, false, false, 0);
+    out_is("review: select 7: title 3 completes it, queued select 4 starts (3 Previous from 7), settled 1, no 27 01",
+           co_title(&s, 1000, 2200), CO_CMD_PREV, false, 0, false, false, false, 1);
+    CHECK(co_current(&s) == 4 && co_queue_len(&s) == 0, "review: C %u (want 4), queue %u (want 0)", (unsigned)co_current(&s),
+          co_queue_len(&s));
+    out_is("review: select 4: ack 1 -> second Previous", co_att_ack(&s, true, 1000, 2300), CO_CMD_PREV, false, 0, false, false,
+           false, 0);
+    out_is("review: select 4: ack 2 -> third Previous", co_att_ack(&s, true, 1000, 2400), CO_CMD_PREV, false, 0, false, false,
+           false, 0);
+    out_is("review: select 4: ack 3 -> waiting for titles", co_att_ack(&s, true, 1000, 2500), CO_CMD_NONE, false, 0, false,
+           false, false, 0);
+    out_is("review: select 4: title 1", co_title(&s, 1000, 2600), CO_CMD_NONE, false, 0, false, false, false, 0);
+    out_is("review: select 4: title 2", co_title(&s, 1000, 2700), CO_CMD_NONE, false, 0, false, false, false, 0);
+    out_is("review: select 4: title 3: 27 01 number 4 once, settled", co_title(&s, 1000, 2800), CO_CMD_NONE, true, 4, false,
+           false, false, 1);
+    CHECK(!co_busy(&s) && co_current(&s) == 4, "review done: busy %d, C %u (want 4)", co_busy(&s), (unsigned)co_current(&s));
+
+    // Same number as the LAST queued target while the queue is non-empty: a no-op with ack_arrival, nothing queued.
+    co_init(&s, 10);
+    co_reset(&s, 5);
+    out_is("review 2: select 4 runs (one Previous)", co_radio(&s, CO_RADIO_SELECT, 4, 1000, 1000), CO_CMD_PREV, false, 0, false,
+           false, false, 0);
+    out_is("review 2: select 7 queued (last queued target 7)", co_radio(&s, CO_RADIO_SELECT, 7, 1100, 1100), CO_CMD_NONE, false,
+           0, false, false, false, 0);
+    out_is("review 2: select 7 again: equal to the last queued target: ack at arrival, nothing queued",
+           co_radio(&s, CO_RADIO_SELECT, 7, 1200, 1200), CO_CMD_NONE, false, 0, false, false, true, 0);
+    CHECK(co_queue_len(&s) == 1, "review 2: queue %u, want 1", co_queue_len(&s));
+
     // Replies after a no-op arrival never send a 27 01 (R == C); a START with no switch at pos 1000 while idle is a no-op.
     setup4(&s);
     out_is("no-op at arrival: nothing sent, no 27 01", co_radio(&s, CO_RADIO_START, 0, 1000, 1000), CO_CMD_NONE, false, 0,
