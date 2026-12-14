@@ -24,13 +24,18 @@ static uint32_t step_track(const car_order_t *s, uint32_t from, int64_t step) {
 }
 
 // Signed difference from C to n: cyclic for the fake list (last -> 0 is +1, 0 -> last is -1), otherwise plain.
-static int32_t cyc_diff(const car_order_t *s, uint32_t n) {
+static int32_t cyc_diff(const car_order_t *s, uint32_t from, uint32_t n) {
     if (s->total > 1) {
         const uint32_t last = s->total - 1;
-        if (n == s->C + 1 || (s->C == last && n == 0)) return 1;
-        if (s->C == n + 1 || (s->C == 0 && n == last)) return -1;
+        if (n == from + 1 || (from == last && n == 0)) return 1;
+        if (from == n + 1 || (from == 0 && n == last)) return -1;
     }
-    return (int32_t)n - (int32_t)s->C;
+    return (int32_t)n - (int32_t)from;
+}
+
+// The number a new order is planned against: the target of the last queued order, or C when nothing is queued (IPICO-191 r3).
+static uint32_t arrival_base(const car_order_t *s) {
+    return s->qn ? s->tail : s->C;
 }
 
 // Phone-side switches whose time is less than CO_T_WINDOW_MS ago (strict, wrap-safe): T.
@@ -70,7 +75,7 @@ static void begin(car_order_t *s, bool start, uint32_t n, uint32_t t, uint32_t p
         titles = t;
         s->prefix = pos >= AMS_RESTART_FROM_MS ? 1 : 0;
     } else {
-        const int32_t diff = cyc_diff(s, n);
+        const int32_t diff = cyc_diff(s, s->C, n);
         cnt = ams_cmd_plan(AMS_RADIO_GOTO, diff, 0, pos, &dir);
         target = n;
         titles = diff < 0 ? (uint32_t)(-diff) : (uint32_t)diff;
@@ -143,6 +148,7 @@ co_out_t co_reset(car_order_t *s, uint32_t current) {
     memset(s, 0, sizeof *s);
     s->total = total;
     s->C = current;
+    s->tail = current;
     s->R = current;
     s->RN = current;
     return o;
@@ -153,8 +159,9 @@ co_out_t co_radio(car_order_t *s, co_radio_kind_t kind, uint32_t n, uint32_t pos
     const bool start = kind == CO_RADIO_START;
     if (kind == CO_RADIO_NEXT) n = step_track(s, s->RN, 1);  // the number the radio expects: RN + 1, taken at arrival
     const uint32_t t = start ? switches_recent(s, now_ms) : 0;  // T of a START, at its arrival
+    const uint32_t base = arrival_base(s);
     if (!start) {
-        const int32_t diff = cyc_diff(s, n);
+        const int32_t diff = cyc_diff(s, base, n);
         if (diff < 0 && ams_ignore_back_select(diff, s->have27, now_ms, s->last27_ms, s->ignored)) {
             // not executed: 27 01 again with the number on the phone; the window does not restart
             s->ignored = true;
@@ -167,7 +174,7 @@ co_out_t co_radio(car_order_t *s, co_radio_kind_t kind, uint32_t n, uint32_t pos
             return o;
         }
         s->RN = n;  // the radio's select: it now holds n
-        if (s->active && n == s->C) {  // the same number while its order runs: a no-op against the target
+        if (s->active && n == base) {  // the same number as the last planned target while an order runs: a no-op
             o.ack_arrival = true;
             return o;
         }
@@ -184,6 +191,7 @@ co_out_t co_radio(car_order_t *s, co_radio_kind_t kind, uint32_t n, uint32_t pos
     }
     s->q[(s->qhead + s->qn) % CO_QUEUE_MAX] = (co_queued_t){start, n, t};
     s->qn++;
+    s->tail = start ? step_track(s, base, -(int64_t)t) : n;  // the target this order will reach
     return o;
 }
 

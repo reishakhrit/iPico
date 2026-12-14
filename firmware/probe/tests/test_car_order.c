@@ -10,13 +10,6 @@
 #include "ams.h"
 #include "car_order.h"
 
-// IPICO-191 round 3 (not in car_order.h yet): placeholder so the test links before the implementation exists. The definition
-// in car_order.c overrides it (weak symbol). The developer deletes this block.
-__attribute__((weak)) uint32_t co_radio_number(const car_order_t *s) {
-    (void)s;
-    return 0xFFFFFFFFu;
-}
-
 static int failures;
 #define CHECK(c, ...)                              \
     do {                                           \

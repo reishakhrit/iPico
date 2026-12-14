@@ -57,6 +57,7 @@ typedef struct {
     uint32_t titles;                  // titles still expected for the order
     uint32_t last_ack_ms;             // when the last command of the order was acknowledged
     uint8_t qn;                       // queued orders
+    uint32_t tail;                    // target of the last queued order (valid while qn > 0)
     uint8_t qhead;
     co_queued_t q[CO_QUEUE_MAX];
 } car_order_t;
@@ -65,11 +66,14 @@ typedef struct {
 // - C = number of the track on the phone; R = number of our last 27 01; RN = number the radio holds; T = phone-side switches
 //   (a title with no command of ours) less than CO_T_WINDOW_MS ago (strict). A phone-side switch sends 27 01 at once with the
 //   new C and sets R = C.
-// - NEXT: n = RN + 1 taken at ARRIVAL. A non-ignored select sets RN = n. START does not change RN.
+// - RN is the number the radio holds: every select sets RN = n (also a queued or a dropped one), NEXT sets RN = n with n = RN + 1
+//   taken at ARRIVAL, so a second quick Next goes on from the first (the IPICO-190 repeated Next). A 27 01 sets RN = C.
+//   START does not change RN.
 // - SELECT n: diff = n - C (cyclic); a queued order is planned when it starts, with the C of the previous order's target.
-// - A back select (diff < 0 against C) within 500 ms after any real 27 01 (also one for a phone-side title), not yet ignored for
+//   At arrival the base is the target of the LAST queued order, or C when the queue is empty (the C the order will see).
+// - A back select (diff < 0 against the base) within 500 ms after any real 27 01 (also one for a phone-side title), not yet ignored for
 //   it: ignored at arrival and answered at once; 27 01 sent again with C (no new window). Checked also while busy or queued.
-// - Select of the number C while an order runs: no-op, answered at once, nothing queued.
+// - Select of the base number while an order runs: no-op, answered at once, nothing queued.
 // - Order complete (all commands acknowledged and no titles expected, or the 6 s title timeout) with the queue EMPTY and R != C:
 //   one 27 01 with C; R == C: nothing. Queue NOT empty: no 27 01, the next order starts in the same call.
 // - A written command with no ATT response within CO_ATT_WAIT_MS, or an ATT refusal, is a failure: the remaining commands are

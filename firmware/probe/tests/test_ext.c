@@ -63,12 +63,6 @@ static const uint8_t *pay(int k) { return out[k] + 3; }
 // pending PlayControl (Next/Previous) with the final ACK 00 at once. A second call sends nothing.
 void ext_track_settled(iap_ctx_t *ctx);
 
-// IPICO-191 round 3 (not in ext.h yet): answers the NEWEST owed final ACK (the command that just arrived, e.g. a dropped or
-// ignored one). The old ext_track_settled answers the OLDEST. Placeholder so the test links; the developer deletes it.
-__attribute__((weak)) void ext_track_settled_last(iap_ctx_t *ctx) {
-    (void)ctx;
-}
-
 // Final ACKs 00 for PlayControl 0x29 among the packets sent from index 'from' on:
 // 04 00 01 00 00 29 (status 00, command id 00 29).
 static int count_ack00(int from) {
