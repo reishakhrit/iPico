@@ -394,8 +394,8 @@ int main(void) {
            CO_CMD_PREV, false, 0, false, false, false, 0);
     out_is("ignore while busy: phone-side title sends 27 01 number 5", co_title(&s, 4000, 2000), CO_CMD_NONE, true, 5, false,
            false, false, 0);
-    out_is("ignore while busy: back select 200 ms after that 27 01 is ignored, nothing queued",
-           co_radio(&s, CO_RADIO_SELECT, 4, 0, 2200), CO_CMD_NONE, true, 5, true, false, true, 0);
+    out_is("ignore while busy: back select 200 ms after that 27 01 is ignored, answered at arrival, no 27 01 while the order runs",
+           co_radio(&s, CO_RADIO_SELECT, 4, 0, 2200), CO_CMD_NONE, false, 0, true, false, true, 0);
     CHECK(co_queue_len(&s) == 0 && co_busy(&s), "ignore while busy: queue %u, busy %d", co_queue_len(&s), co_busy(&s));
     out_is("ignore while busy: the START completes, no 27 01 (R == C)", co_att_ack(&s, true, 4000, 2500), CO_CMD_NONE, false, 0,
            false, false, false, 1);
