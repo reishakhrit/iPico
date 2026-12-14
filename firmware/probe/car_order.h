@@ -1,0 +1,41 @@
+// Car order state machine (IPICO-191 / IPICO-192): pure, no hardware. Uses ams.h (ams_cmd_plan, ams_ignore_back_select).
+// The board turns the radio's commands (PlayControl Previous/Next, select of an index) into AMS commands to the phone,
+// one at a time, and sends `27 01` to the radio when the title of the requested track arrives.
+#ifndef CAR_ORDER_H
+#define CAR_ORDER_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#define CO_QUEUE_MAX 4u
+#define CO_TITLE_WAIT_MS 6000u  // after the last command of an order is acknowledged
+#define CO_T_WINDOW_MS 500u
+
+typedef enum { CO_CMD_NONE = 0, CO_CMD_NEXT = 1, CO_CMD_PREV = 2 } co_cmd_t;
+// START = PlayControl Previous 04/09 ('to the start of the track'); SELECT = 0x37 with index n; NEXT = PlayControl Next 03/08 (no number)
+typedef enum { CO_RADIO_START = 0, CO_RADIO_SELECT = 1, CO_RADIO_NEXT = 2 } co_radio_kind_t;
+
+typedef struct {
+    co_cmd_t send;     // AMS command to write now (NONE = none)
+    bool send_27_01;   // send `27 01` now
+    uint32_t number;   // the number for it
+    bool ignored;      // a 'back' select was ignored (the caller logs a line)
+    bool dropped;      // the queue was full, the radio command is not executed
+    uint8_t settled;   // how many radio commands may get their final ACK now
+} co_out_t;
+
+typedef struct { uint8_t priv[256]; } car_order_t;  // placeholder; the developer defines the real fields
+
+void co_init(car_order_t *s, uint32_t total);                    // total = size of the fake list (tests use 10)
+void co_reset(car_order_t *s, uint32_t current);                 // phone connect/disconnect: clears orders, queue, windows; C = R = current; no 27 01 known
+co_out_t co_radio(car_order_t *s, co_radio_kind_t kind, uint32_t n, uint32_t pos_ms, uint32_t now_ms);
+co_out_t co_att_ack(car_order_t *s, bool ok, uint32_t pos_ms, uint32_t now_ms);  // ATT response of the AMS command in flight
+co_out_t co_title(car_order_t *s, uint32_t pos_ms, uint32_t now_ms);            // a new track title arrived from the phone
+co_out_t co_tick(car_order_t *s, uint32_t pos_ms, uint32_t now_ms);             // called often; handles the 6 s wait
+uint32_t co_current(const car_order_t *s);        // C: number of the track now on the phone (target of the last planned order)
+uint32_t co_known_by_radio(const car_order_t *s); // R: number of our last `27 01`
+uint8_t co_queue_len(const car_order_t *s);
+uint8_t co_expected_titles(const car_order_t *s);
+bool co_busy(const car_order_t *s);               // an order is running (commands or titles pending)
+
+#endif

@@ -140,20 +140,21 @@ int main(void) {
     plan_case("START T=1 P=4000", AMS_RADIO_START, 0, 1, 4000, 2, AMS_PLAN_PREV);
     plan_case("START T=2 P=1000", AMS_RADIO_START, 0, 2, 1000, 2, AMS_PLAN_PREV);
     plan_case("START T=2 P=4000", AMS_RADIO_START, 0, 2, 4000, 3, AMS_PLAN_PREV);
-    // GOTO diff -1 (select R-1): k = 1 back step, plus one at P >= 3500 ms; T is the phone's own forward steps.
+    // GOTO (IPICO-191 rule 2): the count is |diff| for the direction of diff, plus one from 3500 ms for a Previous. T is not
+    // used for a select (the phone's switches are already in C), so the T != 0 cases below give the T = 0 result.
     plan_case("GOTO diff -1 T=0 P=3499", AMS_RADIO_GOTO, -1, 0, 3499, 1, AMS_PLAN_PREV);
     plan_case("GOTO diff -1 T=0 P=3500", AMS_RADIO_GOTO, -1, 0, 3500, 2, AMS_PLAN_PREV);
-    plan_case("GOTO diff -1 T=1 P=1000", AMS_RADIO_GOTO, -1, 1, 1000, 2, AMS_PLAN_PREV);
-    plan_case("GOTO diff -1 T=1 P=4000", AMS_RADIO_GOTO, -1, 1, 4000, 3, AMS_PLAN_PREV);
-    // Owner's example: the radio knows 5 (R=5), selects 4 (diff -1), the phone went to 6 by itself (T=1): two Previous
-    // below 3500 ms on track 6, three from 3500 ms.
-    plan_case("owner example: R=5, select 4, phone on 6, P=1000", AMS_RADIO_GOTO, -1, 1, 1000, 2, AMS_PLAN_PREV);
-    plan_case("owner example: R=5, select 4, phone on 6, P=3500", AMS_RADIO_GOTO, -1, 1, 3500, 3, AMS_PLAN_PREV);
-    // GOTO diff +1 (select R+1, or PlayControl Next): m = diff - T Next steps; m <= 0 gives no Next.
+    plan_case("GOTO diff -1 T=1 P=1000 (T ignored)", AMS_RADIO_GOTO, -1, 1, 1000, 1, AMS_PLAN_PREV);
+    plan_case("GOTO diff -1 T=1 P=4000 (T ignored)", AMS_RADIO_GOTO, -1, 1, 4000, 2, AMS_PLAN_PREV);
+    // Owner's example, the phone on 6 (C = 6), the radio knows 5 and selects 4: diff -2, T is not used. Two Previous
+    // below 3500 ms, three from 3500 ms.
+    plan_case("owner example: C=6, select 4, diff -2, P=1000", AMS_RADIO_GOTO, -2, 1, 1000, 2, AMS_PLAN_PREV);
+    plan_case("owner example: C=6, select 4, diff -2, P=3500", AMS_RADIO_GOTO, -2, 1, 3500, 3, AMS_PLAN_PREV);
+    // GOTO diff +1 (select R+1, or PlayControl Next): one Next, T ignored.
     plan_case("GOTO diff +1 T=0", AMS_RADIO_GOTO, 1, 0, 0, 1, AMS_PLAN_NEXT);
-    plan_case("GOTO diff +1 T=1 (phone already moved on)", AMS_RADIO_GOTO, 1, 1, 0, 0, AMS_PLAN_NONE);
-    plan_case("GOTO diff +1 T=2 P=1000", AMS_RADIO_GOTO, 1, 2, 1000, 1, AMS_PLAN_PREV);
-    plan_case("GOTO diff +1 T=2 P=4000", AMS_RADIO_GOTO, 1, 2, 4000, 2, AMS_PLAN_PREV);
+    plan_case("GOTO diff +1 T=1 (T ignored)", AMS_RADIO_GOTO, 1, 1, 0, 1, AMS_PLAN_NEXT);
+    plan_case("GOTO diff +1 T=2 P=1000 (T ignored)", AMS_RADIO_GOTO, 1, 2, 1000, 1, AMS_PLAN_NEXT);
+    plan_case("GOTO diff +1 T=2 P=4000 (T ignored)", AMS_RADIO_GOTO, 1, 2, 4000, 1, AMS_PLAN_NEXT);
     // GOTO diff 0 (select R): nothing to send, whatever T and P are.
     plan_case("GOTO diff 0 T=0", AMS_RADIO_GOTO, 0, 0, 0, 0, AMS_PLAN_NONE);
     plan_case("GOTO diff 0 T=1", AMS_RADIO_GOTO, 0, 1, 0, 0, AMS_PLAN_NONE);

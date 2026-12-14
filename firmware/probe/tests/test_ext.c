@@ -141,13 +141,14 @@ int main(void) {
     car(&c, db, sizeof(db));
     CHECK(nout == 3 && pay(0)[2] == 0x1B && pay(0)[6] == 4 && !strcmp((const char *)pay(1) + 7, "Song"),
           "0x1B: 3 records, second is the current track");
-    // PlayControl next → ACK + CTRL next
+    // PlayControl next → ACK + CTRL next (IPICO-191: the board counts the Next itself; the index is not changed here)
     const uint8_t next[] = {0x04, 0x00, 0x29, 0x03};
     car(&c, next, sizeof(next));
     ext_set_track(&c, ext_player.index, 0);  // finish “in progress”
-    CHECK(pay(0)[2] == 0x01 && !strcmp(last_ctrl, "track") && last_arg == 6 && ext_player.index == 6 &&
+    CHECK(pay(0)[2] == 0x01 && !strcmp(last_ctrl, "next") && last_arg == 0 && ext_player.index == 5 &&
               ext_player.state == 1,
-          "next → track 6, playing: %s %lu", last_ctrl, (unsigned long)last_arg);
+          "next → ctrl next 0, index unchanged at 5, playing: %s %lu index %lu", last_ctrl, (unsigned long)last_arg,
+          (unsigned long)ext_player.index);
     const uint8_t sel[] = {0x04, 0x00, 0x37, 0, 0, 0, 9};
     car(&c, sel, sizeof(sel));
     CHECK(ext_player.index == 9 && ext_player.state == 1 && nout == 1 && pay(0)[2] == 0x01 && pay(0)[3] == 0x06 &&
@@ -365,16 +366,16 @@ int main(void) {
         ext_track_settled(&c);
     }
     {
-        // PlayControl Next (08) is unchanged: index + 1, cyclic, sent as a track control.
+        // IPICO-191: PlayControl Next (08) is a 'next' request, the index is not changed (the board counts it).
         ext_set_track(&c, 9, 10);
         nout = 0;
         last_ctrl[0] = 0;
         last_arg = 99;
         const uint8_t next8[] = {0x04, 0x00, 0x29, 0x08};
         car(&c, next8, sizeof(next8));
-        CHECK(ext_player.index == 0 && !strcmp(last_ctrl, "track") && last_arg == 0,
-              "Next 08 at track 9 of 10: track 0 (index %lu, ctrl %s %lu)", (unsigned long)ext_player.index, last_ctrl,
-              (unsigned long)last_arg);
+        CHECK(ext_player.index == 9 && !strcmp(last_ctrl, "next") && last_arg == 0,
+              "Next 08 at track 9 of 10: index stays 9, ctrl next 0 (index %lu, ctrl %s %lu)",
+              (unsigned long)ext_player.index, last_ctrl, (unsigned long)last_arg);
         ext_track_settled(&c);
     }
     // exit from mode
