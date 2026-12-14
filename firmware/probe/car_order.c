@@ -69,6 +69,7 @@ static void begin(car_order_t *s, bool start, uint32_t n, uint32_t t, uint32_t p
     int cnt;
     uint32_t target, titles;
     s->C0 = s->C;
+    s->sw_in_order = 0;
     if (start) {
         cnt = ams_cmd_plan(AMS_RADIO_START, 0, t, pos, &dir);
         target = step_track(s, s->C, -(int64_t)t);
@@ -91,6 +92,7 @@ static void begin(car_order_t *s, bool start, uint32_t n, uint32_t t, uint32_t p
         s->cmd = dir == AMS_PLAN_NEXT ? CO_CMD_NEXT : CO_CMD_PREV;
         s->cmds_left = (uint8_t)(cnt - 1);
         s->in_flight = true;
+        s->in_gen = ++s->wseq;
         s->cmd_sent_ms = now;
         o->send = s->cmd;
     }
@@ -124,11 +126,13 @@ static void done_check(car_order_t *s, uint32_t pos, uint32_t now, co_out_t *o) 
 // A failed order (ATT refusal or no ATT response in time): the remaining commands are not sent; C follows the confirmed
 // commands only. Previous: back by the confirmed ones beyond the restart prefix. Next: forward by the confirmed ones.
 static void fail_order(car_order_t *s, uint32_t pos, uint32_t now, co_out_t *o) {
+    // the phone-side switches during the order are real moves of the phone: they stay (IPICO-191 review)
+    const int64_t sw = (int64_t)s->sw_in_order;
     if (s->cmd == CO_CMD_NEXT) {
-        s->C = step_track(s, s->C0, (int64_t)s->confirmed);
+        s->C = step_track(s, s->C0, (int64_t)s->confirmed + sw);
     } else {
         const uint32_t beyond = s->confirmed > s->prefix ? s->confirmed - s->prefix : 0;
-        s->C = step_track(s, s->C0, -(int64_t)beyond);
+        s->C = step_track(s, s->C0, sw - (int64_t)beyond);
     }
     s->cmds_left = 0;
     s->in_flight = false;
@@ -165,12 +169,14 @@ co_out_t co_radio(car_order_t *s, co_radio_kind_t kind, uint32_t n, uint32_t pos
         if (diff < 0 && ams_ignore_back_select(diff, s->have27, now_ms, s->last27_ms, s->ignored)) {
             // not executed: 27 01 again with the number on the phone; the window does not restart
             s->ignored = true;
-            s->R = s->C;
-            s->RN = s->C;
             o.ignored = true;
             o.ack_arrival = true;
-            o.send_27_01 = true;
-            o.number = s->C;
+            if (!s->active) {  // idle: the 27 01 again with the number on the phone; while an order runs it is not sent
+                s->R = s->C;
+                s->RN = s->C;
+                o.send_27_01 = true;
+                o.number = s->C;
+            }
             return o;
         }
         s->RN = n;  // the radio's select: it now holds n
@@ -207,6 +213,7 @@ co_out_t co_att_ack(car_order_t *s, bool ok, uint32_t pos_ms, uint32_t now_ms) {
     if (s->cmds_left > 0) {
         s->cmds_left--;
         s->in_flight = true;
+        s->in_gen = ++s->wseq;
         s->cmd_sent_ms = now_ms;
         o.send = s->cmd;
         return o;
@@ -225,6 +232,7 @@ co_out_t co_title(car_order_t *s, uint32_t pos_ms, uint32_t now_ms) {
     }
     // a title with no command of ours: the phone moved on by itself
     s->C = step_track(s, s->C, 1);
+    if (s->active) s->sw_in_order++;
     note_switch(s, now_ms);
     send_27(s, now_ms, &o);
     return o;
@@ -264,4 +272,19 @@ uint8_t co_expected_titles(const car_order_t *s) {
 
 bool co_busy(const car_order_t *s) {
     return s->active;
+}
+
+uint32_t co_inflight_gen(const car_order_t *s) {
+    return s->in_flight ? s->in_gen : 0;
+}
+
+// An ATT answer counts only for the command of its generation: a late answer of an earlier order is ignored (IPICO-191 review).
+co_out_t co_att_ack_gen(car_order_t *s, bool ok, uint32_t gen, uint32_t pos_ms, uint32_t now_ms) {
+    if (!s->in_flight || gen != s->in_gen) return no_out();
+    return co_att_ack(s, ok, pos_ms, now_ms);
+}
+
+// The 6 s ATT timer starts at the real write (bt.c), not at the planning.
+void co_written(car_order_t *s, uint32_t gen, uint32_t now_ms) {
+    if (s->in_flight && gen == s->in_gen) s->cmd_sent_ms = now_ms;
 }

@@ -56,6 +56,9 @@ typedef struct {
     uint8_t confirmed;                // commands of the order acknowledged by the phone
     uint32_t titles;                  // titles still expected for the order
     uint32_t last_ack_ms;             // when the last command of the order was acknowledged
+    uint32_t wseq;                    // counter of the AMS commands written by the module (generations)
+    uint32_t in_gen;                  // generation of the command in flight
+    uint32_t sw_in_order;             // phone-side switches during the running order (kept when it fails)
     uint8_t qn;                       // queued orders
     uint32_t tail;                    // target of the last queued order (valid while qn > 0)
     uint8_t qhead;
@@ -85,6 +88,9 @@ co_out_t co_reset(car_order_t *s, uint32_t current);             // phone discon
                                                                  // settled = the orders still owed a final ACK (running + queued)
 co_out_t co_radio(car_order_t *s, co_radio_kind_t kind, uint32_t n, uint32_t pos_ms, uint32_t now_ms);
 co_out_t co_att_ack(car_order_t *s, bool ok, uint32_t pos_ms, uint32_t now_ms);  // ATT response of the AMS command in flight
+uint32_t co_inflight_gen(const car_order_t *s);  // generation of the command in flight (0 = none)
+co_out_t co_att_ack_gen(car_order_t *s, bool ok, uint32_t gen, uint32_t pos_ms, uint32_t now_ms);  // answer of generation gen only
+void co_written(car_order_t *s, uint32_t gen, uint32_t now_ms);  // the command of generation gen was really written now (6 s timer)
 co_out_t co_title(car_order_t *s, uint32_t pos_ms, uint32_t now_ms);            // a new track title arrived from the phone
 co_out_t co_tick(car_order_t *s, uint32_t pos_ms, uint32_t now_ms);             // called often; the 6 s waits
 uint32_t co_current(const car_order_t *s);        // C: number of the track now on the phone (target of the last planned order)

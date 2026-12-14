@@ -572,6 +572,83 @@ int main(void) {
     out_is("no-op at arrival: nothing sent, no 27 01", co_radio(&s, CO_RADIO_START, 0, 1000, 1000), CO_CMD_NONE, false, 0,
            false, false, true, 0);
 
+    // Defect 1 (senior, PR #39): a late ATT answer of an earlier order must not count for the next order. Order A (select 3)
+    // times out at 7000 ms (failure, C back to 4, no 27 01); order B (select 2, two Previous from 4) is written at 7100 ms.
+    // A's late answer (A's generation) arrives at 7200 ms: it must be ignored, B still waits for its own answer. Then B's own
+    // answer sends B's second Previous.
+    setup4(&s);
+    out_is("stale: order A select 3 (one Previous)", co_radio(&s, CO_RADIO_SELECT, 3, 1000, 1000), CO_CMD_PREV, false, 0, false,
+           false, false, 0);
+    const uint32_t gA = co_inflight_gen(&s);
+    out_is("stale: A times out at 7000 ms (failure, nothing confirmed)", co_tick(&s, 1000, 7000), CO_CMD_NONE, false, 0, false,
+           false, false, 1);
+    out_is("stale: order B select 2 (two Previous from C 4)", co_radio(&s, CO_RADIO_SELECT, 2, 1000, 7100), CO_CMD_PREV, false, 0,
+           false, false, false, 0);
+    const uint32_t gB = co_inflight_gen(&s);
+    CHECK(gB != gA, "stale: B's generation %u must differ from A's %u", gB, gA);
+    out_is("stale: A's late answer (A's generation) is ignored, nothing sent",
+           co_att_ack_gen(&s, true, gA, 1000, 7200), CO_CMD_NONE, false, 0, false, false, false, 0);
+    CHECK(co_busy(&s) && co_inflight_gen(&s) == gB, "stale: B still waits for its own answer (gen %u, want %u)",
+          co_inflight_gen(&s), gB);
+    out_is("stale: B's own answer sends B's second Previous", co_att_ack_gen(&s, true, gB, 1000, 7300), CO_CMD_PREV, false, 0,
+           false, false, false, 0);
+
+    // Defect 1, timer (senior, PR #39): the 6 s ATT timer of a queued command starts when it is really written (when its order
+    // starts at 3000 ms), not at its arrival (1100 ms). A's answer at 1500 ms, A's title at 3000 ms: B (select 5, two Next from
+    // C 3) starts and is written at 3000 ms. At 8999 ms nothing (5999 ms after the write); at 9000 ms it is a failure.
+    setup4(&s);
+    out_is("timer: A select 3 (one Previous)", co_radio(&s, CO_RADIO_SELECT, 3, 1000, 1000), CO_CMD_PREV, false, 0, false, false,
+           false, 0);
+    out_is("timer: B select 5 queued at 1100 ms", co_radio(&s, CO_RADIO_SELECT, 5, 1100, 1100), CO_CMD_NONE, false, 0, false,
+           false, false, 0);
+    out_is("timer: A answered at 1500 ms, waiting for its title", co_att_ack(&s, true, 1000, 1500), CO_CMD_NONE, false, 0, false,
+           false, false, 0);
+    out_is("timer: A's title at 3000 ms: B starts, first Next written at 3000 ms", co_title(&s, 1000, 3000), CO_CMD_NEXT, false,
+           0, false, false, false, 1);
+    out_is("timer: 8999 ms: nothing (5999 ms after B's write)", co_tick(&s, 1000, 8999), CO_CMD_NONE, false, 0, false, false,
+           false, 0);
+    CHECK(co_busy(&s), "timer: still busy at 8999 ms");
+    out_is("timer: 9000 ms: B's first command is a failure: C back to 3, 27 01 number 3 once",
+           co_tick(&s, 1000, 9000), CO_CMD_NONE, true, 3, false, false, false, 1);
+    CHECK(!co_busy(&s) && co_current(&s) == 3, "timer: busy %d, C %u (want 3)", co_busy(&s), (unsigned)co_current(&s));
+
+    // Defect 2 (senior, PR #39): a phone-side switch during an order is kept when the order fails. START at 4000 ms (one
+    // Previous, no titles, C 4); the phone moves on to 5 by itself at 2000 ms (27 01 number 5); the Previous fails at 2500 ms
+    // (nothing confirmed). C must stay 5 (the switch is real), R is 5, so no 27 01 at the end.
+    setup4(&s);
+    out_is("keep switch: START pos 4000 (one Previous, no titles)", co_radio(&s, CO_RADIO_START, 0, 4000, 1000), CO_CMD_PREV,
+           false, 0, false, false, false, 0);
+    out_is("keep switch: phone-side title at 2000 ms: 27 01 number 5", co_title(&s, 4000, 2000), CO_CMD_NONE, true, 5, false,
+           false, false, 0);
+    out_is("keep switch: the Previous fails at 2500 ms: C stays 5, no 27 01, settled",
+           co_att_ack(&s, false, 4000, 2500), CO_CMD_NONE, false, 0, false, false, false, 1);
+    CHECK(co_current(&s) == 5 && co_known_by_radio(&s) == 5 && !co_busy(&s), "keep switch: C %u (want 5), R %u (want 5), busy %d",
+          (unsigned)co_current(&s), (unsigned)co_known_by_radio(&s), co_busy(&s));
+
+    // Defect 3 (senior, PR #39): an ignored back select while an order runs sends no 27 01 and does not change R; the
+    // arriving command is still answered (ack_arrival). START at 900 ms (one Previous, no titles); the phone moves on to 5 at
+    // 1000 ms (27 01 number 5, R 5); a back select 4 at 1200 ms (C 5, 200 ms after that 27 01) is ignored, nothing queued.
+    // The START answer at 1300 ms completes the order with no 27 01 (R == C).
+    setup4(&s);
+    out_is("ignore busy: START pos 4000 (one Previous, no titles)", co_radio(&s, CO_RADIO_START, 0, 4000, 900), CO_CMD_PREV,
+           false, 0, false, false, false, 0);
+    out_is("ignore busy: phone-side title at 1000 ms: 27 01 number 5", co_title(&s, 4000, 1000), CO_CMD_NONE, true, 5, false,
+           false, false, 0);
+    out_is("ignore busy: back select 4 at 1200 ms ignored, answered at arrival, no 27 01 while the order runs",
+           co_radio(&s, CO_RADIO_SELECT, 4, 0, 1200), CO_CMD_NONE, false, 0, true, false, true, 0);
+    CHECK(co_known_by_radio(&s) == 5 && co_queue_len(&s) == 0 && co_busy(&s),
+          "ignore busy: R %u (want 5), queue %u (want 0), busy %d", (unsigned)co_known_by_radio(&s), co_queue_len(&s),
+          co_busy(&s));
+    out_is("ignore busy: the START answered at 1300 ms completes, no 27 01 (R == C)", co_att_ack(&s, true, 4000, 1300),
+           CO_CMD_NONE, false, 0, false, false, false, 1);
+
+    // Regression (no order running): an ignored back select sends the 27 01 again with the number on the phone (unchanged).
+    setup4(&s);
+    out_is("idle ignore: phone-side title at 1000 ms: 27 01 number 5", co_title(&s, 0, 1000), CO_CMD_NONE, true, 5, false, false,
+           false, 0);
+    out_is("idle ignore: back select 4 at 1200 ms: ignored, 27 01 number 5 again, answered at arrival",
+           co_radio(&s, CO_RADIO_SELECT, 4, 0, 1200), CO_CMD_NONE, true, 5, true, false, true, 0);
+
     if (!failures) printf("OK: all car_order tests passed\n");
     return failures ? 1 : 0;
 }

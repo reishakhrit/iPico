@@ -225,6 +225,11 @@ static uint32_t order_pos(uint32_t now) {
     return ams_est_position(pb_ms_last, pb_time_last, now, pb_playing);
 }
 
+// The generation of the order command written to the phone and not yet answered; the ATT answer must carry it (IPICO-191 review).
+static bool order_cmd_waiting;     // an order command waits in pending_cmd for its write
+static uint32_t order_cmd_gen;     // its generation
+static uint32_t cmd_in_flight_gen; // the generation of cmd_in_flight
+
 // Applies one result of the order module: 27 01, the radio's final ACKs, the AMS writes, and the log lines (IPICO-191).
 static void order_apply(const co_out_t *o) {
     iap_ctx_t *ctx = usbmode_iap();
@@ -236,10 +241,13 @@ static void order_apply(const co_out_t *o) {
     ext_player.index = co_current(&order);  // the radio's index queries see the target of the order
     if (o->send != CO_CMD_NONE) {
         const uint8_t cmd = o->send == CO_CMD_NEXT ? AMS_CMD_NEXT : AMS_CMD_PREV;
-        if (!bt_send_command(cmd)) {  // the phone is not ready: the command fails at once
-            co_out_t f = co_att_ack(&order, false, order_pos(to_ms_since_boot(get_absolute_time())),
-                                    to_ms_since_boot(get_absolute_time()));
+        if (!bt_send_command(cmd)) {  // the phone is not ready: the command fails at once (confirmed 0)
+            const uint32_t now = to_ms_since_boot(get_absolute_time());
+            co_out_t f = co_att_ack(&order, false, order_pos(now), now);
             order_apply(&f);
+        } else {
+            order_cmd_waiting = true;
+            order_cmd_gen = co_inflight_gen(&order);
         }
     }
 }
@@ -478,7 +486,7 @@ static void gatt_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet,
                 // the phone has answered a command of the car order: the next one goes out, or the order completes (IPICO-191)
                 if (cmd_in_flight == AMS_CMD_NEXT || cmd_in_flight == AMS_CMD_PREV) {
                     const uint32_t now = to_ms_since_boot(get_absolute_time());
-                    co_out_t o = co_att_ack(&order, att == 0, order_pos(now), now);
+                    co_out_t o = co_att_ack_gen(&order, att == 0, cmd_in_flight_gen, order_pos(now), now);  // a stale answer counts for nothing
                     order_apply(&o);
                 }
                 cmd_in_flight = -1;
@@ -717,6 +725,12 @@ void bt_task(void) {
             if (!gatt_client_write_value_of_characteristic(gatt_handler, con, ch_remote.value_handle, 1, &cmd_buf)) {
                 gatt_busy = true;
                 cmd_in_flight = cmd_buf;
+                if (order_cmd_waiting && (cmd_buf == AMS_CMD_NEXT || cmd_buf == AMS_CMD_PREV)) {
+                    // the 6 s ATT timer starts at the real write (IPICO-191 review)
+                    order_cmd_waiting = false;
+                    cmd_in_flight_gen = order_cmd_gen;
+                    co_written(&order, order_cmd_gen, to_ms_since_boot(get_absolute_time()));
+                }
                 log_line("MARK BT command to phone %u", cmd_buf);
             } else if (cmd_buf == VR_CMD_VOLUP || cmd_buf == VR_CMD_VOLDOWN) {
                 log_line("MARK VOL command write failed (cmd %u): counted as refused", cmd_buf);  // a fault
