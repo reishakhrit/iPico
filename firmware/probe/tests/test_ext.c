@@ -327,6 +327,7 @@ int main(void) {
     {
         const uint8_t pc4[] = {0x04, 0x00, 0x29, 0x04};  // PlayControl: previous
         int base = 0;
+        for (int i = 0; i < 8; i++) ext_track_settled(&c);  // IPICO-191: clear the final ACKs owed by the earlier cases (never settled)
         ext_tick(&c, 60000000);  // sets the clock the pending deadline is counted from (request time + 3 s)
         car(&c, pc4, sizeof(pc4));
         CHECK(nout == base + 1 && pay(base)[2] == 0x01 && pay(base)[3] == 0x06 && pay(base)[4] == 0x29,
