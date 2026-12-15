@@ -6,5 +6,10 @@ CHARACTERISTIC, GAP_APPEARANCE, READ, 80 02
 PRIMARY_SERVICE, GATT_SERVICE
 CHARACTERISTIC, GATT_DATABASE_HASH, READ,
 
-// Log and console over Bluetooth LE: Nordic UART service (RX - Pico commands, TX - Mac log)
-#import <nordic_spp_service.gatt>
+// Log and console over Bluetooth LE: Nordic UART service (RX - Pico commands, TX - Mac log).
+// The BTstack service (nordic_spp_service.gatt) with one change (IPICO-203): only a device paired with the passkey
+// (authenticated, 16-byte key) may send commands or subscribe to the log. An unpaired device gets "Insufficient
+// Authentication", and macOS then asks for the passkey itself. nordic_spp_service_server.c finds the handles by UUID.
+PRIMARY_SERVICE, 6E400001-B5A3-F393-E0A9-E50E24DCCA9E
+CHARACTERISTIC,  6E400002-B5A3-F393-E0A9-E50E24DCCA9E, DYNAMIC | WRITE | WRITE_WITHOUT_RESPONSE | WRITE_AUTHENTICATED | ENCRYPTION_KEY_SIZE_16,
+CHARACTERISTIC,  6E400003-B5A3-F393-E0A9-E50E24DCCA9E, DYNAMIC | NOTIFY | WRITE_AUTHENTICATED | ENCRYPTION_KEY_SIZE_16,

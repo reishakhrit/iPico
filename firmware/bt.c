@@ -1,9 +1,11 @@
 // Bluetooth LE for probe: Pico declares itself "MINI iPod" with a request from Apple Media Service (AMS),
-// iPhone pairs (Just Works, with bonding), Pico as GATT client subscribes to AMS:
+// iPhone pairs with the passkey (IPICO-203: PROBE_BT_PASSKEY, entered on the phone; no pairing without it), with bonding;
+// Pico as GATT client subscribes to AMS:
 // Player (state, position), Queue (track number, count), Track (artist, album, title, etc.)
 // duration) → ext_player and notifications to the car; car buttons → AMS Remote Command.
 // Modeled on ancs_client.c from BTstack. Classic Bluetooth carries only the sound (A2DP sink, a2dp.c); no hands-free.
 #include "bt.h"
+#include "bt_codes.h"
 
 #include <string.h>
 
@@ -93,6 +95,22 @@ static bt_state_t st = ST_OFF;
 static hci_con_handle_t con = HCI_CON_HANDLE_INVALID;      // phone (AMS)
 static hci_con_handle_t log_con = HCI_CON_HANDLE_INVALID;  // Mac: log and console over the Nordic UART service
 static bool log_sub;                                       // Mac subscribed to the log (notifications enabled)
+// Address of the phone for A2DP (IPICO-203): the identity address of the LE pairing record of `con`, taken when the
+// AMS service is found on it (a Mac has no AMS). CTKD stores the Classic key under this same address (sm.c).
+static bd_addr_t phone_addr;
+static bool phone_addr_ok;
+static bool con_is_phone;  // AMS was found on `con` (IPICO-203): until then `con` is only the first secured link, maybe the Mac
+// The passkey that the phone and the Mac ask for at pairing (IPICO-203): six digits, the board "shows" it (display role).
+#ifndef PROBE_BT_PASSKEY
+#define PROBE_BT_PASSKEY 12345  // 012345
+#endif
+#define GATT_RETRY_MS 1000   // pause before a failed GATT query is repeated (IPICO-203: it was repeated at every pass)
+#define GATT_RETRY_MAX 10    // after this many failed queries in a row the phone link is closed
+static uint32_t gatt_retry_at;
+static uint8_t gatt_retries;
+#define FORGET_DELAY_MS 1000 // bt forget: links close after this pause, so that its log line still reaches the Mac
+static bool forget_pending;
+static uint32_t forget_at;
 // New connections: whose they are — phone or Mac — is not clear yet (up to two: phone and Mac can connect almost simultaneously;
 // One variable lost the first connection, and the phone was not recognized (bug B4).
 #define CAND_MAX 2
@@ -165,6 +183,7 @@ static void playback_log(int state, uint32_t ms) {
 
 static uint8_t fetch_ent = 0xFF, fetch_attr;  // read the truncated value to the end
 static uint8_t fetch_step;                // 1 — write Entity Attribute, 2 — read
+static uint8_t fetch_mask;                // truncated Track attributes still to read (bit = attribute), IPICO-203: one slot lost all but the last
 static uint32_t ams_index;                // number in iPhone's queue (for reference)
 static uint32_t n_updates;
 static int phone_volume = -1;             // the phone's volume in permille (AMS Player Volume); -1 — not known
@@ -343,11 +362,7 @@ static void apply(const ams_update_t *u) {
             case AMS_TRACK_DURATION: ext_set_len(u->ms); break;
             default: break;
         }
-        if (u->truncated && u->attr <= AMS_TRACK_TITLE) {  // read the full value
-            fetch_ent = u->entity;
-            fetch_attr = u->attr;
-            fetch_step = 1;
-        }
+        if (u->truncated && u->attr <= AMS_TRACK_TITLE) fetch_mask |= (uint8_t)(1u << u->attr);  // read the full value later
     } else if (u->entity == AMS_ENT_PLAYER && u->attr == AMS_PLAYER_PLAYBACK_INFO && u->state >= 0) {
         playback_log(u->state, u->ms);
         pb_ms_last = u->ms;
@@ -427,12 +442,19 @@ static void step(void) {
             return;
     }
     if (err && before >= ST_ANCS_SERVICE && before <= ST_ANCS_SUB) {
-        log_line("MARK BT ANCS subscription failed: GATT query error 0x%02X", err);
+        log_line("MARK BT ANCS subscription failed: GATT query error 0x%02X (%s)", err, bt_status_name(err));
         st = ST_SERVICE;  // ANCS is optional: the connection goes on to AMS
     } else if (err) {
-        log_line("MARK BT GATT query error 0x%02X in step %d", err, st);
-        st = (bt_state_t)(st - 1);  // retry later
+        log_line("MARK BT GATT query error 0x%02X (%s) in step %d", err, bt_status_name(err), st);
+        st = (bt_state_t)(st - 1);  // retry after a pause
+        gatt_retry_at = to_ms_since_boot(get_absolute_time()) + GATT_RETRY_MS;
+        if (++gatt_retries >= GATT_RETRY_MAX) {
+            log_line("MARK BT GATT query error %u times in a row: phone link closed", (unsigned)gatt_retries);
+            gatt_retries = 0;
+            gap_disconnect(con);
+        }
     } else {
+        gatt_retries = 0;
         gatt_busy = true;
     }
 }
@@ -442,10 +464,80 @@ static const char *ams_cmd_name(uint8_t c) {
     return c < sizeof n / sizeof n[0] ? n[c] : "?";
 }
 
+// The phone's link state goes back to "no phone" (disconnect, or `con` turned out not to be the phone).
+static void phone_reset(void) {
+    vr_feed(VR_EV_DISCONNECT, 0);
+    phone_addr_ok = false;  // A2DP does not call anybody until the phone is identified again
+    con_is_phone = false;
+    vr_a2dp_pending = false;
+    vol_cmds_ok = false;
+    con = HCI_CON_HANDLE_INVALID;
+    phone_volume = -1;  // the next connection reports it again
+    audio_out_set_phone_volume(-1);
+    st = ST_IDLE;
+    gatt_busy = false;
+    gatt_retries = 0;
+    pending_cmd = -1;
+    order_cmd_waiting = false;  // the order module restarts its generations (co_reset): nothing of it waits
+    cmd_in_flight = -1;
+    fetch_ent = 0xFF;
+    fetch_mask = 0;
+    order_apply_reset();  // the order and its queue end with the link: their final ACKs go out (IPICO-191)
+    rw_clear(&radio_wait);
+    ancs_calls_reset(&calls);  // the calls of this phone are gone with the link (IPICO-196)
+    memset(&ch_ancs_src, 0, sizeof ch_ancs_src);  // and so is its Notification Source handle
+}
+
+// `con` has no AMS: it is not the phone (the Mac secured its link first). It becomes the log link, and the next
+// secured link is checked for AMS (IPICO-203). Without the move the Mac kept the phone's place for the whole session.
+static void con_not_phone(void) {
+    hci_con_handle_t h = con;
+    phone_reset();
+    if (log_con == HCI_CON_HANDLE_INVALID || log_con == h) {
+        log_con = h;
+        log_sub = false;
+        log_line("MARK BT 0x%04X has no AMS: it is the log link, waiting for the phone", h);
+    } else {
+        log_line("MARK BT 0x%04X has no AMS and the log link is taken: disconnected", h);
+        gap_disconnect(h);
+    }
+}
+
+// A link encrypted with a key made without the passkey (an old pairing): its record goes, the link closes (IPICO-203).
+static void reject_unauthenticated(hci_con_handle_t h) {
+    int idx = sm_le_device_index(h);
+    if (idx >= 0) {
+        int type;
+        bd_addr_t a;
+        le_device_db_info(idx, &type, a, NULL);
+        gap_drop_link_key_for_bd_addr(a);  // its Classic key came from the same pairing (CTKD)
+        le_device_db_remove(idx);
+    }
+    log_line("MARK BT 0x%04X paired without the passkey: its pairing erased, link closed", h);
+    gap_disconnect(h);
+}
+
+// The AMS service is found on `con`: it is the phone. Its address goes to A2DP (bt_phone_addr).
+static void remember_phone_addr(void) {
+    con_is_phone = true;
+    cand_rest_are_log();  // the phone is found: the other new links are the Mac (IPICO-203: decided by AMS, not by who encrypts first)
+    int idx = sm_le_device_index(con);
+    if (idx < 0) {
+        log_line("MARK BT phone has no pairing record: A2DP waits");
+        return;
+    }
+    int type;
+    le_device_db_info(idx, &type, phone_addr, NULL);
+    phone_addr_ok = true;
+    log_line("MARK BT phone identified by AMS: %s", bd_addr_to_str(phone_addr));
+}
+
 static void gatt_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet, uint16_t size) {
     (void)packet_type;
     (void)channel;
-    (void)size;
+    // every GATT client event carries its connection at bytes 2..3: a late answer to a link that is no longer `con`
+    // (it turned out to be the Mac, IPICO-203) must not move the state of the phone's link
+    if (size < 4 || little_endian_read_16(packet, 2) != con) return;
     switch (hci_event_packet_get_type(packet)) {
         case GATT_EVENT_SERVICE_QUERY_RESULT:
             if (st == ST_W_ANCS_SERVICE) {
@@ -530,7 +622,7 @@ static void gatt_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet,
                     break;
                 case ST_W_ANCS_SUB:
                     if (att) {
-                        log_line("MARK BT ANCS subscription failed: ATT status 0x%02X", att);
+                        log_line("MARK BT ANCS subscription failed: ATT status 0x%02X (%s)", att, att_status_name(att));
                     } else {
                         log_line("MARK BT ANCS subscribed to Notification Source");
                     }
@@ -538,9 +630,9 @@ static void gatt_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet,
                     break;
                 case ST_W_SERVICE:
                     if (!service_found) {
-                        log_line("MARK BT no AMS service on iPhone");
-                        st = ST_IDLE;
+                        con_not_phone();
                     } else {
+                        remember_phone_addr();
                         st = ST_CHARS;
                     }
                     break;
@@ -563,7 +655,7 @@ static void gatt_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet,
                 default: break;
             }
             if (cmd_in_flight >= 0 && st == ST_READY) {
-                log_line("MARK BT AMS response to %d (%s): ATT status 0x%02X%s", cmd_in_flight, ams_cmd_name((uint8_t)cmd_in_flight), att, att ? "- phone rejected." : "- accepted");
+                log_line("MARK BT AMS response to %d (%s): ATT status 0x%02X (%s)%s", cmd_in_flight, ams_cmd_name((uint8_t)cmd_in_flight), att, att_status_name(att), att ? "- phone rejected." : "- accepted");
                 if (cmd_in_flight == VR_CMD_VOLUP || cmd_in_flight == VR_CMD_VOLDOWN) vr_feed(VR_EV_ACK, att);
                 // the phone has answered a command of the car order: the next one goes out, or the order completes (IPICO-191)
                 if (cmd_in_flight == AMS_CMD_NEXT || cmd_in_flight == AMS_CMD_PREV) {
@@ -573,7 +665,7 @@ static void gatt_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet,
                 }
                 cmd_in_flight = -1;
             } else if (att) {
-                log_line("MARK BT ATT status 0x%02X", att);
+                log_line("MARK BT ATT status 0x%02X (%s)", att, att_status_name(att));
             }
             break;
         }
@@ -598,7 +690,7 @@ static void hci_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet, 
         case HCI_EVENT_META_GAP:
             if (hci_event_gap_meta_get_subevent_code(packet) == GAP_SUBEVENT_LE_CONNECTION_COMPLETE) {
                 hci_con_handle_t h = gap_subevent_le_connection_complete_get_connection_handle(packet);
-                if (con != HCI_CON_HANDLE_INVALID) {
+                if (con != HCI_CON_HANDLE_INVALID && con_is_phone) {
                     // a phone is already there: it is a Mac (log); we ask for nothing, we wait for the log subscription
                     log_con = h;
                     log_sub = false;
@@ -612,72 +704,69 @@ static void hci_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet, 
             }
             break;
         case HCI_EVENT_ENCRYPTION_CHANGE:
-        case HCI_EVENT_ENCRYPTION_CHANGE_V2:
-            if (con == HCI_CON_HANDLE_INVALID && cand_find(hci_event_encryption_change_get_connection_handle(packet)) >= 0 &&
-                hci_event_encryption_change_get_encryption_enabled(packet)) {
-                // encrypted communication: phone (paired); other unclear connections — Mac (log)
-                con = hci_event_encryption_change_get_connection_handle(packet);
-                cand_remove(con);
-                cand_rest_are_log();
-                st = ST_W4_ENCRYPTION;
-                gatt_busy = false;
+        case HCI_EVENT_ENCRYPTION_CHANGE_V2: {
+            hci_con_handle_t h = hci_event_encryption_change_get_connection_handle(packet);
+            if (!hci_event_encryption_change_get_encryption_enabled(packet)) break;
+            if (gap_get_connection_type(h) != GAP_CONNECTION_LE) break;  // Classic links: a2dp.c
+            if (!gap_authenticated(h)) {  // IPICO-203: only a key made with the passkey lets a device in
+                reject_unauthenticated(h);
+                break;
             }
-            if (hci_event_encryption_change_get_connection_handle(packet) != con) break;
-            if (hci_event_encryption_change_get_encryption_enabled(packet) && st == ST_W4_ENCRYPTION) {
+            if (con == HCI_CON_HANDLE_INVALID && cand_find(h) >= 0) {
+                // the first secured new link is checked for AMS: the phone has it, the Mac does not (IPICO-203)
+                con = h;
+                cand_remove(h);
+                gatt_busy = false;
+                st = ST_W4_ENCRYPTION;
+            }
+            if (h == con && st == ST_W4_ENCRYPTION) {
                 log_line("MARK BT encryption enabled, looking for AMS");
                 st = ST_ANCS_SERVICE;  // ANCS first (IPICO-196), then AMS
             }
             break;
+        }
         case HCI_EVENT_DISCONNECTION_COMPLETE: {
             hci_con_handle_t h = hci_event_disconnection_complete_get_connection_handle(packet);
             uint8_t why = hci_event_disconnection_complete_get_reason(packet);
             if (h == con) {
-                log_line("MARK BT phone disconnected (cause 0x%02X)", why);
-                vr_feed(VR_EV_DISCONNECT, 0);
-                vr_a2dp_pending = false;
-                vol_cmds_ok = false;
-                con = HCI_CON_HANDLE_INVALID;
-                phone_volume = -1;  // the next connection reports it again
-                audio_out_set_phone_volume(-1);
-                st = ST_IDLE;
-                gatt_busy = false;
-                pending_cmd = -1;
-                order_cmd_waiting = false;  // the order module restarts its generations (co_reset): nothing of it waits
-                cmd_in_flight = -1;
-                order_apply_reset();  // the order and its queue end with the link: their final ACKs go out (IPICO-191)
-                rw_clear(&radio_wait);
-                ancs_calls_reset(&calls);  // the calls of this phone are gone with the link (IPICO-196)
-                memset(&ch_ancs_src, 0, sizeof ch_ancs_src);  // and so is its Notification Source handle
+                log_line("MARK BT phone disconnected (cause 0x%02X %s)", why, bt_status_name(why));
+                phone_reset();
             } else if (h == log_con) {
-                log_line("MARK BT Mac disconnected (cause 0x%02X)", why);
+                log_line("MARK BT Mac disconnected (cause 0x%02X %s)", why, bt_status_name(why));
                 log_con = HCI_CON_HANDLE_INVALID;
                 log_sub = false;
                 nus_req_pending = false;
                 log_ble_attach(false);
             } else if (cand_find(h) >= 0) {
-                log_line("MARK BT 0x%04X communication closed pending investigation (cause 0x%02X)", h, why);
+                log_line("MARK BT 0x%04X communication closed pending investigation (cause 0x%02X %s)", h, why, bt_status_name(why));
                 cand_remove(h);
             }
             break;
         }
         case HCI_EVENT_LE_META:
             if (hci_event_le_meta_get_subevent_code(packet) == HCI_SUBEVENT_LE_CONNECTION_UPDATE_COMPLETE) {
-                log_line("MARK BT connection parameters 0x%04X: interval %u (×1,25 ms), latency %u, status 0x%02X",
+                log_line("MARK BT connection parameters 0x%04X: interval %u (×1,25 ms), latency %u, status 0x%02X (%s)",
                          hci_subevent_le_connection_update_complete_get_connection_handle(packet),
                          hci_subevent_le_connection_update_complete_get_conn_interval(packet),
                          hci_subevent_le_connection_update_complete_get_conn_latency(packet),
-                         hci_subevent_le_connection_update_complete_get_status(packet));
+                         hci_subevent_le_connection_update_complete_get_status(packet),
+                         bt_status_name(hci_subevent_le_connection_update_complete_get_status(packet)));
             }
             break;
-        case SM_EVENT_JUST_WORKS_REQUEST:
-            sm_just_works_confirm(sm_event_just_works_request_get_handle(packet));
-            log_line("MARK BT pairing Just Works confirmed");
+        case SM_EVENT_JUST_WORKS_REQUEST:  // pairing without the passkey: not allowed (IPICO-203)
+            sm_bonding_decline(sm_event_just_works_request_get_handle(packet));
+            log_line("MARK BT pairing without the passkey declined");
+            break;
+        case SM_EVENT_PASSKEY_DISPLAY_NUMBER:
+            log_line("MARK BT pairing 0x%04X: the device asks for the passkey", sm_event_passkey_display_number_get_handle(packet));
             break;
         case SM_EVENT_PAIRING_COMPLETE:
-            log_line("MARK BT pairing: status 0x%02X", sm_event_pairing_complete_get_status(packet));
+            log_line("MARK BT pairing: status 0x%02X (%s)", sm_event_pairing_complete_get_status(packet),
+                     bt_status_name(sm_event_pairing_complete_get_status(packet)));
             break;
         case SM_EVENT_REENCRYPTION_COMPLETE:
-            log_line("MARK BT re-encryption: status 0x%02X", sm_event_reencryption_complete_get_status(packet));
+            log_line("MARK BT re-encryption: status 0x%02X (%s)", sm_event_reencryption_complete_get_status(packet),
+                     bt_status_name(sm_event_reencryption_complete_get_status(packet)));
             break;
         default:
             break;
@@ -695,7 +784,8 @@ static void nus_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet, 
     switch (hci_event_gattservice_meta_get_subevent_code(packet)) {
         case GATTSERVICE_SUBEVENT_SPP_SERVICE_CONNECTED: {
             hci_con_handle_t h = gattservice_subevent_spp_service_connected_get_con_handle(packet);
-            if (h == con) break;  // phone does not request the log
+            if (h == con && con_is_phone) break;  // phone does not request the log
+            if (h == con) phone_reset();          // the Mac had taken the phone's place before AMS was checked (IPICO-203)
             cand_remove(h);
             log_con = h;
             log_sub = true;
@@ -736,8 +826,12 @@ bool bt_init(void) {
     }
     l2cap_init();
     sm_init();
-    sm_set_io_capabilities(IO_CAPABILITY_NO_INPUT_NO_OUTPUT);
-    sm_set_authentication_requirements(SM_AUTHREQ_SECURE_CONNECTION | SM_AUTHREQ_BONDING);
+    // IPICO-203: pairing only with the passkey. The board "shows" a fixed passkey (it has no display: the number is
+    // PROBE_BT_PASSKEY), the phone or the Mac asks the user to type it. Just Works is not accepted.
+    sm_set_io_capabilities(IO_CAPABILITY_DISPLAY_ONLY);
+    sm_set_authentication_requirements(SM_AUTHREQ_SECURE_CONNECTION | SM_AUTHREQ_BONDING | SM_AUTHREQ_MITM_PROTECTION);
+    sm_set_accepted_stk_generation_methods(SM_STK_GENERATION_METHOD_PASSKEY);
+    sm_use_fixed_passkey_in_display_role(PROBE_BT_PASSKEY);
     att_server_init(profile_data, NULL, NULL);
     nordic_spp_service_server_init(nus_handler);
     nus_req.callback = &nus_can_send;
@@ -776,16 +870,33 @@ void bt_task(void) {
             log_line("MARK BT advertising %s (%u ms)", want_slow ? "slow" : "fast", want_slow ? 1000u : 30u);
         }
     }
-    // a new connection from which no encryption nor log subscription came within CAND_WAIT_MS — phone: please pair
+    // a new link while no link is being checked for AMS: one already secured with the passkey is checked at once;
+    // one from which neither encryption nor a log subscription came within CAND_WAIT_MS is asked to pair (IPICO-203)
     for (int i = 0; i < CAND_MAX && con == HCI_CON_HANDLE_INVALID; i++) {
-        if (cands[i] == HCI_CON_HANDLE_INVALID || (int32_t)(to_ms_since_boot(get_absolute_time()) - cand_deadline[i]) < 0) continue;
-        con = cands[i];
+        hci_con_handle_t h = cands[i];
+        if (h == HCI_CON_HANDLE_INVALID) continue;
+        bool secured = gap_encryption_key_size(h) > 0 && gap_authenticated(h);
+        if (!secured && (int32_t)(to_ms_since_boot(get_absolute_time()) - cand_deadline[i]) < 0) continue;
+        con = h;
         cands[i] = HCI_CON_HANDLE_INVALID;
-        cand_rest_are_log();
-        log_line("MARK BT 0x%04X connection — phone, encryption request", con);
-        st = ST_W4_ENCRYPTION;
         gatt_busy = false;
-        sm_request_pairing(con);
+        if (secured) {
+            log_line("MARK BT 0x%04X connection secured, looking for AMS", con);
+            st = ST_ANCS_SERVICE;
+        } else {
+            log_line("MARK BT 0x%04X connection — phone, encryption request", con);
+            st = ST_W4_ENCRYPTION;
+            sm_request_pairing(con);
+        }
+    }
+    // bt forget: the links close after its log line has gone out
+    if (forget_pending && (int32_t)(to_ms_since_boot(get_absolute_time()) - forget_at) >= 0) {
+        forget_pending = false;
+        if (con != HCI_CON_HANDLE_INVALID) gap_disconnect(con);
+        if (log_con != HCI_CON_HANDLE_INVALID) gap_disconnect(log_con);
+        for (int i = 0; i < CAND_MAX; i++)
+            if (cands[i] != HCI_CON_HANDLE_INVALID) gap_disconnect(cands[i]);
+        a2dp_disconnect_all();
     }
     // log to Mac: in portions the size of the MTU, when the radio is ready
     if (log_con != HCI_CON_HANDLE_INVALID && log_sub && !nus_req_pending && log_ble_pending()) {
@@ -793,6 +904,15 @@ void bt_task(void) {
         nordic_spp_service_server_request_can_send_now(&nus_req, log_con);
     }
     if (st == ST_OFF || con == HCI_CON_HANDLE_INVALID || gatt_busy) return;
+    if ((int32_t)(to_ms_since_boot(get_absolute_time()) - gatt_retry_at) < 0) return;  // pause after a failed query
+    if (st == ST_READY && fetch_ent == 0xFF && fetch_mask && (chars_found & 4)) {  // next truncated attribute
+        uint8_t a = 0;
+        while (!(fetch_mask & (1u << a))) a++;
+        fetch_mask &= (uint8_t)~(1u << a);
+        fetch_ent = AMS_ENT_TRACK;
+        fetch_attr = a;
+        fetch_step = 1;
+    }
     if (st == ST_READY) {
         if (!rc_subscribed && (chars_found & 1)) {  // once after connecting: subscribe to the list of available commands
             gatt_client_listen_for_characteristic_value_updates(&notif_rc, gatt_handler, con, &ch_remote);
@@ -930,11 +1050,21 @@ void bt_status(void) {
 }
 
 void bt_forget(void) {
-    // IPICO-202: the Classic link keys (A2DP) are in flash and survive a reboot: all of them go, not only the LE ones
+    // IPICO-202: the Classic link keys (A2DP) are in flash and survive a reboot: all of them go, not only the LE ones.
+    // IPICO-203: every link closes too (phone, Mac, new links, the sound link), not only the phone's LE link: a link
+    // that stays up keeps its old key in use. The phone and the Mac must also forget the board on their side.
     gap_delete_all_link_keys();
     for (int i = 0; i < le_device_db_max_count(); i++) le_device_db_remove(i);
-    if (con != HCI_CON_HANDLE_INVALID) gap_disconnect(con);
-    log_line("MARK BT pairing erased: all link keys (LE and Classic)");
+    phone_addr_ok = false;
+    forget_pending = true;
+    forget_at = to_ms_since_boot(get_absolute_time()) + FORGET_DELAY_MS;
+    log_line("MARK BT pairing erased: all link keys (LE and Classic); all links close in 1 s");
+}
+
+bool bt_phone_addr(uint8_t out[6]) {
+    if (!phone_addr_ok) return false;
+    memcpy(out, phone_addr, 6);
+    return true;
 }
 
 void bt_set_autoplay(bool on) { autoplay = on; }
