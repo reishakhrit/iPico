@@ -10,6 +10,7 @@
 #include "a2dp.h"
 #include "audio_out.h"
 #include "ams.h"
+#include "ancs.h"
 #include "car_order.h"
 #include "radio_wait.h"
 #include "ble/gatt-service/nordic_spp_service_server.h"
@@ -31,6 +32,11 @@ static const uint8_t uuid_update[16] = {0x2F, 0x7C, 0xAB, 0xCE, 0x80, 0x8D, 0x41
                                         0x9A, 0x0C, 0xBB, 0x92, 0xBA, 0x96, 0xC1, 0x02};
 static const uint8_t uuid_attr[16] = {0xC6, 0xB2, 0xF3, 0x8C, 0x23, 0xAB, 0x46, 0xD8,
                                       0xA6, 0xAB, 0xA3, 0xA8, 0x70, 0xBB, 0xD5, 0xD7};
+// ANCS (IPICO-196): service 7905F431-B5CE-4E99-A40F-4B1E122D00D0, Notification Source 9FBF120D-6301-42D9-8C58-25E699A21DBD
+static const uint8_t uuid_ancs_service[16] = {0x79, 0x05, 0xF4, 0x31, 0xB5, 0xCE, 0x4E, 0x99,
+                                              0xA4, 0x0F, 0x4B, 0x1E, 0x12, 0x2D, 0x00, 0xD0};
+static const uint8_t uuid_ancs_source[16] = {0x9F, 0xBF, 0x12, 0x0D, 0x63, 0x01, 0x42, 0xD9,
+                                             0x8C, 0x58, 0x25, 0xE6, 0x99, 0xA2, 0x1D, 0xBD};
 
 // Announcement: flags + request for the ANCS service (by it iOS shows the accessory in Settings → Bluetooth).
 // Scan reply: name + AMS request. 128-bit UUID — least significant byte first.
@@ -71,6 +77,9 @@ typedef enum {
     ST_OFF,
     ST_IDLE,           // no connection
     ST_W4_ENCRYPTION,  // a connection exists, waiting for encryption (pairing)
+    ST_ANCS_SERVICE, ST_W_ANCS_SERVICE,  // ANCS (IPICO-196), before AMS: optional, a failure goes on to AMS
+    ST_ANCS_CHARS, ST_W_ANCS_CHARS,
+    ST_ANCS_SUB, ST_W_ANCS_SUB,
     ST_SERVICE, ST_W_SERVICE,
     ST_CHARS, ST_W_CHARS,
     ST_SUB, ST_W_SUB,
@@ -129,6 +138,11 @@ static bool rc_subscribed;
 static int cmd_in_flight = -1;               // command written to the phone, response to the write not yet received
 static uint8_t chars_found;
 static gatt_client_notification_t notif_update;
+static gatt_client_service_t ancs_svc;                  // ANCS (IPICO-196): its service and Notification Source
+static gatt_client_characteristic_t ch_ancs_src;
+static gatt_client_notification_t notif_ancs;          // Notification Source values: separate listener, as notif_update
+static bool ancs_found, ancs_src_found;
+static ancs_calls_t calls;                             // phone calls on the phone now (IPICO-196)
 static btstack_packet_callback_registration_t hci_cb, sm_cb;
 
 // queue of actions performed from bt_task when the GATT client is free
@@ -357,7 +371,26 @@ static void apply(const ams_update_t *u) {
 // The next step of the connection to AMS (called from bt_task when GATT is free).
 static void step(void) {
     uint8_t err = 0;
+    const bt_state_t before = st;
     switch (st) {
+        case ST_ANCS_SERVICE:  // IPICO-196: the ANCS service, then its Notification Source, then the subscription
+            // a new connection starts with no ANCS handle: an old value must not match the notifications of AMS
+            memset(&ch_ancs_src, 0, sizeof ch_ancs_src);
+            ancs_found = false;
+            err = gatt_client_discover_primary_services_by_uuid128(gatt_handler, con, uuid_ancs_service);
+            st = ST_W_ANCS_SERVICE;
+            break;
+        case ST_ANCS_CHARS:
+            ancs_src_found = false;
+            err = gatt_client_discover_characteristics_for_service(gatt_handler, con, &ancs_svc);
+            st = ST_W_ANCS_CHARS;
+            break;
+        case ST_ANCS_SUB:
+            gatt_client_listen_for_characteristic_value_updates(&notif_ancs, gatt_handler, con, &ch_ancs_src);
+            err = gatt_client_write_client_characteristic_configuration(
+                gatt_handler, con, &ch_ancs_src, GATT_CLIENT_CHARACTERISTICS_CONFIGURATION_NOTIFICATION);
+            st = ST_W_ANCS_SUB;
+            break;
         case ST_SERVICE:
             service_found = false;
             err = gatt_client_discover_primary_services_by_uuid128(gatt_handler, con, uuid_ams);
@@ -393,7 +426,10 @@ static void step(void) {
         default:
             return;
     }
-    if (err) {
+    if (err && before >= ST_ANCS_SERVICE && before <= ST_ANCS_SUB) {
+        log_line("MARK BT ANCS subscription failed: GATT query error 0x%02X", err);
+        st = ST_SERVICE;  // ANCS is optional: the connection goes on to AMS
+    } else if (err) {
         log_line("MARK BT GATT query error 0x%02X in step %d", err, st);
         st = (bt_state_t)(st - 1);  // retry later
     } else {
@@ -412,6 +448,11 @@ static void gatt_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet,
     (void)size;
     switch (hci_event_packet_get_type(packet)) {
         case GATT_EVENT_SERVICE_QUERY_RESULT:
+            if (st == ST_W_ANCS_SERVICE) {
+                gatt_event_service_query_result_get_service(packet, &ancs_svc);
+                ancs_found = true;
+                break;
+            }
             gatt_event_service_query_result_get_service(packet, &svc);
             service_found = true;
             break;
@@ -421,10 +462,22 @@ static void gatt_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet,
             if (!memcmp(c.uuid128, uuid_remote, 16)) ch_remote = c, chars_found |= 1;
             else if (!memcmp(c.uuid128, uuid_update, 16)) ch_update = c, chars_found |= 2;
             else if (!memcmp(c.uuid128, uuid_attr, 16)) ch_attr = c, chars_found |= 4;
+            else if (!memcmp(c.uuid128, uuid_ancs_source, 16)) ch_ancs_src = c, ancs_src_found = true;
             break;
         }
         case GATT_EVENT_NOTIFICATION: {
             ams_update_t u;
+            if (ch_ancs_src.value_handle != 0 && gatt_event_notification_get_value_handle(packet) == ch_ancs_src.value_handle) {  // IPICO-196: a call or another notification
+                ancs_note_t note;
+                const uint8_t *v = gatt_event_notification_get_value(packet);
+                const uint16_t n = gatt_event_notification_get_value_length(packet);
+                if (ancs_parse(v, n, &note)) {
+                    ancs_calls_apply(&calls, &note);
+                    log_line("STAT ANCS %s flags=0x%02X category=%u (%s) uid=%lu", ancs_event_name(note.event), note.flags,
+                             note.category, ancs_category_name(note.category), (unsigned long)note.uid);
+                }
+                break;
+            }
             if (gatt_event_notification_get_value_handle(packet) == ch_remote.value_handle) {  // phone reports which commands are available now
                 const uint8_t *v = gatt_event_notification_get_value(packet);
                 uint16_t n = gatt_event_notification_get_value_length(packet);
@@ -459,6 +512,30 @@ static void gatt_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet,
             gatt_busy = false;
             uint8_t att = gatt_event_query_complete_get_att_status(packet);
             switch (st) {
+                case ST_W_ANCS_SERVICE:  // IPICO-196: ANCS is optional, a missing part ends it and the connection goes on to AMS
+                    if (!ancs_found) {
+                        log_line("MARK BT ANCS subscription failed: no ANCS service on iPhone");
+                        st = ST_SERVICE;
+                    } else {
+                        st = ST_ANCS_CHARS;
+                    }
+                    break;
+                case ST_W_ANCS_CHARS:
+                    if (!ancs_src_found) {
+                        log_line("MARK BT ANCS subscription failed: no Notification Source characteristic");
+                        st = ST_SERVICE;
+                    } else {
+                        st = ST_ANCS_SUB;
+                    }
+                    break;
+                case ST_W_ANCS_SUB:
+                    if (att) {
+                        log_line("MARK BT ANCS subscription failed: ATT status 0x%02X", att);
+                    } else {
+                        log_line("MARK BT ANCS subscribed to Notification Source");
+                    }
+                    st = ST_SERVICE;
+                    break;
                 case ST_W_SERVICE:
                     if (!service_found) {
                         log_line("MARK BT no AMS service on iPhone");
@@ -548,7 +625,7 @@ static void hci_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet, 
             if (hci_event_encryption_change_get_connection_handle(packet) != con) break;
             if (hci_event_encryption_change_get_encryption_enabled(packet) && st == ST_W4_ENCRYPTION) {
                 log_line("MARK BT encryption enabled, looking for AMS");
-                st = ST_SERVICE;
+                st = ST_ANCS_SERVICE;  // ANCS first (IPICO-196), then AMS
             }
             break;
         case HCI_EVENT_DISCONNECTION_COMPLETE: {
@@ -569,6 +646,8 @@ static void hci_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet, 
                 cmd_in_flight = -1;
                 order_apply_reset();  // the order and its queue end with the link: their final ACKs go out (IPICO-191)
                 rw_clear(&radio_wait);
+                ancs_calls_reset(&calls);  // the calls of this phone are gone with the link (IPICO-196)
+                memset(&ch_ancs_src, 0, sizeof ch_ancs_src);  // and so is its Notification Source handle
             } else if (h == log_con) {
                 log_line("MARK BT Mac disconnected (cause 0x%02X)", why);
                 log_con = HCI_CON_HANDLE_INVALID;
@@ -722,6 +801,12 @@ void bt_task(void) {
                 rc_subscribed = true;
                 log_line("MARK BT AMS subscription to the list of available commands");
             }
+        } else if (pending_cmd >= 0 && (chars_found & 1) && ancs_call_active(&calls)) {
+            // IPICO-196: a phone call runs (ANCS): the command is not written to the phone, so the music does not play into the call.
+            // A volume command counts as refused (the ramp stops); a car order command ends by its own 6 s timeout.
+            log_line("STAT ANCS call active: command %d (%s) not sent", pending_cmd, ams_cmd_name((uint8_t)pending_cmd));
+            if (pending_cmd == VR_CMD_VOLUP || pending_cmd == VR_CMD_VOLDOWN) vr_feed(VR_EV_ACK, 1);
+            pending_cmd = -1;
         } else if (pending_cmd >= 0 && (chars_found & 1)) {
             // BTstack remembers the data pointer and can send later (radio is busy): the buffer must live after leaving the function.
             // (Previously, there was a local variable here: phone could get a junk byte instead of a command code.)

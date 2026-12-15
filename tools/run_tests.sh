@@ -17,6 +17,7 @@ TESTS=(
   "test_ext|iap.c ext.c"
   "test_car_order|car_order.c ams.c"
   "test_car_order_unsent|car_order.c ams.c"
+  "test_ancs|ancs.c"
   "test_audio_ring|audio_ring.c"
   "test_ring_saturation|audio_ring.c"
   "test_gain|gain.c"
