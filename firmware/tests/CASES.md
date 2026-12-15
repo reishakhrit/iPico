@@ -67,3 +67,11 @@ Host tests (`tests/test_ancs.c`, run by `tools/run_tests.sh`) cover the call tab
 | 12 | Car order (Next or Previous) while a call is active: not written; the order ends by its own 6 s timeout (IPICO-197 path), the radio gets its final ACK | bench or car: track command during a call; quote `STAT ANCS call active` and the `MARK EXT` lines |
 | 13 | ANCS Notification Source events and the AMS notifications run on the same connection; the AMS updates are not blocked by the call table (title and playback lines keep coming during a call) | bench: quote `STAT ams playback` and `MARK BT AMS` lines during a call |
 | 14 | Desk check of the events the phone sends (ringing, answered, hold, resume, ended, a call already running before the board connects) with the owner's iPhone: `STAT ANCS` lines with event, flags, category and UID for each step; the category 12 and the PreExisting flag are the open points of the research (IPICO-196 comment 10304) | owner's phone, no car: start and end a call, hold it; quote the `STAT ANCS` lines in order |
+
+## C3. Forget the device (IPICO-202): all link keys
+
+Debug command `bt forget`, not part of the final scenario. The host tests do not reach `bt.c`; the check is on the bench.
+
+| # | Scenario | Expected | Who should check |
+|---|----------|----------|------------------|
+| 1 | Pair the box with the phone, A2DP plays; `bt forget` on the console; "Forget the device" on the phone; reboot the box; the phone reconnects | one line `MARK BT pairing erased: all link keys (LE and Classic)`; the box does not play A2DP with the old key; a new pairing is needed (the phone shows the pairing request) | bench: quote the `MARK BT pairing erased` line and the pairing/A2DP lines after the reboot |

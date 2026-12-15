@@ -930,9 +930,11 @@ void bt_status(void) {
 }
 
 void bt_forget(void) {
+    // IPICO-202: the Classic link keys (A2DP) are in flash and survive a reboot: all of them go, not only the LE ones
+    gap_delete_all_link_keys();
     for (int i = 0; i < le_device_db_max_count(); i++) le_device_db_remove(i);
     if (con != HCI_CON_HANDLE_INVALID) gap_disconnect(con);
-    log_line("MARK BT pairing erased");
+    log_line("MARK BT pairing erased: all link keys (LE and Classic)");
 }
 
 void bt_set_autoplay(bool on) { autoplay = on; }
