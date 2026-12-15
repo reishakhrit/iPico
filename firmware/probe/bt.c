@@ -11,6 +11,7 @@
 #include "audio_out.h"
 #include "ams.h"
 #include "car_order.h"
+#include "radio_wait.h"
 #include "ble/gatt-service/nordic_spp_service_server.h"
 #include "btstack.h"
 #include "ext.h"
@@ -183,10 +184,8 @@ static uint32_t pb_time_last;      // when it was reported (ms since boot)
 static bool pb_playing;            // the phone reported playing
 // Car order module (IPICO-191): the radio's commands become AMS commands one at a time; see car_order.h.
 static car_order_t order;
-// Radio Toggle, Play and Pause that arrive while an order runs wait here, in arrival order (IPICO-191).
-#define RADIO_WAIT_MAX 4u
-static uint8_t radio_wait[RADIO_WAIT_MAX];
-static uint8_t radio_wait_n;
+// Radio Toggle, Play and Pause that arrive while an order runs wait here, in arrival order (IPICO-191); the rules are in radio_wait.h.
+static radio_wait_t radio_wait;
 static uint32_t stream_change_ms;   // time of the phone's last A2DP stream change (IPICO-190)
 static bool stream_change_seen;
 
@@ -268,24 +267,22 @@ static void order_apply_reset(void) {
 
 // Radio Toggle, Play and Pause: sent now when no order runs and nothing waits, otherwise kept in arrival order (IPICO-191).
 static void radio_media_cmd(uint8_t cmd) {
-    if (!co_busy(&order) && co_queue_len(&order) == 0 && radio_wait_n == 0) {
+    switch (rw_add(&radio_wait, cmd, co_busy(&order), co_queue_len(&order))) {
+    case RW_SEND_NOW:
         bt_send_command(cmd);
-        return;
-    }
-    if (radio_wait_n >= RADIO_WAIT_MAX) {
+        break;
+    case RW_DROPPED:
         log_line("MARK EXT radio command dropped: the wait of %u is full", (unsigned)RADIO_WAIT_MAX);
-        return;
+        break;
+    default:  // RW_WAITING
+        break;
     }
-    radio_wait[radio_wait_n++] = cmd;
 }
 
 // Sends the next waiting radio command when the order module is idle and the link has no command pending.
 static void radio_wait_flush(void) {
-    if (!radio_wait_n || co_busy(&order) || co_queue_len(&order) > 0 || pending_cmd >= 0 || cmd_in_flight >= 0) return;
-    const uint8_t cmd = radio_wait[0];
-    for (uint8_t i = 1; i < radio_wait_n; i++) radio_wait[i - 1] = radio_wait[i];
-    radio_wait_n--;
-    bt_send_command(cmd);
+    if (!rw_can_flush(&radio_wait, co_busy(&order), co_queue_len(&order), pending_cmd >= 0 || cmd_in_flight >= 0)) return;
+    bt_send_command(rw_pop(&radio_wait));
 }
 
 // Called from bt_task: the order's 6 s title wait and the waiting radio commands (IPICO-191).
@@ -571,7 +568,7 @@ static void hci_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet, 
                 order_cmd_waiting = false;  // the order module restarts its generations (co_reset): nothing of it waits
                 cmd_in_flight = -1;
                 order_apply_reset();  // the order and its queue end with the link: their final ACKs go out (IPICO-191)
-                radio_wait_n = 0;
+                rw_clear(&radio_wait);
             } else if (h == log_con) {
                 log_line("MARK BT Mac disconnected (cause 0x%02X)", why);
                 log_con = HCI_CON_HANDLE_INVALID;
