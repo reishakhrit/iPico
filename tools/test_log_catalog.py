@@ -2,9 +2,9 @@
 """Test for tools/log_catalog.py and the expected levels of the firmware log lines (IPICO-165).
 
 Checks, on the project tree:
-  - the TSV written by log_catalog.py --tsv: header file, line, call, level, rule, text; 304 rows; levels 0..2;
+  - the TSV written by log_catalog.py --tsv: header file, line, call, level, rule, text; 311 rows; levels 0..2;
     the default-deny rows (no rule of loglevel.c matches) are exactly the ten in EXPECTED_DEFAULT;
-  - log_catalog.py --formats: 304 rows for 295 call sites, four columns (file, line, call, format);
+  - log_catalog.py --formats: 311 rows for 302 call sites, four columns (file, line, call, format);
   - firmware/probe/tests/log_catalog_expected.tsv (the expected table, reviewed by hand):
       * every call site has at least one row, and the format column equals the --formats string of the site;
       * every row with a fixed level gets that level from loglevel_of() on its example text (the rules of
@@ -28,8 +28,8 @@ EXPECTED = os.path.join(PROBE, "tests", "log_catalog_expected.tsv")
 
 HEADER = ["file", "line", "call", "level", "rule", "text"]
 EXPECTED_HEADER = ["file", "line", "call", "format", "example", "level", "note"]
-ROWS_ON_MASTER = 304  # rows: 295 call sites (IPICO-191 car order: MARK EXT lines for the ignored back select, the full order queue and the full radio wait), nine of them with two branches (a conditional format)
-CALL_SITES = 295
+ROWS_ON_MASTER = 311  # rows: 302 call sites (IPICO-191 car order: MARK EXT lines for the ignored back select, the full order queue and the full radio wait; IPICO-196 ANCS: subscription and call lines), nine of them with two branches (a conditional format)
+CALL_SITES = 302
 EXPECTED_DEFAULT = set()  # IPICO-187: no line is default-deny any more (was ten: rec.c, console.c, a2dp.c, bt.c)
 EXPECTED_DYNAMIC = 4  # the five log_line("%s") sites minus audio_out.c:99 (anomaly line, fixed example)
 

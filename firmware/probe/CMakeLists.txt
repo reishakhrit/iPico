@@ -45,6 +45,7 @@ set(PROBE_SOURCES
     vol_ramp.c
     car_order.c
     radio_wait.c
+    ancs.c
     abs_volume.c
 )
 
