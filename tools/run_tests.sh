@@ -27,6 +27,7 @@ TESTS=(
   "test_logline|logline.c"
   "test_anomaly|anomaly.c loglevel.c"
   "test_log|log.c loglevel.c logline.c|-I $P/tests/stubs"
+  "test_acl_size|"
 )
 fail=0
 for t in $TESTS; do
@@ -69,5 +70,22 @@ if python3 -I tools/test_log_catalog.py > $OUT/test_log_catalog.log 2>&1; then
   echo "OK    test_log_catalog ($(grep -c . $OUT/test_log_catalog.log) output lines)"
 else
   echo "FAIL  test_log_catalog"; head -20 $OUT/test_log_catalog.log; fail=1
+fi
+# AAC decoder (IPICO-193): the port against the reference ffmpeg (IPICO-75) and init/decode/close cycles under ASan (IPICO-82).
+# Needs afconvert and ffmpeg (Mac tools). CI runs on Linux: without them the block is skipped, and the output says so.
+if command -v afconvert > /dev/null 2>&1 && command -v ffmpeg > /dev/null 2>&1; then
+  if zsh $P/aac/test_host.sh > $OUT/test_aac_host.log 2>&1; then
+    echo "OK    test_aac_host ($(grep -c . $OUT/test_aac_host.log) output lines)"
+  else
+    echo "FAIL  test_aac_host"; tail -5 $OUT/test_aac_host.log; fail=1
+  fi
+  # test_cycles.sh exits with the status of head, so the pass is read from its output line.
+  if zsh $PWD/$P/aac/test_cycles.sh $PWD/$P/aac/aac_shim.c 40 > $OUT/test_aac_cycles.log 2>&1 && grep -q "no memory errors" $OUT/test_aac_cycles.log; then
+    echo "OK    test_aac_cycles ($(grep -c . $OUT/test_aac_cycles.log) output lines)"
+  else
+    echo "FAIL  test_aac_cycles"; head -8 $OUT/test_aac_cycles.log; fail=1
+  fi
+else
+  echo "SKIP  test_aac_host, test_aac_cycles: afconvert or ffmpeg not found (Mac tools; CI runs on Linux, not checked there)"
 fi
 exit $fail
