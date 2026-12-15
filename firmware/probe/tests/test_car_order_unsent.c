@@ -99,6 +99,38 @@ int main(void) {
     o = co_tick(&s, 1000, 60000);
     CHECK(o.unsent_gen == 0 && !co_busy(&s), "idle tick: unsent_gen %u (want 0)", o.unsent_gen);
 
+    // 7. Chained order (IPICO-193): select 2 from C 4 is two Previous commands. The first is written and acknowledged; the
+    //    second is planned at the ACK (1200 ms) with its own generation and is never written. The timeout must report the
+    //    second generation, not the first.
+    setup4(&s);
+    o = co_radio(&s, CO_RADIO_SELECT, 2, 1000, 1000);
+    CHECK(o.send == CO_CMD_PREV, "chain: select 2 from 4 sends a Previous, got %d", (int)o.send);
+    const uint32_t gC1 = co_inflight_gen(&s);
+    co_written(&s, gC1, 1000);
+    o = co_att_ack_gen(&s, true, gC1, 1000, 1200);
+    CHECK(o.send == CO_CMD_PREV, "chain: the ACK of the first command sends the second Previous, got %d", (int)o.send);
+    const uint32_t gC2 = co_inflight_gen(&s);
+    CHECK(gC2 != 0 && gC2 != gC1, "chain: the second command has its own gen (%u, first %u)", gC2, gC1);
+    // A stale write of the first generation does not mark the second as written (co_written checks the generation).
+    co_written(&s, gC1, 1300);
+    o = co_tick(&s, 1000, 7199);  // 5999 ms after the second command was planned
+    CHECK(o.unsent_gen == 0 && co_busy(&s), "chain 5999 ms: unsent_gen %u (want 0), busy %d", o.unsent_gen, co_busy(&s));
+    o = co_tick(&s, 1000, 7200);  // 6000 ms: the second command was never written
+    CHECK(o.unsent_gen == gC2, "chain unsent: unsent_gen %u, want the second generation %u (first %u)", o.unsent_gen, gC2, gC1);
+    CHECK(!co_busy(&s), "chain unsent: the order is over (busy %d)", co_busy(&s));
+
+    // 8. Chained order, second command written: no unsent report at the timeout (the phone got it).
+    setup4(&s);
+    co_radio(&s, CO_RADIO_SELECT, 2, 1000, 1000);
+    const uint32_t gD1 = co_inflight_gen(&s);
+    co_written(&s, gD1, 1000);
+    co_att_ack_gen(&s, true, gD1, 1000, 1200);
+    const uint32_t gD2 = co_inflight_gen(&s);
+    co_written(&s, gD2, 1300);
+    o = co_tick(&s, 1000, 8300);  // 6000 ms after the second write
+    CHECK(o.unsent_gen == 0, "chain written: unsent_gen %u, want 0 (the second command was written)", o.unsent_gen);
+    CHECK(!co_busy(&s), "chain written: the order failed or ended (busy %d)", co_busy(&s));
+
     if (!failures) printf("OK: all car_order unsent tests passed\n");
     return failures ? 1 : 0;
 }
