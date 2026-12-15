@@ -8,19 +8,19 @@ The firmware image also contains, or is built with, the third-party components l
 
 | Component | What it is used for | Where it is in this repository | License |
 |---|---|---|---|
-| Raspberry Pi Pico SDK | Build system, board support and libraries | Not vendored. `firmware/hello/pico_sdk_import.cmake` and `firmware/probe/pico_sdk_import.cmake` are copies of the SDK file | BSD 3-Clause |
+| Raspberry Pi Pico SDK | Build system, board support and libraries | Not vendored. `firmware/pico_sdk_import.cmake` is a copy of the SDK file | BSD 3-Clause |
 | TinyUSB | USB device stack (part of the Pico SDK) | Not vendored; comes with the Pico SDK | MIT |
 | BTstack | Bluetooth stack (`pico_btstack_*` targets) | Not vendored; comes with the Pico SDK | BlueKitchen license with a non-commercial clause, plus a Raspberry Pi licence for Pico W and Pico 2 W hardware |
 | CYW43 driver | Driver for the wireless chip of Pico W and Pico 2 W | Not vendored; comes with the Pico SDK | BSD-like license with a non-commercial clause, plus a Raspberry Pi licence (`LICENSE.RP`) |
 | CYW43 Bluetooth firmware | Firmware image loaded into the wireless chip | Not vendored; `cyw43_btfw_43439.h` in the Pico SDK | The firmware directory of the Pico SDK has no licence file; the driver licence files next to it do not mention the firmware image |
-| FFmpeg 9.1, AAC decoder | AAC-LC decoding (fixed-point build) | `firmware/probe/aac/ffmpeg/` (copy of FFmpeg source, some files modified) | LGPL-2.1 or later |
+| FFmpeg 9.1, AAC decoder | AAC-LC decoding (fixed-point build) | `firmware/aac/ffmpeg/` (copy of FFmpeg source, some files modified) | LGPL-2.1 or later |
 | Bluedroid SBC decoder | Part of BTstack (`pico_btstack_sbc_decoder`) | Not vendored; `lib/btstack/3rd-party/bluedroid` in the Pico SDK | Apache-2.0 |
 | micro-ecc | Part of BTstack (`pico_btstack_base`) | Not vendored; `lib/btstack/3rd-party/micro-ecc` in the Pico SDK | BSD 2-Clause |
 | yxml | Part of BTstack (`pico_btstack_base`) | Not vendored; `lib/btstack/3rd-party/yxml` in the Pico SDK | MIT |
 | md5 | Part of BTstack (`pico_btstack_base`) | Not vendored; `lib/btstack/3rd-party/md5` in the Pico SDK | Public domain with BSD-style conditions (as stated in its header) |
 | Rijndael | Part of BTstack (`pico_btstack_base`) | Not vendored; `lib/btstack/3rd-party/rijndael` in the Pico SDK | Public domain (as stated in its header) |
 | SEGGER RTT printf | Part of BTstack (`pico_btstack_base`); present in the firmware image (linker map) | Not vendored; `lib/btstack/3rd-party/segger-rtt` in the Pico SDK | SEGGER license (text below) |
-| ipod-gadget, ipod (Andrew Onyshchuk), espod (Martin ROGER) | Values and behaviour carried over into the iAP and USB code (no copied code lines of substance found; see the section below) | Referenced in comments of `firmware/probe/iap.h`, `iap.c`, `ipod_usb.c`, `usb_descriptors.c`, `ext.h` | MIT |
+| ipod-gadget, ipod (Andrew Onyshchuk), espod (Martin ROGER) | Values and behaviour carried over into the iAP and USB code (no copied code lines of substance found; see the section below) | Referenced in comments of `firmware/iap.h`, `iap.c`, `ipod_usb.c`, `usb_descriptors.c`, `ext.h` | MIT |
 
 ## Raspberry Pi hardware terms (BTstack and CYW43)
 
@@ -33,7 +33,7 @@ The firmware uses BTstack and the CYW43 driver. Their Raspberry Pi licence files
 
 Copyright 2020 (c) 2020 Raspberry Pi (Trading) Ltd.
 
-Repository: the SDK is not vendored. The two `pico_sdk_import.cmake` files in `firmware/` are copies of the SDK file and carry this notice.
+Repository: the SDK is not vendored. The `pico_sdk_import.cmake` file in `firmware/` is a copy of the SDK file and carries this notice.
 
 Full text (from `LICENSE.TXT` of the Pico SDK):
 
@@ -94,7 +94,7 @@ THE SOFTWARE.
 
 ## BTstack (BlueKitchen license, with Raspberry Pi terms)
 
-Repository: not vendored; the BTstack sources are part of the Pico SDK (`lib/btstack`, `src/rp2_common/pico_btstack`), used through the `pico_btstack_*` targets in `firmware/probe/CMakeLists.txt`.
+Repository: not vendored; the BTstack sources are part of the Pico SDK (`lib/btstack`, `src/rp2_common/pico_btstack`), used through the `pico_btstack_*` targets in `firmware/CMakeLists.txt`.
 
 Full text of the BTstack license (from `lib/btstack/LICENSE` of the Pico SDK):
 
@@ -178,7 +178,7 @@ OUT OF THE USE OF BTSTACK, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ## CYW43 driver (BSD-like license, with Raspberry Pi terms)
 
-Repository: not vendored; the driver is part of the Pico SDK (`lib/cyw43-driver`), used through `pico_cyw43_arch_poll` and `pico_btstack_cyw43` in `firmware/probe/CMakeLists.txt`.
+Repository: not vendored; the driver is part of the Pico SDK (`lib/cyw43-driver`), used through `pico_cyw43_arch_poll` and `pico_btstack_cyw43` in `firmware/CMakeLists.txt`.
 
 Full text of the driver license (from `lib/cyw43-driver/LICENSE` of the Pico SDK):
 
@@ -259,20 +259,20 @@ Repository: not vendored; `cyw43_btfw_43439.h` is in the Pico SDK (`lib/cyw43-dr
 
 What is used: the integer (fixed-point) AAC-LC decoder and the FFmpeg helper files it needs, from FFmpeg 9.1. The list of files is produced by `tools/aac_extract.py`.
 
-Repository: the copied and modified FFmpeg files are in `firmware/probe/aac/ffmpeg/`. The license texts are in the same folder: `COPYING.LGPLv2.1` (LGPL 2.1) and `LICENSE.md` (FFmpeg license notice). The FFmpeg notice in `LICENSE.md` says that the GPL applies only to optional parts that are not used here (`--enable-gpl`).
+Repository: the copied and modified FFmpeg files are in `firmware/aac/ffmpeg/`. The license texts are in the same folder: `COPYING.LGPLv2.1` (LGPL 2.1) and `LICENSE.md` (FFmpeg license notice). The FFmpeg notice in `LICENSE.md` says that the GPL applies only to optional parts that are not used here (`--enable-gpl`).
 
 Modifications: some files are modified by `tools/aac_extract.py`. Each modified file carries a notice of the change at its top (LGPL-2.1 section 2a); the script adds these notices.
 
-Corresponding source: the unmodified FFmpeg 9.1 source is the official archive `ffmpeg-9.1.tar.xz`, from the URL given in `docs/aac.md`. The modified files are the ones in `firmware/probe/aac/ffmpeg/`.
+Corresponding source: the unmodified FFmpeg 9.1 source is the official archive `ffmpeg-9.1.tar.xz`, from the URL given in `docs/aac.md`. The modified files are the ones in `firmware/aac/ffmpeg/`.
 
 How to rebuild the FFmpeg copy and the firmware:
 
 1. Put `ffmpeg-9.1.tar.xz` into `third_party/ffmpeg-9.1/` (this folder is in `.gitignore`).
 2. Extract it there: `tar -xf third_party/ffmpeg-9.1/ffmpeg-9.1.tar.xz -C third_party/ffmpeg-9.1`. The archive's top folder is `ffmpeg-9.1/`, so the sources end up in `third_party/ffmpeg-9.1/ffmpeg-9.1/`.
-3. From the repository root, run `python3 tools/aac_extract.py`. It recreates `firmware/probe/aac/ffmpeg/` from those sources and applies the modifications.
-4. Build the firmware as described in the README (`source env.sh`, then CMake in `firmware/probe`).
+3. From the repository root, run `python3 tools/aac_extract.py`. It recreates `firmware/aac/ffmpeg/` from those sources and applies the modifications.
+4. Build the firmware as described in the README (`source env.sh`, then CMake in `firmware`).
 
-The LGPL 2.1 allows relinking with a modified version of the library: the firmware is built from the static library `ffaac` (in `firmware/probe/CMakeLists.txt`), and the build steps above rebuild it from the repository sources.
+The LGPL 2.1 allows relinking with a modified version of the library: the firmware is built from the static library `ffaac` (in `firmware/CMakeLists.txt`), and the build steps above rebuild it from the repository sources.
 
 ## Upstream projects whose values and behaviour are carried over (MIT)
 
@@ -281,7 +281,7 @@ The firmware carries over values and behaviour from the three MIT-licensed proje
 ### oandrew/ipod-gadget
 
 - Copyright (c) 2017 Andrew Onyshchuk
-- Where used: `firmware/probe/iap.h` (lines 2-3), `firmware/probe/iap.c` (line 3), `firmware/probe/ipod_usb.c` (lines 3-4), `firmware/probe/usb_descriptors.c` (lines 2-4). Values (USB identifiers, HID report descriptor) and the GET_REPORT and vendor-request behaviour.
+- Where used: `firmware/iap.h` (lines 2-3), `firmware/iap.c` (line 3), `firmware/ipod_usb.c` (lines 3-4), `firmware/usb_descriptors.c` (lines 2-4). Values (USB identifiers, HID report descriptor) and the GET_REPORT and vendor-request behaviour.
 - Full text (from the upstream `LICENSE`):
 
 ```text
@@ -311,7 +311,7 @@ SOFTWARE.
 ### oandrew/ipod
 
 - Copyright (c) 2021 Andrew Onyshchuk
-- Where used: named in `docs/iap-interface.md` (lines 1-8, as the source of the iAP packet format and command numbers) and in `firmware/probe/iap.h` (line 3) and `firmware/probe/iap.c` (line 3) as the iAP reference.
+- Where used: named in `docs/iap-interface.md` (lines 1-8, as the source of the iAP packet format and command numbers) and in `firmware/iap.h` (line 3) and `firmware/iap.c` (line 3) as the iAP reference.
 - Full text (from the upstream `LICENSE`):
 
 ```text
@@ -341,7 +341,7 @@ SOFTWARE.
 ### martinroger/espod
 
 - Copyright (c) 2025 Martin ROGER
-- Where used: `firmware/probe/ext.h` (line 3) names it for the response formats; `firmware/probe/ext.c` (lines 11 and 27) refer to its behaviour.
+- Where used: `firmware/ext.h` (line 3) names it for the response formats; `firmware/ext.c` (lines 11 and 27) refer to its behaviour.
 - Full text (from the upstream `LICENSE`):
 
 ```text
@@ -370,7 +370,7 @@ SOFTWARE.
 
 ## BTstack third-party sources
 
-BTstack (the Bluetooth stack in the Pico SDK) includes the third-party sources below. The list and their licenses are in the upstream file `3rd-party/README.md` of the SDK. The firmware links them through `pico_btstack_base`, which is a dependency of `pico_btstack_ble` and `pico_btstack_classic` (`src/rp2_common/pico_btstack/CMakeLists.txt`, lines 104 and 177), and `firmware/probe/CMakeLists.txt` line 84 links those targets. Checked in the linker map of a build of the current sources (2026-12-06): the Bluedroid SBC decoder (14 objects; the SBC encoder is not present), micro-ecc, yxml, md5, rijndael and SEGGER RTT (`SEGGER_RTT.c` and `SEGGER_RTT_printf.c`) are present in the firmware image.
+BTstack (the Bluetooth stack in the Pico SDK) includes the third-party sources below. The list and their licenses are in the upstream file `3rd-party/README.md` of the SDK. The firmware links them through `pico_btstack_base`, which is a dependency of `pico_btstack_ble` and `pico_btstack_classic` (`src/rp2_common/pico_btstack/CMakeLists.txt`, lines 104 and 177), and `firmware/CMakeLists.txt` line 84 links those targets. Checked in the linker map of a build of the current sources (2026-12-06): the Bluedroid SBC decoder (14 objects; the SBC encoder is not present), micro-ecc, yxml, md5, rijndael and SEGGER RTT (`SEGGER_RTT.c` and `SEGGER_RTT_printf.c`) are present in the firmware image.
 
 ### Bluedroid SBC decoder (Apache-2.0)
 
@@ -709,7 +709,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ### SEGGER RTT
 
-- Where used: `3rd-party/segger-rtt/SEGGER_RTT_printf.c` is listed in `pico_btstack_base` (`CMakeLists.txt` line 32). `SEGGER_RTT.c` is added unless the RTT stdio option `PICO_STDIO_RTT` is enabled (lines 66-67); `firmware/probe/CMakeLists.txt` does not enable it, so both files are compiled in. The linker map of a build of the current sources shows `SEGGER_RTT.c` and `SEGGER_RTT_printf.c` present in the firmware image.
+- Where used: `3rd-party/segger-rtt/SEGGER_RTT_printf.c` is listed in `pico_btstack_base` (`CMakeLists.txt` line 32). `SEGGER_RTT.c` is added unless the RTT stdio option `PICO_STDIO_RTT` is enabled (lines 66-67); `firmware/CMakeLists.txt` does not enable it, so both files are compiled in. The linker map of a build of the current sources shows `SEGGER_RTT.c` and `SEGGER_RTT_printf.c` present in the firmware image.
 - Full text (from `3rd-party/segger-rtt/License.txt`):
 
 ```text

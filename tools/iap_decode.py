@@ -3,7 +3,7 @@
 
 Trace lines:  \"<us> < 09 00 55 ...\"  — HID report from the radio (SET_REPORT)
                 \"<us> > 01 00 55 ...\"  — HID report from the radio probe (endpoint 0x83)
-                \"<us> { FF 55 ...\"     — serial iAP bytes from the radio (probe_pl2303)
+                \"<us> { FF 55 ...\"     — serial iAP bytes from the radio (pl2303 mode)
                 \"<us> } FF 55 ...\"     — serial iAP bytes from the radio probe
 The other lines (USB ..., MARK ..., iap< ...) are printed as is, with a mark.
 

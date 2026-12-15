@@ -102,7 +102,7 @@ def main(argv):
         while True:
             # commands from the car
             chunk = log.read() or ""
-            if "==== iPod probe" in chunk or "MARK CTRL ext_on" in chunk:
+            if "==== iPico" in chunk or "MARK CTRL ext_on" in chunk:
                 last.clear()  # Pico rebooted or the car re-entered the mode — send everything again
             for m in TRACK_RE.finditer(chunk):
                 n = int(m.group(1))  # car chose track N (next/prev buttons send N±1)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check of the “Y-cable” mode (probe_pl2303) on the bench: sends to the serial port
+"""Check of the “Y-cable” mode (the pl2303 USB mode of ipico) on the bench: sends to the serial port
 RequestiPodName (FF 55 02 00 07 F7) and prints the answer in hex.
 
 Use: python3 tools/serial_iap_ping.py /dev/cu.usbserial-XXXX

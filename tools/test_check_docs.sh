@@ -4,10 +4,10 @@
 #   bash tools/test_check_docs.sh                     # all checks; the name check is skipped without a glossary
 #   bash tools/test_check_docs.sh /path/glossary.txt  # also the forbidden names: one per line, kept outside the repository
 #
-# Checks, for every tracked *.md file (third-party licence texts in firmware/probe/aac/ffmpeg are not ours to change):
+# Checks, for every tracked *.md file (third-party licence texts in firmware/aac/ffmpeg are not ours to change):
 #   (a) every relative link target exists (anchors, http(s) and mailto links are not followed);
 #   (b) no "rc2" or "RC2" anywhere (the history has no release candidate 2);
-#   (c) the user files (README.md, release/README.md, hardware/README.md, firmware/probe/README.md) do not describe
+#   (c) the user files (README.md, release/README.md, hardware/README.md, firmware/README.md) do not describe
 #       flashing over Bluetooth (bootsel over BLE, blelog bootsel) and do not mention Android;
 #   (d) no personal data patterns: e-mail addresses (the vendor licence contacts below are allowed), MAC-address-like
 #       strings, VIN-like strings, "Israel";
@@ -26,8 +26,8 @@ import os, re, subprocess, sys
 
 root, glossary = sys.argv[1], sys.argv[2]
 files = subprocess.run(["git", "ls-files", "*.md"], cwd=root, capture_output=True, text=True).stdout.split()
-files = [f for f in files if not f.startswith("firmware/probe/aac/ffmpeg/")]
-user_files = ["README.md", "release/README.md", "hardware/README.md", "firmware/probe/README.md"]
+files = [f for f in files if not f.startswith("firmware/aac/ffmpeg/")]
+user_files = ["README.md", "release/README.md", "hardware/README.md", "firmware/README.md"]
 # vendor licence contacts (public addresses of the licensors, not personal data)
 allowed_emails = {"contact@bluekitchen-gmbh.com", "contact@georgerobotics.com.au"}
 

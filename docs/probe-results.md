@@ -1,6 +1,6 @@
 # Probe in the car: results (trip of 23.11.2026)
 
-Car: MINI Countryman R60 (2012), the stock head unit ("Boost"), the head unit's USB socket. Probe: Raspberry Pi Pico 2 W (RP2350, USB Full Speed only), firmware `firmware/probe/` (VID 05AC, PID 1297 "iPhone 4", configuration 2 "iPod USB Interface" = UAC1 + HID iAP, modeled on [ipod-gadget](https://github.com/oandrew/ipod-gadget)). Log: UART0 → CH343 → Mac (picocom), the Mac on battery power. Logs and notes are in `logs/2026-11-23-car-*` (not in git).
+Car: MINI Countryman R60 (2012), the stock head unit ("Boost"), the head unit's USB socket. Probe: Raspberry Pi Pico 2 W (RP2350, USB Full Speed only), firmware `firmware/` (VID 05AC, PID 1297 "iPhone 4", configuration 2 "iPod USB Interface" = UAC1 + HID iAP, modeled on [ipod-gadget](https://github.com/oandrew/ipod-gadget)). Log: UART0 → CH343 → Mac (picocom), the Mac on battery power. Logs and notes are in `logs/2026-11-23-car-*` (not in git).
 
 ## What the head unit does over USB (the same in all runs)
 
@@ -36,10 +36,10 @@ The owner previously received this same message with real iPhone 13 (Lightning) 
 
 | # | What was changed | Log. | Display. |
 |---|---|---|---|
-| 1 | `probe_silent`, listen only, ~11 min | configuration 2, packets 0 | unsupported |
+| 1 | the listen-only build, listen only, ~11 min | configuration 2, packets 0 | unsupported |
 | 2 | AUX: cable inserted / removed / live sound from the iPhone via a third-party adapter | unchanged | unsupported |
 | 3 | "Cold start" (ignition off/on) | The Pico was not restarted and there was no bus reset: the head unit's USB was not de-energized, so the experiment was not a real cold start. | unsupported |
-| 4 | `probe_ident`: the probe itself sends General 0x00 RequestIdentify (10 times) | the head unit takes all reports and does not respond | unsupported |
+| 4 | the identify build: the probe itself sends General 0x00 RequestIdentify (10 times) | the head unit takes all reports and does not respond | unsupported |
 | 5 | Serial number (40 hex characters) | the head unit reads string 5, packets 0 | unsupported |
 | 6 | PID 1261 (iPod Classic) + serial number | packets 0 | unsupported |
 | 7 | HID report descriptor "HS" (208 bytes) + serial number | the head unit reads 208 bytes, packets 0 | unsupported |
@@ -68,7 +68,7 @@ The search was conducted by agents: issues ipod-gadget/ipod, documents BMW/MINI,
 - [retelling, plausible] Inside the standard Y-cable is a bridge **Prolific PL-2303**; the head unit sees a serial port and talks to the iPod over serial iAP via the 30-pin connector, and the sound goes through AUX as an analog signal. [1addicts, 2013](https://1addicts.com/forums/showthread.php?t=759885)
 - [fact, ours] The Yatour CBT300-**BMW** is exactly a PL2303 `067b:2303` (USB 1.1, bcdDevice 0x0300), and with it the head unit wrote not "cable not supported" but "Insert USB" — so it accepted the "cable" (`docs/yatour-cbt300.md`).
 - [conclusion] The head unit does not serve an Apple device connected directly over USB at all — hence "cable not supported" without a single iAP packet, the same for the probe and for real iPhone 13/17. **Pico must present itself as a PL2303 bridge and talk like an iPod over serial iAP.** Full Speed is suitable for this (PL2303 has the same speed).
-- Done: the `probe_pl2303` firmware (see below). Unknown: the exact VID/PID/strings of the stock cable (we take them from Yatour), the port speed, and who starts the conversation; the log will show it.
+- Done: the PL2303 firmware build (see below; removed from the repository in IPICO-201, the PL2303 mode is in `ipico`). Unknown: the exact VID/PID/strings of the stock cable (we take them from Yatour), the port speed, and who starts the conversation; the log will show it.
 
 ### 2. USB High Speed (for direct Apple device connection; for our car probably not important)
 - [fact] ipod-gadget worked on High Speed from 2017 until March 2025 (`731a471`: `.max_speed = USB_SPEED_HIGH`); commit `fda808e` (18.03.2025) — "support USB_SPEED_FULL only"
@@ -91,7 +91,7 @@ The search was conducted by agents: issues ipod-gadget/ipod, documents BMW/MINI,
 - [retelling] There are two versions of the standard MINI Y-cable (with and without Visual Boost); replacing the version fixed "not supported" on iPhone 4. What differs between them is unknown.
 - AUX (plug, sound, common ground) did not affect us — see the experiments.
 
-## `probe_pl2303` firmware (Y-cable mode)
+## The PL2303 firmware build (Y-cable mode)
 - USB: VID 067B, PID 2303, bcdUSB 1.10, bcdDevice 0x0300, strings "a chip vendor" / "USB-Serial Controller", one configuration, vendor interface 0xFF: interrupt IN 0x81 (10 bytes), bulk OUT 0x02 and bulk IN 0x83 (64 bytes).
 - Vendor queries PL2303 (0x40/0xC0) are received and written in the log (reading zeros); SET/GET_LINE_CODING, SET_CONTROL_LINE_STATE,BREAK – received, the speed is written to the log (`MARK SET_LINE_CODING baud=…`).
 - Bytes from the head unit → log `{ …` → parsing of serial iAP (`FF 55 LEN …`, the stream is split automatically) → General lingo replies, as in the ipod program → log `} …`. Log parsing - `tools/iap_decode.py` (understands `{`/`}`).
@@ -101,7 +101,7 @@ The search was conducted by agents: issues ipod-gadget/ipod, documents BMW/MINI,
 ## Options Further (Owner Decides)
 | Option | What it gives | Cost / risk |
 |---|---|---|
-| **0. `probe_pl2303` on Pico** (hypothesis 1) | A direct check of the main hypothesis; nothing needs to be bought. | One manual firmware flash (BOOTSEL), check on the Mac, then in the car |
+| **0. The PL2303 build on Pico** (hypothesis 1) | A direct check of the main hypothesis; nothing needs to be bought. | One manual firmware flash (BOOTSEL), check on the Mac, then in the car |
 | **A1. The owner's Raspberry Pi 4** as a High Speed probe: ipod-gadget (High Speed) via USB-C in device mode | Direct check of hypothesis 1, no purchase needed | Contradicts the "Pico only" decision; powering the Pi 4 only from the head unit's USB (500 mA) is unreliable — it needs separate power and a cable without a VBUS line; It can be checked on the bench with a Mac. |
 | **A2. Pi Zero 2 W** with ipod-gadget (High Speed) | Path confirmed on the MINI F56; powered from the head unit's USB | not in stock at a retailer |
 | **A3. Microcontroller with High Speed USB** (Teensy 4.x, STM32 with HS PHY, ESP32-P4) | Final platform if A1/A2 confirms speed | Transfer firmware; purchase |
@@ -117,6 +117,6 @@ The key to the solution was found by agents in the working project [martinroger/
 
 Next, the car itself: protocol versions (General, 03, 04), model (we reply as iPod 5.5G "PA146FD"), software version, RequestExtendedInterfaceMode/EnterExtendedInterfaceMode, then Extended Interface (lingo 0x04): status, database (0x16/0x17/0x18/0x1A), shuffle/repeat, track selection (0x28/0x37), names (0x20/0x22/0x24/0x0C), PlayControl.
 
-Result in the car (firmware `probe_uni` + the bridge `tools/music_bridge.py` with Music on the Mac, sound from the Mac into AUX): **iPod** appears in MODE, the display shows the **name of the current song**, the list scrolls, **next/prev from the car switch songs in Music**. Found defects (track number when selecting from a list, "Loading" after the selection) are fixed in firmware `b0591f6`; not yet flashed to the board.
+Result in the car (firmware `ipico` + the bridge `tools/music_bridge.py` with Music on the Mac, sound from the Mac into AUX): **iPod** appears in MODE, the display shows the **name of the current song**, the list scrolls, **next/prev from the car switch songs in Music**. Found defects (track number when selecting from a list, "Loading" after the selection) are fixed in firmware `b0591f6`; not yet flashed to the board.
 
 Next stage — replacing the Mac with the phone: Bluetooth A2DP + AVRCP in the Pico 2 W, sound through the PCM5102 DAC to AUX (the DAC module must be ordered).

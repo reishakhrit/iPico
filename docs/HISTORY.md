@@ -7,7 +7,7 @@ This is the full timeline of the project, from the first probe firmware to the f
 | 2026-11-11 | Start | The project document: the requirements, the choice of the Pico 2 W, and the decision that the phone connects over Bluetooth, not over USB. |
 | 2026-11-13 | Stage B, version 0.0 | Probe firmware for the radio, before the hardware was available (commit `58515d1`). |
 | 2026-11-18 | Stage C1, version 0.1 | The first firmware on the board: a hello program with a UART log. |
-| 2026-11-23 | Stage F, version 0.2 | The universal probe firmware `probe_uni`: iPod and PL2303 modes, a console, one flash for all tests. The first car trip did not pass the first gate. |
+| 2026-11-23 | Stage F, version 0.2 | The universal probe firmware `ipico`: iPod and PL2303 modes, a console, one flash for all tests. The first car trip did not pass the first gate. |
 | 2026-11-24 | Gate G1 passed, version 0.3 | The radio shows the name of the current song. Next and previous from the car work, with a Mac as the phone. Play and pause follow. |
 | 2026-11-25 | Version 0.4 | Entering the flash mode over the Pico's own USB port, so that flashing does not need the button. |
 | 2026-12-02 | Stage O, version 0.5 | Sound over Bluetooth (SBC) to the audio output on the Pico Audio Pack. |
