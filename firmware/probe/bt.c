@@ -228,6 +228,7 @@ static uint32_t order_pos(uint32_t now) {
 // The generation of the order command written to the phone and not yet answered; the ATT answer must carry it (IPICO-191 review).
 static bool order_cmd_waiting;     // an order command waits in pending_cmd for its write
 static uint32_t order_cmd_gen;     // its generation
+static int8_t order_cmd_code;      // its command (AMS_CMD_NEXT or AMS_CMD_PREV), to know it in pending_cmd (IPICO-197)
 static uint32_t cmd_in_flight_gen; // the generation of cmd_in_flight
 
 // Applies one result of the order module: 27 01, the radio's final ACKs, the AMS writes, and the log lines (IPICO-191).
@@ -239,6 +240,12 @@ static void order_apply(const co_out_t *o) {
     if (o->ack_arrival) ext_track_settled_last(ctx);  // the command that just arrived (ignored, dropped, no-op)
     for (uint8_t i = 0; i < o->settled; i++) ext_track_settled(ctx);  // completed earlier orders, oldest first
     ext_player.index = co_current(&order);  // the radio's index queries see the target of the order
+    if (o->unsent_gen != 0 && order_cmd_waiting && order_cmd_gen == o->unsent_gen) {
+        // the order's command timed out before its write: it must not be written later (IPICO-197).
+        // Another command may have taken the pending slot since (bt_send_command overwrites it): that one stays.
+        if (pending_cmd == order_cmd_code) pending_cmd = -1;
+        order_cmd_waiting = false;
+    }
     if (o->send != CO_CMD_NONE) {
         const uint8_t cmd = o->send == CO_CMD_NEXT ? AMS_CMD_NEXT : AMS_CMD_PREV;
         if (!bt_send_command(cmd)) {  // the phone is not ready: the command fails at once (confirmed 0)
@@ -247,6 +254,7 @@ static void order_apply(const co_out_t *o) {
             order_apply(&f);
         } else {
             order_cmd_waiting = true;
+            order_cmd_code = (int8_t)cmd;
             order_cmd_gen = co_inflight_gen(&order);
         }
     }
@@ -560,6 +568,7 @@ static void hci_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet, 
                 st = ST_IDLE;
                 gatt_busy = false;
                 pending_cmd = -1;
+                order_cmd_waiting = false;  // the order module restarts its generations (co_reset): nothing of it waits
                 cmd_in_flight = -1;
                 order_apply_reset();  // the order and its queue end with the link: their final ACKs go out (IPICO-191)
                 radio_wait_n = 0;

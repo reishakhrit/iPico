@@ -27,6 +27,7 @@ typedef struct {
     bool dropped;      // the queue was full, the radio command is not executed
     uint8_t settled;   // final ACKs for completed earlier orders (oldest first)
     bool ack_arrival;  // the command that just arrived is answered now (ignored, dropped, no-op)
+    uint32_t unsent_gen;  // generation of the command that timed out before its write (IPICO-197; 0 = none): bt.c drops it
 } co_out_t;
 
 typedef struct {
@@ -49,6 +50,7 @@ typedef struct {
     uint8_t sw_next;
     bool active;                      // an order runs (commands or titles pending)
     bool in_flight;                   // a command waits for its ATT response
+    bool in_written;                  // the command in flight was really written (co_written); false = not yet written
     uint32_t cmd_sent_ms;             // when that command was written
     uint8_t cmds_left;                // commands not yet sent
     co_cmd_t cmd;                     // direction of the order's commands
@@ -82,6 +84,8 @@ typedef struct {
 // - A written command with no ATT response within CO_ATT_WAIT_MS, or an ATT refusal, is a failure: the remaining commands are
 //   not sent, no titles are expected, and C follows the CONFIRMED commands only (Previous: back by the confirmed ones beyond the
 //   restart prefix; Next: forward by the confirmed ones). The order then completes as above.
+// - An order command that times out BEFORE its write (co_written not called) is reported in co_out_t.unsent_gen, so bt.c removes
+//   it from its pending command (IPICO-197). A written command that times out is not reported (unsent_gen = 0).
 // - Queue: one order running plus up to CO_QUEUE_MAX queued; a further radio command is dropped (ack_arrival).
 void co_init(car_order_t *s, uint32_t total);                    // total = size of the fake list (tests use 10)
 co_out_t co_reset(car_order_t *s, uint32_t current);             // phone disconnect: clears all; C = R = RN = current;
