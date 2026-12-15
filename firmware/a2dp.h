@@ -17,6 +17,7 @@ void a2dp_set_aac(bool on);          // whether to offer AAC to the phone (besid
 const char *a2dp_codec_name(void);   // codec of the current stream: SBC, AAC or “none”
 void a2dp_set_trace(bool on);        // whether to print AVDTP signaling (codec selection diagnostics)
 void a2dp_aac_selftest(void);        // diagnostics: run the AAC decoder on the bench and measure time, stack, memory
+void a2dp_disconnect_all(void);  // close the sound link (bt forget, IPICO-203)
 void a2dp_status(void);  // status line to the log
 // Metrics per period (STAT lines in the log) and reset: radio, decoder, main loop. period_us is the length of the period.
 void a2dp_stat_print(uint32_t period_us, uint32_t loop_n, uint32_t loop_avg_us, uint32_t loop_max_us, uint32_t loop_slow);

@@ -9,6 +9,7 @@
 #include "aac_latm.h"
 #include "audio_out.h"
 #include "bt.h"
+#include "bt_codes.h"
 #include "btstack.h"
 #include "log.h"
 #include "hardware/watchdog.h"
@@ -41,15 +42,15 @@ static void avrcp_general_handler(uint8_t packet_type, uint16_t channel, uint8_t
             uint8_t status = avrcp_subevent_connection_established_get_status(packet);
             uint16_t cid = avrcp_subevent_connection_established_get_avrcp_cid(packet);
             if (status != ERROR_CODE_SUCCESS) {
-                log_line("MARK AVRCP connection failed: status 0x%02X", status);
+                log_line("MARK AVRCP connection failed: status 0x%02X (%s)", status, bt_status_name(status));
                 break;
             }
             avrcp_cid = cid;
             uint8_t abs = abs_volume_from_percent(ABS_VOLUME_TARGET_PERCENT);
             uint8_t s_event = avrcp_target_support_event(cid, AVRCP_NOTIFICATION_EVENT_VOLUME_CHANGED);
             uint8_t s_vol = avrcp_target_volume_changed(cid, abs);
-            log_line("MARK AVRCP connected cid 0x%04X: volume event support status 0x%02X, set absolute volume %u of 127 (%u %%) status 0x%02X",
-                     cid, s_event, abs, ABS_VOLUME_TARGET_PERCENT, s_vol);
+            log_line("MARK AVRCP connected cid 0x%04X: volume event support status 0x%02X (%s), set absolute volume %u of 127 (%u %%) status 0x%02X (%s)",
+                     cid, s_event, bt_status_name(s_event), abs, ABS_VOLUME_TARGET_PERCENT, s_vol, bt_status_name(s_vol));
             break;
         }
         case AVRCP_SUBEVENT_CONNECTION_RELEASED:
@@ -70,10 +71,10 @@ static void avrcp_target_handler(uint8_t packet_type, uint16_t channel, uint8_t 
         uint8_t vol = avrcp_subevent_notification_volume_changed_get_absolute_volume(packet);
         log_line("MARK AVRCP phone set absolute volume %u of 127 (%u permille)", vol, (unsigned)vol * 1000u / 127u);
     } else if (sub == AVRCP_SUBEVENT_NOTIFICATION_STATE) {  // the phone registered or removed a notification
-        log_line("MARK AVRCP phone notification event %u %s (status 0x%02X)",
+        uint8_t ns = avrcp_subevent_notification_state_get_status(packet);
+        log_line("MARK AVRCP phone notification event %u %s (status 0x%02X %s)",
                  avrcp_subevent_notification_state_get_event_id(packet),
-                 avrcp_subevent_notification_state_get_enabled(packet) ? "registered" : "removed",
-                 avrcp_subevent_notification_state_get_status(packet));
+                 avrcp_subevent_notification_state_get_enabled(packet) ? "registered" : "removed", ns, bt_status_name(ns));
     } else {
         log_line("MARK AVRCP target event 0x%02X", sub);
     }
@@ -169,6 +170,10 @@ static uint16_t last_seq;
 static bool have_seq;
 static uint32_t last_arr_us;
 static bool bt_working;        // Bluetooth launched (HCI_STATE_WORKING)
+// The device of the A2DP signaling link (IPICO-203): only the phone found by AMS may keep it, incoming links included.
+static bool sig_up;
+static hci_con_handle_t sig_con;
+static bd_addr_t sig_addr;
 static uint32_t next_try_ms;   // Next time to try connecting to the phone on our own
 static uint32_t tries;
 
@@ -370,8 +375,8 @@ static void choose_codec(uint16_t cid) {
         cfg.drc = false;
         if (ok) {
             uint8_t st = a2dp_sink_set_config_mpeg_aac(cid, aac_seid, rcap.aac_seid, &cfg);
-            log_line("MARK A2DP codec selection: AAC (phone endpoint %u, %lu Hz, %u ch., up to %lu bits per second), status 0x%02X", rcap.aac_seid,
-                     (unsigned long)cfg.sampling_frequency, cfg.channels, (unsigned long)cfg.bit_rate, st);
+            log_line("MARK A2DP codec selection: AAC (phone endpoint %u, %lu Hz, %u ch., up to %lu bits per second), status 0x%02X (%s)", rcap.aac_seid,
+                     (unsigned long)cfg.sampling_frequency, cfg.channels, (unsigned long)cfg.bit_rate, st, bt_status_name(st));
             if (st == ERROR_CODE_SUCCESS) {
                 last_cfg_aac = true;
                 return;
@@ -396,7 +401,7 @@ static void choose_codec(uint16_t cid) {
     cfg.max_bitpool_value = avdtp_choose_sbc_max_bitpool_value(ep, rcap.sbc_maxbp);
     cfg.min_bitpool_value = avdtp_choose_sbc_min_bitpool_value(ep, rcap.sbc_minbp);
     uint8_t st = a2dp_sink_set_config_sbc(cid, avdtp_stream_endpoint_seid(ep), rcap.sbc_seid, &cfg);
-    log_line("MARK A2DP codec selection: SBC (phone %u endpoint), status 0x%02X", rcap.sbc_seid, st);
+    log_line("MARK A2DP codec selection: SBC (phone %u endpoint), status 0x%02X (%s)", rcap.sbc_seid, st, bt_status_name(st));
 }
 
 static void a2dp_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet, uint16_t size) {
@@ -415,9 +420,19 @@ static void a2dp_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet,
                      a2dp_subevent_signaling_media_codec_sbc_configuration_get_min_bitpool_value(packet),
                      a2dp_subevent_signaling_media_codec_sbc_configuration_get_max_bitpool_value(packet));
             break;
-        case A2DP_SUBEVENT_SIGNALING_CONNECTION_ESTABLISHED:
+        case A2DP_SUBEVENT_SIGNALING_CONNECTION_ESTABLISHED: {
             memset(&rcap, 0, sizeof rcap);  // new setup session: phone endpoint capabilities are collected again
+            if (a2dp_subevent_signaling_connection_established_get_status(packet) != ERROR_CODE_SUCCESS) break;
+            sig_up = true;
+            sig_con = a2dp_subevent_signaling_connection_established_get_con_handle(packet);
+            a2dp_subevent_signaling_connection_established_get_bd_addr(packet, sig_addr);
+            bd_addr_t phone;
+            if (bt_phone_addr(phone) && memcmp(phone, sig_addr, sizeof(bd_addr_t)) != 0) {
+                log_line("MARK A2DP connection from %s refused: not the phone found by AMS", bd_addr_to_str(sig_addr));
+                gap_disconnect(sig_con);
+            }
             break;
+        }
         case A2DP_SUBEVENT_SIGNALING_MEDIA_CODEC_MPEG_AAC_CAPABILITY:
             if (!rcap.have_aac) {
                 rcap.have_aac = true;
@@ -457,12 +472,12 @@ static void a2dp_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet,
                      (unsigned long)a2dp_subevent_signaling_media_codec_mpeg_aac_configuration_get_bit_rate(packet));
             break;
         case A2DP_SUBEVENT_STREAM_ESTABLISHED: {
-            uint8_t st = a2dp_subevent_stream_established_get_status(packet);
+            uint8_t st = a2dp_subevent_stream_established_get_status(packet);  bool was_aac = last_cfg_aac; last_cfg_aac = false;  // a failure counts as an AAC refusal only in the session that chose AAC
             if (st != ERROR_CODE_SUCCESS) {
-                log_line("MARK A2DP connection failed, status 0x%02X", st);
-                if (last_cfg_aac) {
+                log_line("MARK A2DP connection failed, status 0x%02X (%s)", st, bt_status_name(st));
+                if (was_aac) {
                     if (aac_explicit) {
-                        log_line("ERROR AAC: phone refused the specified parameters (status 0x%02X); SBC is not enabled: explicit AAC mode", st);
+                        log_line("ERROR AAC: phone refused the specified parameters (status 0x%02X %s); SBC is not enabled: explicit AAC mode", st, bt_status_name(st));
                     } else {
                         force_sbc = true;  // phone refused AAC: only SBC from now on
                         log_line("MARK A2DP AAC rejected by phone: fallback to SBC");
@@ -522,6 +537,7 @@ static void a2dp_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet,
             bt_note_stream_change();
             break;
         case A2DP_SUBEVENT_SIGNALING_CONNECTION_RELEASED:
+            sig_up = false;
             stream_state = "no connection";
             a2dp_cid = 0;
             bt_vol_ramp_a2dp_down();
@@ -542,7 +558,9 @@ static void a2dp_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet,
     }
 }
 
-// Classic pairing: no input or output (Just Works); we accept confirmations ourselves
+// Classic pairing is not accepted (IPICO-203): the board is not visible, a PIN or a confirmation request is refused.
+// The phone gets its Classic key from the LE pairing with the passkey (CTKD); a Classic key made without the passkey
+// (an old pairing) is erased when it is used, and the link closes.
 static void hci_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet, uint16_t size) {
     (void)channel;
     (void)size;
@@ -557,18 +575,33 @@ static void hci_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet, 
             break;
         case HCI_EVENT_PIN_CODE_REQUEST:
             hci_event_pin_code_request_get_bd_addr(packet, addr);
-            gap_pin_code_response(addr, "0000");
-            log_line("MARK A2DP PIN request from %s", bd_addr_to_str(addr));
+            gap_pin_code_negative(addr);
+            log_line("MARK A2DP PIN request from %s declined", bd_addr_to_str(addr));
             break;
         case HCI_EVENT_USER_CONFIRMATION_REQUEST:
             hci_event_user_confirmation_request_get_bd_addr(packet, addr);
-            gap_ssp_confirmation_response(addr);
-            log_line("MARK A2DP Classic pairing confirmed (%s)", bd_addr_to_str(addr));
+            gap_ssp_confirmation_negative(addr);
+            log_line("MARK A2DP Classic pairing declined (%s): pair over LE with the passkey", bd_addr_to_str(addr));
             break;
+        case HCI_EVENT_ENCRYPTION_CHANGE:
+        case HCI_EVENT_ENCRYPTION_CHANGE_V2: {
+            hci_con_handle_t h = hci_event_encryption_change_get_connection_handle(packet);
+            if (!hci_event_encryption_change_get_encryption_enabled(packet)) break;
+            if (gap_get_connection_type(h) != GAP_CONNECTION_ACL || gap_authenticated(h)) break;
+            hci_connection_t *c = hci_connection_for_handle(h);
+            if (c) {
+                gap_drop_link_key_for_bd_addr(c->address);
+                log_line("MARK A2DP %s Classic key without the passkey: erased, link closed", bd_addr_to_str(c->address));
+            }
+            gap_disconnect(h);
+            break;
+        }
         case HCI_EVENT_AUTHENTICATION_COMPLETE_EVENT:
-            log_line("MARK A2DP authentication Classic: status 0x%02X",
-                     hci_event_authentication_complete_get_status(packet));
+        {
+            uint8_t as = hci_event_authentication_complete_get_status(packet);
+            log_line("MARK A2DP authentication Classic: status 0x%02X (%s)", as, bt_status_name(as));
             break;
+        }
         default:
             break;
     }
@@ -605,11 +638,11 @@ void a2dp_start(void) {
 
     gap_set_local_name(PROBE_BT_NAME);
     gap_set_class_of_device(COD_AUDIO_SPEAKER);
-    gap_discoverable_control(1);
-    gap_connectable_control(1);
+    gap_discoverable_control(0);  // IPICO-203: not visible; the phone finds the board over LE and pairs there
+    gap_connectable_control(1);   // the paired phone still connects the sound itself
     gap_secure_connections_enable(true);  // needed for cross-transport keys (CTKD): one pairing gives both LE and Classic
     gap_ssp_set_io_capability(SSP_IO_CAPABILITY_NO_INPUT_NO_OUTPUT);
-    gap_ssp_set_auto_accept(1);
+    gap_ssp_set_auto_accept(0);  // confirmation requests come to hci_handler, which refuses them
     gap_set_default_link_policy_settings(LM_LINK_POLICY_ENABLE_ROLE_SWITCH | LM_LINK_POLICY_ENABLE_SNIFF_MODE);
     gap_set_allow_role_switch(true);
 
@@ -618,35 +651,48 @@ void a2dp_start(void) {
     log_line("MARK A2DP sink is configured with the name \"%s\", class 0x%06X", PROBE_BT_NAME, COD_AUDIO_SPEAKER);
 }
 
-// The address of the remembered phone is taken from the Classic key base (first found)
+// The address to call: only the phone that bt.c identified by its AMS service (IPICO-203). The first key of the
+// Classic key base was taken before: with the flags 0x02 (IPICO-202) CTKD also gives the Mac a Classic key, and the
+// box called the Mac (status 0x06, PIN or Key Missing) instead of the iPhone. Mac keys stay, they are not called.
 static bool bonded_phone(bd_addr_t out) {
-    btstack_link_key_iterator_t it;
-    if (!gap_link_key_iterator_init(&it)) return false;
     bd_addr_t a;
+    if (!bt_phone_addr(a)) return false;  // the phone is not identified yet: nobody is called
     link_key_t key;
     link_key_type_t type;
-    bool found = false;
-    if (gap_link_key_iterator_get_next(&it, a, key, &type)) {
-        memcpy(out, a, sizeof(bd_addr_t));
-        found = true;
-    }
-    gap_link_key_iterator_done(&it);
-    return found;
+    if (!gap_get_link_key_for_bd_addr(a, key, &type)) return false;  // no Classic key for it: nothing to call
+    if (!gap_authenticated_for_link_key_type(type)) return false;   // a key made without the passkey is not used (IPICO-203)
+    memcpy(out, a, sizeof(bd_addr_t));
+    return true;
 }
 
 // On switch-on and then every 10 s, while there is no audio connection: open A2DP to the remembered phone ourselves
 // (A2DP sink does not start the connection itself, and iPhone does not restore the connection itself after the Pico power is turned off)
 void a2dp_task(void) {
+    // a sound link from another device than the phone found by AMS closes once the phone is known (IPICO-203);
+    // it was taken while the phone was still unknown (the single AVDTP place would be lost for the phone)
+    bd_addr_t phone;
+    if (sig_up && bt_phone_addr(phone) && memcmp(phone, sig_addr, sizeof(bd_addr_t)) != 0) {
+        sig_up = false;
+        log_line("MARK A2DP connection from %s closed: not the phone found by AMS", bd_addr_to_str(sig_addr));
+        gap_disconnect(sig_con);
+    }
     if (!bt_working || a2dp_cid != 0) return;
     uint32_t now = to_ms_since_boot(get_absolute_time());
     if ((int32_t)(now - next_try_ms) < 0) return;
     next_try_ms = now + 10000;
     bd_addr_t addr;
-    if (!bonded_phone(addr)) return;  // There are no paired phones — we wait for the first pairing
+    if (!bonded_phone(addr)) return;  // the phone is not identified or has no Classic key: we wait
     uint16_t cid = 0;
     uint8_t st = a2dp_sink_establish_stream(addr, &cid);
     tries++;
-    log_line("MARK A2DP Autoconnection to %s: status 0x%02X (attempt %lu)", bd_addr_to_str(addr), st, (unsigned long)tries);
+    log_line("MARK A2DP Autoconnection to %s: status 0x%02X (%s) (attempt %lu)", bd_addr_to_str(addr), st, bt_status_name(st), (unsigned long)tries);
+}
+
+// bt forget (IPICO-203): the sound link closes with the others
+void a2dp_disconnect_all(void) {
+    if (!sig_up) return;
+    log_line("MARK A2DP connection with %s closed: bt forget", bd_addr_to_str(sig_addr));
+    gap_disconnect(sig_con);
 }
 
 void a2dp_status(void) {

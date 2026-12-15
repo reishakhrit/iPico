@@ -12,6 +12,8 @@ void bt_on_ctrl(const char *action, uint32_t arg);  // car button (from ext.c)
 void bt_status(void);                             // status line to the log
 int bt_phone_volume(void);                         // the phone's volume in permille (AMS Player Volume); -1 — not known
 void bt_forget(void);                             // erase pairings
+// Address of the phone identified by its AMS service, for A2DP (IPICO-203); false while there is none.
+bool bt_phone_addr(uint8_t out[6]);
 bool bt_send_command(uint8_t cmd);
 // The phone's own A2DP stream changed (started, paused, closed): a radio Toggle right after it is dropped (IPICO-190).
 void bt_note_stream_change(void);
