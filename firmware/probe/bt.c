@@ -374,6 +374,8 @@ static void step(void) {
     const bt_state_t before = st;
     switch (st) {
         case ST_ANCS_SERVICE:  // IPICO-196: the ANCS service, then its Notification Source, then the subscription
+            // a new connection starts with no ANCS handle: an old value must not match the notifications of AMS
+            memset(&ch_ancs_src, 0, sizeof ch_ancs_src);
             ancs_found = false;
             err = gatt_client_discover_primary_services_by_uuid128(gatt_handler, con, uuid_ancs_service);
             st = ST_W_ANCS_SERVICE;
@@ -465,7 +467,7 @@ static void gatt_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet,
         }
         case GATT_EVENT_NOTIFICATION: {
             ams_update_t u;
-            if (gatt_event_notification_get_value_handle(packet) == ch_ancs_src.value_handle) {  // IPICO-196: a call or another notification
+            if (ch_ancs_src.value_handle != 0 && gatt_event_notification_get_value_handle(packet) == ch_ancs_src.value_handle) {  // IPICO-196: a call or another notification
                 ancs_note_t note;
                 const uint8_t *v = gatt_event_notification_get_value(packet);
                 const uint16_t n = gatt_event_notification_get_value_length(packet);
@@ -645,6 +647,7 @@ static void hci_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet, 
                 order_apply_reset();  // the order and its queue end with the link: their final ACKs go out (IPICO-191)
                 rw_clear(&radio_wait);
                 ancs_calls_reset(&calls);  // the calls of this phone are gone with the link (IPICO-196)
+                memset(&ch_ancs_src, 0, sizeof ch_ancs_src);  // and so is its Notification Source handle
             } else if (h == log_con) {
                 log_line("MARK BT Mac disconnected (cause 0x%02X)", why);
                 log_con = HCI_CON_HANDLE_INVALID;

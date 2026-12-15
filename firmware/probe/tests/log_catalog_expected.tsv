@@ -86,44 +86,44 @@ firmware/probe/bt.c	321	log_line	MARK BT autoplay: Play (iPod mode enabled)	MARK
 firmware/probe/bt.c	365	log_line	MARK AMS phone volume=%d permille	MARK AMS phone volume=0 permille	1	
 firmware/probe/bt.c	368	log_line	MARK BT AMS %u/%u%s "%s"	MARK BT AMS 2/2 "failed love"	1	a failure word inside quotes is data (golden test)
 firmware/probe/bt.c	368	log_line	MARK BT AMS %u/%u%s "%s"	MARK BT AMS 0/0x "x"	1	
-firmware/probe/bt.c	428	log_line	MARK BT ANCS subscription failed: GATT query error 0x%02X	MARK BT ANCS subscription failed: GATT query error 0x0	0	IPICO-196 ANCS line
-firmware/probe/bt.c	431	log_line	MARK BT GATT query error 0x%02X in step %d	MARK BT GATT query error 0x0 in step 0	0	
-firmware/probe/bt.c	474	log_line	STAT ANCS %s flags=0x%02X category=%u (%s) uid=%lu	STAT ANCS x flags=0x0 category=0 (x) uid=0	2	IPICO-196 ANCS line
-firmware/probe/bt.c	485	log_line	MARK BT AMS Available commands (%u): %s	MARK BT AMS Available commands (0): x	1	
-firmware/probe/bt.c	515	log_line	MARK BT ANCS subscription failed: no ANCS service on iPhone	MARK BT ANCS subscription failed: no ANCS service on iPhone	0	IPICO-196 ANCS line
-firmware/probe/bt.c	523	log_line	MARK BT ANCS subscription failed: no Notification Source characteristic	MARK BT ANCS subscription failed: no Notification Source characteristic	0	IPICO-196 ANCS line
-firmware/probe/bt.c	531	log_line	MARK BT ANCS subscription failed: ATT status 0x%02X	MARK BT ANCS subscription failed: ATT status 0x0	0	IPICO-196 ANCS line
-firmware/probe/bt.c	533	log_line	MARK BT ANCS subscribed to Notification Source	MARK BT ANCS subscribed to Notification Source	1	IPICO-196 ANCS line
-firmware/probe/bt.c	539	log_line	MARK BT no AMS service on iPhone	MARK BT no AMS service on iPhone	0	IPICO-187 lead decision: a fault, level 0 (was level 1 by the MARK rule)
-firmware/probe/bt.c	546	log_line	MARK BT AMS characteristics: %s%s%s	MARK BT AMS characteristics: xxx	1	
-firmware/probe/bt.c	555	log_line	MARK BT AMS is connected: names and buttons work	MARK BT AMS is connected: names and buttons work	1	
-firmware/probe/bt.c	564	log_line	MARK BT AMS response to %d (%s): ATT status 0x%02X%s	MARK BT AMS response to 0 (x): ATT status 0x0x	1	
-firmware/probe/bt.c	574	log_line	MARK BT ATT status 0x%02X	MARK BT ATT status 0x00	1	0x00 is an accepted write
-firmware/probe/bt.c	574	log_line	MARK BT ATT status 0x%02X	MARK BT ATT status 0x0E	0	any other ATT status is a refusal
-firmware/probe/bt.c	574	log_line	MARK BT ATT status 0x%02X	MARK BT ATT status 0x0	0	
-firmware/probe/bt.c	592	log_line	MARK BT on, address %s, advertised as "%s"	MARK BT on, address x, advertised as "x"	1	
-firmware/probe/bt.c	603	log_line	MARK BT 0x%04X connection: log (phone is already connected)	MARK BT 0x0 connection: log (phone is already connected)	1	
-firmware/probe/bt.c	608	log_line	MARK BT 0x%04X connection: waiting for encryption or log subscription	MARK BT 0x0 connection: waiting for encryption or log subscription	1	
-firmware/probe/bt.c	625	log_line	MARK BT encryption enabled, looking for AMS	MARK BT encryption enabled, looking for AMS	1	
-firmware/probe/bt.c	633	log_line	MARK BT phone disconnected (cause 0x%02X)	MARK BT phone disconnected (cause 0x0)	1	
-firmware/probe/bt.c	649	log_line	MARK BT Mac disconnected (cause 0x%02X)	MARK BT Mac disconnected (cause 0x0)	1	
-firmware/probe/bt.c	655	log_line	MARK BT 0x%04X communication closed pending investigation (cause 0x%02X)	MARK BT 0x0 communication closed pending investigation (cause 0x0)	1	
-firmware/probe/bt.c	662	log_line	MARK BT connection parameters 0x%04X: interval %u (×1,25 ms), latency %u, status 0x%02X	MARK BT connection parameters 0x0: interval 0 (×1,25 ms), latency 0, status 0x0	1	
-firmware/probe/bt.c	671	log_line	MARK BT pairing Just Works confirmed	MARK BT pairing Just Works confirmed	1	
-firmware/probe/bt.c	674	log_line	MARK BT pairing: status 0x%02X	MARK BT pairing: status 0x0	1	
-firmware/probe/bt.c	677	log_line	MARK BT re-encryption: status 0x%02X	MARK BT re-encryption: status 0x0	1	
-firmware/probe/bt.c	701	log_line	MARK BT Bluetooth log: Mac subscribed (connection 0x%04X)	MARK BT Bluetooth log: Mac subscribed (connection 0x0)	1	
-firmware/probe/bt.c	731	log_line	MARK BT error: cyw43_arch_init	MARK BT error: cyw43_arch_init	0	
-firmware/probe/bt.c	773	log_line	MARK BT advertising %s (%u ms)	MARK BT advertising x (0 ms)	1	
-firmware/probe/bt.c	782	log_line	MARK BT 0x%04X connection — phone, encryption request	MARK BT 0x0 connection — phone, encryption request	1	
-firmware/probe/bt.c	799	log_line	MARK BT AMS subscription to the list of available commands	MARK BT AMS subscription to the list of available commands	1	
-firmware/probe/bt.c	804	log_line	STAT ANCS call active: command %d (%s) not sent	STAT ANCS call active: command 0 (x) not sent	2	IPICO-196 ANCS line
-firmware/probe/bt.c	822	log_line	MARK BT command to phone %u	MARK BT command to phone 0	1	
-firmware/probe/bt.c	824	log_line	MARK VOL command write failed (cmd %u): counted as refused	MARK VOL command write failed (cmd 0): counted as refused	0	
-firmware/probe/bt.c	869	log_line	MARK VOL ramp skipped reason=%s	MARK VOL ramp skipped reason=x	1	
-firmware/probe/bt.c	900	log_line	STAT ctrl toggle dropped: echo of a phone stream change, %lu ms	STAT ctrl toggle dropped: echo of a phone stream change, 0 ms	2	IPICO-190 echo drop (ce28b43): STAT prefix, level 2
-firmware/probe/bt.c	922	log_line	BT state=%d con=%s ams=%s autoplay=%d updates=%lu index=%lu log_mac=%s subscription=%d sent-to-log=%lu	BT state=0 con=x ams=x autoplay=0 updates=0 index=0 log_mac=x subscription=0 sent-to-log=0	1	IPICO-187: level set by the rule of loglevel.c (was default-deny level 2)
-firmware/probe/bt.c	932	log_line	MARK BT pairing erased	MARK BT pairing erased	1	
+firmware/probe/bt.c	430	log_line	MARK BT ANCS subscription failed: GATT query error 0x%02X	MARK BT ANCS subscription failed: GATT query error 0x0	0	IPICO-196 ANCS line
+firmware/probe/bt.c	433	log_line	MARK BT GATT query error 0x%02X in step %d	MARK BT GATT query error 0x0 in step 0	0	
+firmware/probe/bt.c	476	log_line	STAT ANCS %s flags=0x%02X category=%u (%s) uid=%lu	STAT ANCS x flags=0x0 category=0 (x) uid=0	2	IPICO-196 ANCS line
+firmware/probe/bt.c	487	log_line	MARK BT AMS Available commands (%u): %s	MARK BT AMS Available commands (0): x	1	
+firmware/probe/bt.c	517	log_line	MARK BT ANCS subscription failed: no ANCS service on iPhone	MARK BT ANCS subscription failed: no ANCS service on iPhone	0	IPICO-196 ANCS line
+firmware/probe/bt.c	525	log_line	MARK BT ANCS subscription failed: no Notification Source characteristic	MARK BT ANCS subscription failed: no Notification Source characteristic	0	IPICO-196 ANCS line
+firmware/probe/bt.c	533	log_line	MARK BT ANCS subscription failed: ATT status 0x%02X	MARK BT ANCS subscription failed: ATT status 0x0	0	IPICO-196 ANCS line
+firmware/probe/bt.c	535	log_line	MARK BT ANCS subscribed to Notification Source	MARK BT ANCS subscribed to Notification Source	1	IPICO-196 ANCS line
+firmware/probe/bt.c	541	log_line	MARK BT no AMS service on iPhone	MARK BT no AMS service on iPhone	0	IPICO-187 lead decision: a fault, level 0 (was level 1 by the MARK rule)
+firmware/probe/bt.c	548	log_line	MARK BT AMS characteristics: %s%s%s	MARK BT AMS characteristics: xxx	1	
+firmware/probe/bt.c	557	log_line	MARK BT AMS is connected: names and buttons work	MARK BT AMS is connected: names and buttons work	1	
+firmware/probe/bt.c	566	log_line	MARK BT AMS response to %d (%s): ATT status 0x%02X%s	MARK BT AMS response to 0 (x): ATT status 0x0x	1	
+firmware/probe/bt.c	576	log_line	MARK BT ATT status 0x%02X	MARK BT ATT status 0x00	1	0x00 is an accepted write
+firmware/probe/bt.c	576	log_line	MARK BT ATT status 0x%02X	MARK BT ATT status 0x0E	0	any other ATT status is a refusal
+firmware/probe/bt.c	576	log_line	MARK BT ATT status 0x%02X	MARK BT ATT status 0x0	0	
+firmware/probe/bt.c	594	log_line	MARK BT on, address %s, advertised as "%s"	MARK BT on, address x, advertised as "x"	1	
+firmware/probe/bt.c	605	log_line	MARK BT 0x%04X connection: log (phone is already connected)	MARK BT 0x0 connection: log (phone is already connected)	1	
+firmware/probe/bt.c	610	log_line	MARK BT 0x%04X connection: waiting for encryption or log subscription	MARK BT 0x0 connection: waiting for encryption or log subscription	1	
+firmware/probe/bt.c	627	log_line	MARK BT encryption enabled, looking for AMS	MARK BT encryption enabled, looking for AMS	1	
+firmware/probe/bt.c	635	log_line	MARK BT phone disconnected (cause 0x%02X)	MARK BT phone disconnected (cause 0x0)	1	
+firmware/probe/bt.c	652	log_line	MARK BT Mac disconnected (cause 0x%02X)	MARK BT Mac disconnected (cause 0x0)	1	
+firmware/probe/bt.c	658	log_line	MARK BT 0x%04X communication closed pending investigation (cause 0x%02X)	MARK BT 0x0 communication closed pending investigation (cause 0x0)	1	
+firmware/probe/bt.c	665	log_line	MARK BT connection parameters 0x%04X: interval %u (×1,25 ms), latency %u, status 0x%02X	MARK BT connection parameters 0x0: interval 0 (×1,25 ms), latency 0, status 0x0	1	
+firmware/probe/bt.c	674	log_line	MARK BT pairing Just Works confirmed	MARK BT pairing Just Works confirmed	1	
+firmware/probe/bt.c	677	log_line	MARK BT pairing: status 0x%02X	MARK BT pairing: status 0x0	1	
+firmware/probe/bt.c	680	log_line	MARK BT re-encryption: status 0x%02X	MARK BT re-encryption: status 0x0	1	
+firmware/probe/bt.c	704	log_line	MARK BT Bluetooth log: Mac subscribed (connection 0x%04X)	MARK BT Bluetooth log: Mac subscribed (connection 0x0)	1	
+firmware/probe/bt.c	734	log_line	MARK BT error: cyw43_arch_init	MARK BT error: cyw43_arch_init	0	
+firmware/probe/bt.c	776	log_line	MARK BT advertising %s (%u ms)	MARK BT advertising x (0 ms)	1	
+firmware/probe/bt.c	785	log_line	MARK BT 0x%04X connection — phone, encryption request	MARK BT 0x0 connection — phone, encryption request	1	
+firmware/probe/bt.c	802	log_line	MARK BT AMS subscription to the list of available commands	MARK BT AMS subscription to the list of available commands	1	
+firmware/probe/bt.c	807	log_line	STAT ANCS call active: command %d (%s) not sent	STAT ANCS call active: command 0 (x) not sent	2	IPICO-196 ANCS line
+firmware/probe/bt.c	825	log_line	MARK BT command to phone %u	MARK BT command to phone 0	1	
+firmware/probe/bt.c	827	log_line	MARK VOL command write failed (cmd %u): counted as refused	MARK VOL command write failed (cmd 0): counted as refused	0	
+firmware/probe/bt.c	872	log_line	MARK VOL ramp skipped reason=%s	MARK VOL ramp skipped reason=x	1	
+firmware/probe/bt.c	903	log_line	STAT ctrl toggle dropped: echo of a phone stream change, %lu ms	STAT ctrl toggle dropped: echo of a phone stream change, 0 ms	2	IPICO-190 echo drop (ce28b43): STAT prefix, level 2
+firmware/probe/bt.c	925	log_line	BT state=%d con=%s ams=%s autoplay=%d updates=%lu index=%lu log_mac=%s subscription=%d sent-to-log=%lu	BT state=0 con=x ams=x autoplay=0 updates=0 index=0 log_mac=x subscription=0 sent-to-log=0	1	IPICO-187: level set by the rule of loglevel.c (was default-deny level 2)
+firmware/probe/bt.c	935	log_line	MARK BT pairing erased	MARK BT pairing erased	1	
 firmware/probe/console.c	80	log_line	HELP general: status | mode ipod|pl2303|combo | reconnect [ms] | bootsel | quiet on|off | respond on|off	HELP general: status | mode ipod|pl2303|combo | reconnect [ms] | bootsel | quiet on|off | respond on|off	0	
 firmware/probe/console.c	81	log_line	HELP Bluetooth Log: tools/blelog.py on Mac connects to MINI iPod (Nordic UART service); lines typed there are the same commands	HELP Bluetooth Log: tools/blelog.py on Mac connects to MINI iPod (Nordic UART service); lines typed there are the same commands	0	
 firmware/probe/console.c	82	log_line	HELP sound: aactest (diagnosis of decoder AAC) | codec (SBC/AAC now) | aac on|off (offer AAC; for comparison with SBC) | audio (state) | pins (I2S pin check) | pat <hex>|off (ring = constant word)	HELP sound: aactest (diagnosis of decoder AAC) | codec (SBC/AAC now) | aac on|off (offer AAC; for comparison with SBC) | audio (state) | pins (I2S pin check) | pat <hex>|off (ring = constant word)	0	
