@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Test of the default build (IPICO-188): a plain `make` with no target builds the release target probe_uni.
+# Test of the default build (IPICO-188): a plain `make` with no target builds the release target ipico.
 #
 #   bash tools/test_check_default_build.sh
 #
-# Runs cmake -S firmware/probe -B <build dir> and make -C <build dir> (no target) in a fresh build directory outside
-# the repository, asserts exit 0 for both and the existence of probe_uni.uf2, and prints the sizes of probe_uni.elf.
+# Runs cmake -S firmware -B <build dir> and make -C <build dir> (no target) in a fresh build directory outside
+# the repository, asserts exit 0 for both and the existence of ipico.uf2, and prints the sizes of ipico.elf.
 # Needs the Pico SDK and the Arm toolchain: source env.sh (PICO_SDK_PATH, PICO_TOOLCHAIN_PATH) is done here.
 # Exit code 0: pass. Exit code 1: fail (the message names the step). Exit code 2: the environment is not set up.
 set -u
@@ -21,7 +21,7 @@ fi
 BUILD="$(mktemp -d "${TMPDIR:-/tmp}/ipico-default-build.XXXXXX")"
 trap 'rm -rf "$BUILD"' EXIT
 
-if ! cmake -S "$ROOT/firmware/probe" -B "$BUILD" > "$BUILD/cmake.log" 2>&1; then
+if ! cmake -S "$ROOT/firmware" -B "$BUILD" > "$BUILD/cmake.log" 2>&1; then
   echo "FAIL  cmake configure (see $BUILD/cmake.log)"
   tail -5 "$BUILD/cmake.log"
   exit 1
@@ -37,22 +37,22 @@ if [ "$rc" -ne 0 ]; then
 fi
 echo "ok    make with no target"
 
-if [ ! -f "$BUILD/probe_uni.uf2" ]; then
-  echo "FAIL  probe_uni.uf2 is not in the default build"
+if [ ! -f "$BUILD/ipico.uf2" ]; then
+  echo "FAIL  ipico.uf2 is not in the default build"
   exit 1
 fi
-echo "ok    probe_uni.uf2 exists"
+echo "ok    ipico.uf2 exists"
 
 SIZE="$PICO_TOOLCHAIN_PATH/bin/arm-none-eabi-size"
 if [ ! -x "$SIZE" ]; then
   echo "FAIL  arm-none-eabi-size not found at $SIZE"
   exit 2
 fi
-if [ ! -f "$BUILD/probe_uni.elf" ]; then
-  echo "FAIL  probe_uni.elf is not in the default build"
+if [ ! -f "$BUILD/ipico.elf" ]; then
+  echo "FAIL  ipico.elf is not in the default build"
   exit 1
 fi
-echo "size  probe_uni.elf (text data bss):"
-"$SIZE" "$BUILD/probe_uni.elf"
-echo "PASS  default build: probe_uni.uf2 and probe_uni.elf built"
+echo "size  ipico.elf (text data bss):"
+"$SIZE" "$BUILD/ipico.elf"
+echo "PASS  default build: ipico.uf2 and ipico.elf built"
 exit 0

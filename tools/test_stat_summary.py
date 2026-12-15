@@ -2,7 +2,7 @@
 """Test for tools/stat_summary.py (IPICO-153).
 
 Feeds one 10 s period of STAT lines, written exactly as the firmware prints
-them (firmware/probe/a2dp.c, audio_out.c, the translated format strings), to
+them (firmware/a2dp.c, audio_out.c, the translated format strings), to
 the summary script and checks the figures it prints. The lines of one period
 share a time stamp window (the script groups lines within 5 s, in us).
 

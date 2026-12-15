@@ -2,7 +2,7 @@
 """Tests for the host tools against the real log line formats (IPICO-167).
 
 The tools read the probe log (picocom or BLE). The lines below are copied from the 06.12 logs (logs/2026-12-06-ble-*.log)
-or are written exactly as the firmware prints them (log_line format strings in firmware/probe/*.c, the anomaly text in
+or are written exactly as the firmware prints them (log_line format strings in firmware/*.c, the anomaly text in
 anomaly.c, log_trace in log.c). Checked here:
   music_bridge.py  the MARK CTRL events and the track number; the transliteration of track titles for the console;
   iap_decode.py    the trace line format (log_trace), the iAP packet framing and checksum, the lingo/command names;

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Copies from the FFmpeg sources (third_party/ffmpeg-9.1/ffmpeg-9.1) into firmware/probe/aac/ffmpeg/ only what is needed
+"""Copies from the FFmpeg sources (third_party/ffmpeg-9.1/ffmpeg-9.1) into firmware/aac/ffmpeg/ only what is needed
 to the integer AAC-LC decoder: list of .c files and transitive #include \"...\" (headers). The LGPL 2.1+ license is copied alongside.
 Launch from the root of the project: python3 tools/aac_extract.py
 """
@@ -7,7 +7,7 @@ import os, re, shutil, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "third_party", "ffmpeg-9.1", "ffmpeg-9.1")
-DST = os.path.join(ROOT, "firmware", "probe", "aac", "ffmpeg")
+DST = os.path.join(ROOT, "firmware", "aac", "ffmpeg")
 
 C_FILES = """libavcodec/aac/aacdec_fixed.c libavcodec/aac/aacdec.c libavcodec/aactab.c libavcodec/aac/aacdec_tab.c
 libavcodec/cbrt_data.c libavcodec/cbrt_tablegen_common.c libavcodec/kbdwin.c libavcodec/mathtables.c libavcodec/vlc.c

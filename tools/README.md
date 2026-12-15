@@ -16,7 +16,7 @@ The script finds the device named "MINI iPod", shows the log and sends what you 
 
 If another copy of the script is already running, the new one warns and writes its own file.
 
-For what the log levels mean and what to send with a report, see [../firmware/probe/LOGGING.md](../firmware/probe/LOGGING.md).
+For what the log levels mean and what to send with a report, see [../firmware/LOGGING.md](../firmware/LOGGING.md).
 
 ## Take a log over a USB-UART adapter
 
@@ -43,7 +43,7 @@ The host tests run on a Mac without the Pico, from the repository root:
 zsh tools/run_tests.sh
 ```
 
-The script builds and runs the tests in `firmware/probe/tests/`. It prints one `OK` or `FAIL` line per test, and it exits with 0 only if all tests pass. It needs a C compiler (`cc`) and `python3`. The tests check:
+The script builds and runs the tests in `firmware/tests/`. It prints one `OK` or `FAIL` line per test, and it exits with 0 only if all tests pass. It needs a C compiler (`cc`) and `python3`. The tests check:
 
 - the protocol parsing and the reply rules;
 - the sound buffer and the volume arithmetic;

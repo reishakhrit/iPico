@@ -5,7 +5,7 @@ Checks, on the project tree:
   - the TSV written by log_catalog.py --tsv: header file, line, call, level, rule, text; 311 rows; levels 0..2;
     the default-deny rows (no rule of loglevel.c matches) are exactly the ten in EXPECTED_DEFAULT;
   - log_catalog.py --formats: 311 rows for 302 call sites, four columns (file, line, call, format);
-  - firmware/probe/tests/log_catalog_expected.tsv (the expected table, reviewed by hand):
+  - firmware/tests/log_catalog_expected.tsv (the expected table, reviewed by hand):
       * every call site has at least one row, and the format column equals the --formats string of the site;
       * every row with a fixed level gets that level from loglevel_of() on its example text (the rules of
         loglevel.c, compiled here); rows marked dynamic are the log_line("%s") sites whose level depends on the value.
@@ -23,7 +23,7 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 TOOL = os.path.join(HERE, "log_catalog.py")
-PROBE = os.path.join(ROOT, "firmware", "probe")
+PROBE = os.path.join(ROOT, "firmware")
 EXPECTED = os.path.join(PROBE, "tests", "log_catalog_expected.tsv")
 
 HEADER = ["file", "line", "call", "level", "rule", "text"]
