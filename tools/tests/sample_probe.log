@@ -1,4 +1,4 @@
-    120000 ==== iPod probe RESPOND | build test | UART 115200 ====
+    120000 ==== iPico | version test | build test | UART 115200 ====
     350000 USB open itf=2 class=03/00 len=25
     350010 MARK CONFIG_2_IPOD_SELECTED
     400000 < 05 00 55 02 00 07 F7 00 00

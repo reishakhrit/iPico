@@ -45,8 +45,8 @@ Plug in both cables. Turn on the car, switch the radio to iPod mode and start th
 
 - The box works with an iPhone only.
 - Phone calls stay on the phone. The box plays music only.
-- The volume of the radio is still controlled by the car. See [VOLUME.md](https://github.com/reishakhrit/iPico/blob/master/firmware/probe/VOLUME.md) for what the box does with the phone volume.
-- If something does not work, see [LOGGING.md](https://github.com/reishakhrit/iPico/blob/master/firmware/probe/LOGGING.md) for how to send a useful log.
+- The volume of the radio is still controlled by the car. See [VOLUME.md](https://github.com/reishakhrit/iPico/blob/master/firmware/VOLUME.md) for what the box does with the phone volume.
+- If something does not work, see [LOGGING.md](https://github.com/reishakhrit/iPico/blob/master/firmware/LOGGING.md) for how to send a useful log.
 
 ## License
 

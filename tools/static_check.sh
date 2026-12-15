@@ -6,7 +6,7 @@
 #   bash tools/static_check.sh            # all checks that are installed
 #
 # Sources: the same files as the host test suites (tools/run_tests.sh, the TESTS list). Hardware headers are
-# replaced by the stubs in firmware/probe/tests/stubs where a suite needs them.
+# replaced by the stubs in firmware/tests/stubs where a suite needs them.
 # Checks:
 #   gcc -fanalyzer  (GCC 10 or newer; the first one found: gcc-16, gcc-15, gcc-14, gcc-13, gcc-12, gcc-11, gcc-10, gcc)
 #   clang --analyze (clang static analyzer, every file)
@@ -15,7 +15,7 @@
 set -u
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT" || exit 1
-P=firmware/probe
+P=firmware
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/static_check.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 

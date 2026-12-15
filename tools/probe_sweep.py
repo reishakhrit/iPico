@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Automatic search of answers probe (firmware probe_uni) with log observation.
+"""Automatic search of answers probe (firmware ipico) with log observation.
 
 For each option: sends the option's commands to the Pico console, waits N seconds and looks into the log
 picocom, did car send anything other than IdentifyDeviceLingoes repeats (00:13).

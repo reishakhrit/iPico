@@ -42,9 +42,9 @@ The full history is in [docs/HISTORY.md](docs/HISTORY.md).
 
 - [release/README.md](release/README.md): how to install the firmware, for people who have never built anything.
 - [hardware/README.md](hardware/README.md): the parts, the wiring, the case, and how to choose another audio board.
-- [firmware/probe/README.md](firmware/probe/README.md): how to build the firmware from the source code.
-- [firmware/probe/VOLUME.md](firmware/probe/VOLUME.md): how the box adjusts the phone volume.
-- [firmware/probe/LOGGING.md](firmware/probe/LOGGING.md): the log levels and how to send a useful log.
+- [firmware/README.md](firmware/README.md): how to build the firmware from the source code.
+- [firmware/VOLUME.md](firmware/VOLUME.md): how the box adjusts the phone volume.
+- [firmware/LOGGING.md](firmware/LOGGING.md): the log levels and how to send a useful log.
 - [tools/README.md](tools/README.md): the helper scripts and the tests.
 - [docs/HISTORY.md](docs/HISTORY.md): the full project history.
 

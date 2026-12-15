@@ -1,10 +1,10 @@
 #!/bin/zsh
-# White-box autotests (host, Mac): builds and runs firmware/probe/tests/test_*.c without a model.
+# White-box autotests (host, Mac): builds and runs firmware/tests/test_*.c without a model.
 # Usage:  zsh tools/run_tests.sh        Exit code 0 — all passed. Prints one line per test; on failure, the tail of the output.
 # A new test is added as a line in the TESTS list below: name | firmware sources separated by spaces [| extra cc flags].
-# Extra flags (optional), for example hardware stubs: "-I firmware/probe/tests/stubs".
+# Extra flags (optional), for example hardware stubs: "-I firmware/tests/stubs".
 cd "${0:A:h}/.." || exit 1
-P=firmware/probe
+P=firmware
 # Warnings are errors, and the tests run with AddressSanitizer and UndefinedBehaviorSanitizer (IPICO-159).
 SAN="-Werror -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer"
 OUT=${TMPDIR:-/tmp}/ipod_tests

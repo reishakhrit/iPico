@@ -52,4 +52,4 @@ The Pimoroni Pico Audio Pack (PCM5100A) is the board that was tested. Other boar
 
 ## Source of the pin list
 
-`firmware/probe/audio_out.c` (data on GP9, bit clock on GP10, word clock on GP11) and `firmware/probe/i2s_out.pio`.
+`firmware/audio_out.c` (data on GP9, bit clock on GP10, word clock on GP11) and `firmware/i2s_out.pio`.

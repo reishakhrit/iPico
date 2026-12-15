@@ -55,7 +55,7 @@ make -C firmware/hello/build
 Tested on hardware on 18.11.2026 (stage C1, see below).
 
 ## Stage B — done (13.11.2026): probe firmware without hardware
-- **`firmware/probe/`** — two firmware builds from the same code: `probe_silent.uf2` (only listens) and `probe_respond.uf2` (replies to General lingo as the ipod program). The Pico presents itself as an iPod: VID 05AC / PID 1297, configuration 1 — a "PTP" stub, configuration 2 "iPod USB Interface" (audio UAC1 + HID, 149 bytes, as in a real device). Log: UART0 (GP0), 115200 baud, through a 16 KB ring buffer without locking; TinyUSB debug level 2 goes to the same place; once every 5 s, the `alive` line with counters and log losses.
+- **`firmware/`** — two firmware builds from the same code: a listen-only build (only listens) and a replying build (replies to General lingo as the ipod program). The Pico presents itself as an iPod: VID 05AC / PID 1297, configuration 1 — a "PTP" stub, configuration 2 "iPod USB Interface" (audio UAC1 + HID, 149 bytes, as in a real device). Log: UART0 (GP0), 115200 baud, through a 16 KB ring buffer without locking; TinyUSB debug level 2 goes to the same place; once every 5 s, the `alive` line with counters and log losses.
 - HID reports in the log use the trace format of the ipod program: `<` from the radio, `>` to the radio. Markers for analysis: `MARK CONFIG_2_IPOD_SELECTED`, `MARK IDENTIFY …`, `MARK AUTH_IPOD_INFO_REQUESTED`, `MARK AUTH_IPOD_SIGNATURE_REQUESTED`, `MARK APPLE_VENDOR_40`, `LOG OVERFLOW`.
 - The probe does not reply to request 0x1A (iPod authentication) — this is in fact how the ipod program behaves (its reply is not serialized; see `docs/iap-interface.md` §8). There is one difference from ipod: unknown FID tokens are confirmed with `00` instead of breaking the reply.
 - Checked without the board: both targets build without warnings; `picotool info` shows RP2350, pico2_w, SDK 2.3.1, "0: UART0 TX"; `iap.c` tests on the Mac pass; `tools/iap_decode.py` correctly parses the test log `tools/tests/sample_probe.log`.
@@ -63,11 +63,11 @@ Tested on hardware on 18.11.2026 (stage C1, see below).
 Build and checks:
 ```bash
 source env.sh
-cmake -S firmware/probe -B firmware/probe/build
-make -C firmware/probe/build
+cmake -S firmware -B firmware/build
+make -C firmware/build
 ```
 ```bash
-cc -std=c11 -Wall -Wextra -Wpedantic -I firmware/probe firmware/probe/iap.c firmware/probe/tests/test_iap.c -o /tmp/test_iap && /tmp/test_iap
+cc -std=c11 -Wall -Wextra -Wpedantic -I firmware firmware/iap.c firmware/tests/test_iap.c -o /tmp/test_iap && /tmp/test_iap
 ```
 ```bash
 python3 tools/iap_decode.py tools/tests/sample_probe.log
@@ -76,8 +76,8 @@ python3 tools/iap_decode.py tools/tests/sample_probe.log
 ## Draft of stage C (physical actions; to be planned after the message "board in hand")
 1. Log connection: CH343 jumper set to 3,3 V; two wires: GP0 (Pico pin 1) → adapter RX, GND (pin 3) → adapter GND. RX of the Pico is not connected, and the adapter's power is not connected to the Pico.
 2. On the bench: `hello.uf2` (BOOTSEL → copy the file) → lines in `picocom -b 115200 -g logs/<date>.log /dev/cu.<port>`.
-3. On the bench: `probe_silent.uf2`, Pico connected to the Mac → the enumeration appears in the log; macOS sees 05AC:1297.
-4. In the car (laptop on battery): `probe_silent`, then `probe_respond`; record what the display shows; Parse the logs with `iap_decode.py`; the result and the decision on G1 are in `docs/probe-results.md`.
+3. On the bench: the listen-only build, Pico connected to the Mac → the enumeration appears in the log; macOS sees 05AC:1297.
+4. In the car (laptop on battery): the listen-only build, then the replying build; record what the display shows; Parse the logs with `iap_decode.py`; the result and the decision on G1 are in `docs/probe-results.md`.
 
 ## Stage C1 — done (18.11.2026): hello on the board, log over UART
 - Pico 2 W was flashed with `hello.uf2` by copying it to the `RP2350` drive (BOOTSEL mode).
@@ -88,22 +88,22 @@ python3 tools/iap_decode.py tools/tests/sample_probe.log
 - `logs/` in `.gitignore`.
 
 ## Stage C2 — done (19.11.2026): probe on the bench, host — Mac
-- Pico (`probe_silent.uf2`) and CH343 — via the hub to the Mac, log with `picocom -b 115200 -g logs/2026-11-19-probe-silent-mac.log /dev/cu.usbmodem5ACC0548101` (the port is the same as in C1).
+- Pico (the listen-only build) and CH343 — via the hub to the Mac, log with `picocom -b 115200 -g logs/2026-11-19-probe-silent-mac.log /dev/cu.usbmodem5ACC0548101` (the port is the same as in C1).
 - macOS sees the device: "iPod", Apple Inc., `05AC:1297`, version 3.10, Full Speed (12 Mbit/s), 2 configurations, available current 500 mA.
 - The log has the whole enumeration: bus reset, Set Address, device descriptor, BOS (STALL, as intended), both configurations in full (the second is 0x95 = 149 bytes), strings 0/1/2, Get Configuration.
 - **SET_CONFIGURATION macOS did not send** (`mounted=0`): macOS has no driver for such an "iPod", and it does not select the configuration. So HID and iAP cannot be checked on the Mac; this is expected, and the check will be done in the car.
 - Every 5 s macOS sends the Apple vendor request `C0 45 0000 0000 len=4` (IN); the probe replies with 4 zeros. It is not clear what the request is. `MARK APPLE_VENDOR_40` did not appear.
 - `alive` lines once every 5 s, `log_dropped=0`, no `LOG OVERFLOW`. `iap_decode.py`: 0 packets — as expected.
-- The next stage is the car: `probe_silent`, then `probe_respond`.
+- The next stage is the car: the listen-only build, then the replying build.
 
 ## Owner's decision (23.11.2026): AAC — stage 6, at the end
 Bluetooth sound first in SBC (it is in BTstack out of the box). AAC is an additional stage after installation in the car, if the SBC quality is not good enough; Details - in the project document, section "Stages".
 
 ## Stage D (23.11.2026): probe in the car — the result is in `docs/probe-results.md`
 - **Head unit accepts the Pico as an iPod at the USB level:** enumeration, `SET_CONFIGURATION 2` ("iPod USB Interface"), reading the HID report descriptor (96 bytes); In the MODE menu, the source "iPod" instead of "USB".
-- **No iAP dialogue:** in ~11 minutes (`probe_silent`) not a single SET_REPORT from the head unit. When the iPod is selected, the display shows: "The cable you are currently using is not supported. Please use the Apple iPod/iPhone audio adapter that has been approved by the vehicle manufacturer." — the same as the owner got with an iPhone 13 (Lightning) and an iPhone 17 Pro Max (USB-C).
+- **No iAP dialogue:** in ~11 minutes (the listen-only build) not a single SET_REPORT from the head unit. When the iPod is selected, the display shows: "The cable you are currently using is not supported. Please use the Apple iPod/iPhone audio adapter that has been approved by the vehicle manufacturer." — the same as the owner got with an iPhone 13 (Lightning) and an iPhone 17 Pro Max (USB-C).
 - No effect: AUX empty / with cable / with live sound; "cold start" (the head unit's USB was not de-energized, the Pico was not restarted).
-- `probe_ident` (new target): after connecting, sends General 0x00 RequestIdentify (1 s, then every 3 s, up to 10 times). Head unit collects all reports from endpoint 0x83, but does not respond.
+- The identify build (new target): after connecting, sends General 0x00 RequestIdentify (1 s, then every 3 s, up to 10 times). Head unit collects all reports from endpoint 0x83, but does not respond.
 - **Console over UART (GP1, 115200), in all firmwares:** `help`, `status`, `respond on|off`, `poke on|off`, `id`, `send <hex>`, `rep <hex>`, `pid <hex>`, `bcd <hex>`, `serial on|off|<text>`, `str <1..4> <text>`, `reconnect [ms]` (software USB disconnect/reconnect). Checked on the Mac: `serial on` + `reconnect` — macOS sees the serial number. Commands are sent from a terminal tab: `printf 'status\r' > /dev/cu.usbmodem5ACC0548101` (writing to the port from the Claude sandbox is prohibited). Picocom writes the log in parallel.
 - Checked later via the console: serial number, PID 1261, HID "HS" (`hid fs|hs`), common ground of AUX with the Pico and sound on AUX — no changes. Gate G1: not passed, but not closed; hypotheses and next steps are in `docs/probe-results.md`.
 - Search (agents, 23.11): the main hypothesis is that the head unit needs an iPod on **High Speed** (ipod-gadget successes in cars, including the MINI F56, are on High Speed; the same "silent" picture as with the Acura TLX on Full Speed). The RP2350 cannot do High Speed — options A1–A3 are in `docs/probe-results.md`.
@@ -112,22 +112,22 @@ Bluetooth sound first in SBC (it is in BTstack out of the box). AAC is an additi
 
 ## Stage D3 (23.11.2026): the main hypothesis is that the car is waiting for a Y-cable with a PL2303 bridge
 - According to the BMW training documents (ST703, ST1005), the R60 MY11/MY12 manuals and forums: without the Combox unit (up to 09/2010, and Boost CD without it), the car does not talk to an Apple device directly over USB; The stock Y-cable contains a USB→UART bridge **Prolific PL2303**; iAP goes over the serial port to the 30-pin iPod; the sound goes through AUX as an analog signal. Our Yatour CBT300-BMW is also a PL2303 (`067b:2303`), and its message was different ("Insert USB"). Details: `docs/probe-results.md`.
-- **New firmware `probe_pl2303`**: Pico = PL2303 (067B:2303, bcdUSB 1.10, bcdDevice 0300, the chip vendor's strings), bulk OUT 0x02 / bulk IN 0x83, serial iAP (`FF 55 …`) with General lingo replies; Log: `{` — bytes from the car, `}` — from the probe; `MARK SET_LINE_CODING baud=…`. The `test_serial` tests pass. Not checked on the board.
+- **New firmware, the PL2303 build**: Pico = PL2303 (067B:2303, bcdUSB 1.10, bcdDevice 0300, the chip vendor's strings), bulk OUT 0x02 / bulk IN 0x83, serial iAP (`FF 55 …`) with General lingo replies; Log: `{` — bytes from the car, `}` — from the probe; `MARK SET_LINE_CODING baud=…`. The `test_serial` tests pass. Not checked on the board.
 - The next step (the owner is needed):
-  1. On the bench: BOOTSEL → flash `firmware/probe/build/probe_pl2303.uf2`. The Mac should see `067b:2303` and create `/dev/cu.usbserial-*`. Chain check, from a terminal tab: `stty -f /dev/cu.usbserial-XXXX 19200 raw` and `printf '\xff\x55\x02\x00\x07\xf7' > /dev/cu.usbserial-XXXX`; read the reply with `cat /dev/cu.usbserial-XXXX | xxd`; expected: `ff 55 0e 00 08 'ipod-gadget' 00 a5`.
+  1. On the bench: BOOTSEL → flash the PL2303 build (from `firmware/build/`). The Mac should see `067b:2303` and create `/dev/cu.usbserial-*`. Chain check, from a terminal tab: `stty -f /dev/cu.usbserial-XXXX 19200 raw` and `printf '\xff\x55\x02\x00\x07\xf7' > /dev/cu.usbserial-XXXX`; read the reply with `cat /dev/cu.usbserial-XXXX | xxd`; expected: `ff 55 0e 00 08 'ipod-gadget' 00 a5`.
   2. In the car: Pico in the head unit's USB, picocom log as before; watch the display and run `python3 tools/iap_decode.py logs/<file>.log`.
 - All new firmware has the console command `bootsel`: after the first manual flash, further flashing can be done without the button.
 
 ## Stage E (23.11.2026, evening): "Y-cable" mode in the car — first iAP dialogue
-- `probe_pl2303` on the head unit's USB: the car accepted the Pico as a PL2303, set the port to **19200 8N1** and sends serial iAP: `FF (30 ms pause) FF 55 0E 00 13 00 00 00 01 00…00 DE` — IdentifyDeviceLingoes (General only, options 0, device_id 0). The probe replies with ACK `FF 55 04 00 02 00 13 E7`, the car takes it, but after ~1,4 s it reconfigures the port and repeats its introduction (cycle ~1,5 s; without ACK, a 1,14 s cycle with no port reconfiguration. Display: in MODE "USB", it cannot be selected, "Insert USB" — as with the Yatour.
+- The PL2303 build on the head unit's USB: the car accepted the Pico as a PL2303, set the port to **19200 8N1** and sends serial iAP: `FF (30 ms pause) FF 55 0E 00 13 00 00 00 01 00…00 DE` — IdentifyDeviceLingoes (General only, options 0, device_id 0). The probe replies with ACK `FF 55 04 00 02 00 13 E7`, the car takes it, but after ~1,4 s it reconfigures the port and repeats its introduction (cycle ~1,5 s; without ACK, a 1,14 s cycle with no port reconfiguration. Display: in MODE "USB", it cannot be selected, "Insert USB" — as with the Yatour.
 - No effect: the DCD/DSR/CTS/RI line signals (`lines 83`, `lines 8b` — the head unit picks them up), a 30 ms reply delay, RequestIdentify and GetDevAuthenticationInfo from the probe, sound on AUX.
-- Built, but **not flashed**: commands `ack13 <hex>` (ACK status for 0x13, FF — no ACK) and `extra13 <hex>` (a packet after the reply to 0x13), `delay <ms>`, `lines <hex>`. Next step: Pico into the hub → `bootsel` → flash `probe_pl2303.uf2` → Pico into the head unit → go through the replies in the log (we are looking for which reply makes the head unit send a command other than 0x13). The BOOTSEL button is no longer needed.
+- Built, but **not flashed**: commands `ack13 <hex>` (ACK status for 0x13, FF — no ACK) and `extra13 <hex>` (a packet after the reply to 0x13), `delay <ms>`, `lines <hex>`. Next step: Pico into the hub → `bootsel` → flash the PL2303 build → Pico into the head unit → go through the replies in the log (we are looking for which reply makes the head unit send a command other than 0x13). The BOOTSEL button is no longer needed.
 - The agent's report on retrofitting a Combox: possible, but non-standard (MOST + K-CAN, coding, a used unit), officially only with Visual Boost/navigation; First, find out the car's options list by VIN.
 
-## Stage F (23.11.2026, night): universal firmware `probe_uni` — one flash, everything via the console
-All targets are now one code base (`firmware/probe/`): `usbmode.c` (two USB "personalities" in one firmware and all TinyUSB callbacks), `ipod_usb.c` + `usb_descriptors.c` (iPod over USB), `pl2303.c` (Y-cable), `rules.c` (reply rules), `bootcfg.c` + `bootcfg_flash.c` (launch script in flash), `console.c`. Targets differ only in their defaults: **`probe_uni`** — pl2303, responds (main); `probe_silent/respond/ident` are ipod; `probe_pl2303` is like uni. The size of `probe_uni.uf2` is 114 KB.
+## Stage F (23.11.2026, night): universal firmware `ipico` — one flash, everything via the console
+All targets are now one code base (`firmware/`): `usbmode.c` (two USB "personalities" in one firmware and all TinyUSB callbacks), `ipod_usb.c` + `usb_descriptors.c` (iPod over USB), `pl2303.c` (Y-cable), `rules.c` (reply rules), `bootcfg.c` + `bootcfg_flash.c` (launch script in flash), `console.c`. Targets differ only in their defaults: **`ipico`** — pl2303, responds (main); the listen-only, replying and identify builds were ipod; the PL2303 build was like uni. These four builds were removed from the repository in IPICO-201, `ipico` is the only target. The size of `ipico.uf2` is 114 KB.
 
-Checked without the board (the UART module stayed in the car): all targets build without warnings; tests on the Mac under AddressSanitizer/UBSan — `tests/test_iap.c` and `tests/test_rules.c` (rule parsing and all input errors, prefix matching, order and delay of replies, `once`, `+std`, "silence", queue overflow, rules on top of iAP in the serial and HID-transports, scenario packing, CRC-32, broken/clean flash). **On the board, `probe_uni` has not been run yet.**
+Checked without the board (the UART module stayed in the car): all targets build without warnings; tests on the Mac under AddressSanitizer/UBSan — `tests/test_iap.c` and `tests/test_rules.c` (rule parsing and all input errors, prefix matching, order and delay of replies, `once`, `+std`, "silence", queue overflow, rules on top of iAP in the serial and HID-transports, scenario packing, CRC-32, broken/clean flash). **On the board, `ipico` has not been run yet.**
 
 ### Console commands (`help` — the same on the board)
 | Group | Commands |
@@ -146,7 +146,7 @@ Rule examples: `rule 00 13 => 00 02 04 13` (ACK with status 04), `rule 00 13 => 
 ### Morning scenario (car)
 1. **Remind the owner: whether the audio cable is connected to the laptop** (and how many rings the AUX plug has: TRS — 3, TRRS — 4; The hypothesis about control via the mini-jack can only be checked physically).
 2. Log: `picocom -b 115200 -g logs/<date>-car-uni.log /dev/cu.usbmodem5ACC0548101`.
-3. Flash once: the Pico (it now runs the 18:50 build with `bootsel`) → into the hub → `printf 'bootsel\r' > /dev/cu.usbmodem5ACC0548101` → copy `firmware/probe/build/probe_uni.uf2` to `RP2350` → in the log `==== iPod probe probe_uni …` → `status`. Pico → into the head unit.
+3. Flash once: the Pico (it now runs the 18:50 build with `bootsel`) → into the hub → `printf 'bootsel\r' > /dev/cu.usbmodem5ACC0548101` → copy `firmware/build/ipico.uf2` to `RP2350` → in the log `==== iPico …` → `status`. Pico → into the head unit.
 4. Make sure the car sends `IdentifyDeviceLingoes` again (as in the evening).
 5. Automatic sweep without the owner: from a terminal tab `python3 tools/probe_sweep.py /dev/cu.usbmodem5ACC0548101 logs/<date>-car-uni.log 5` — ACK statuses (02, 04, 05, 06, 07, 10, 11), silence, ACK + 0x14, ACK + RequestIdentify, delays 5/150/500 ms, lines, `vreg`. It stops at the first variant, after which the head unit sends a new command, and prints it.
 6. The variant found is `boot add …` + `boot save`; we then analyze the next head unit command the same way (rules, without reflashing).
@@ -154,13 +154,13 @@ Rule examples: `rule 00 13 => 00 02 04 13` (ACK with status 04), `rule 00 13 => 
 
 
 ## Stage G (24.11.2026): gate G1 passed — the car sees the iPod, shows names, the buttons work
-- Details: `docs/probe-results.md`, section "Gate G1 passed". Code: `firmware/probe/ext.c` (General exchange for MINI + Extended Interface, modeled on espod), console `mini on|off`, `meta …`; bridge `tools/music_bridge.py` (Music on the Mac ↔ Pico: metadata, next/prev/play/pause, transliteration).
+- Details: `docs/probe-results.md`, section "Gate G1 passed". Code: `firmware/ext.c` (General exchange for MINI + Extended Interface, modeled on espod), console `mini on|off`, `meta …`; bridge `tools/music_bridge.py` (Music on the Mac ↔ Pico: metadata, next/prev/play/pause, transliteration).
 - Launch scenario in flash Pico: `quiet on`, `mode pl2303`, and `lines 01`.
 - Not flashed: the track selection fix (`b0591f6`) is held by the owner's decision, because the scheme with the Mac is temporary.
 - Next stage: Bluetooth (A2DP sink + AVRCP) in the Pico 2 W and the PCM5102 DAC → AUX. **The DAC must be ordered.**
 
 ## Stage H (24–25.11.2026): Bluetooth LE (AMS) — the phone without control wires, sound by wire
-- `firmware/probe/bt.c` + `ams.c`: Pico is a BLE accessory "MINI iPod" (the ANCS request is in the advertisement; the name and AMS are in the scan response); LE only, without HFP/A2DP). Just Works pairing with bonding; AMS: title/artist/album/duration/position/state → car; Buttons of the car → iPhone (next, prev, toggle). Checked in the car with Spotify: the name on the display, "forward" works, "back" is a restriction of free Spotify, pause is pressing the volume knob (PlayControl 01 → AMS toggle).
+- `firmware/bt.c` + `ams.c`: Pico is a BLE accessory "MINI iPod" (the ANCS request is in the advertisement; the name and AMS are in the scan response); LE only, without HFP/A2DP). Just Works pairing with bonding; AMS: title/artist/album/duration/position/state → car; Buttons of the car → iPhone (next, prev, toggle). Checked in the car with Spotify: the name on the display, "forward" works, "back" is a restriction of free Spotify, pause is pressing the volume knob (PlayControl 01 → AMS toggle).
 - The launch script is moved to the 4th sector from the end (the last one is lost when a UF2 is flashed; the Bluetooth keys are in front of it).
 - **The failure "iPod did not appear after the night" (25.11) was analyzed from the log:** after the introduction, the car reads the names of ALL tracks one by one (`04:0020` in a row, ~33 ms per track), while the Pico reported 3000 tracks (as espod does) → "loading" for about 2 minutes, and the iPod did not appear in the menu. With `meta track 0 10` (10 tracks), iPod appears immediately. Recorded in the launch script: `quiet on`, `lines 01`, and `meta track 0 10`.
 - Still open in the firmware: with 10 tracks, the "next" number after 9 is 0 (wraps around); `bt_on_ctrl` should count 9→0 as "forward" and 0→9 as "back". Flash with the Pico connected directly to the Mac (the hub is unreliable).
@@ -171,7 +171,7 @@ Rule examples: `rule 00 13 => 00 02 04 13` (ACK with status 04), `rule 00 13 => 
 - 25.11, a repeat after the USB was de-energized (about 3 min after the alarm): the car was opened — Pico 0,85 s, phone over BLE 2,2 s, iPod mode 5,4 s (still before the ignition), no music; Started with the iPod source, and the music played together with the head unit. **Stage H passed.**
 
 ## Stage O (02–03.12.2026): sound over Bluetooth (A2DP) → Pico Audio Pack; log and console over Bluetooth
-- **What is in `probe_uni`:** A2DP sink (SBC, without HFP/HSP) → BTstack decoder → PCM ring (8192 frames, `audio_ring.c`) → DMA → PIO I2S (`i2s_out.pio`, DATA GP9, BCK GP10, LRCK GP11) → Pico Audio Pack. The Bluetooth name is always MINI iPod. The log and the console go over BLE (Nordic UART service): `tools/blelog.py` (`--once N commands…` runs a one-time session, `--name`); `bootsel` over Bluetooth starts the bootloader without a button, then `cp build/probe_uni.uf2 /Volumes/RP2350/`.
+- **What is in `ipico`:** A2DP sink (SBC, without HFP/HSP) → BTstack decoder → PCM ring (8192 frames, `audio_ring.c`) → DMA → PIO I2S (`i2s_out.pio`, DATA GP9, BCK GP10, LRCK GP11) → Pico Audio Pack. The Bluetooth name is always MINI iPod. The log and the console go over BLE (Nordic UART service): `tools/blelog.py` (`--once N commands…` runs a one-time session, `--name`); `bootsel` over Bluetooth starts the bootloader without a button, then `cp build/ipico.uf2 /Volumes/RP2350/`.
 - **Auto-connection:** when the iPhone is switched on, it connects over LE by itself (AMS, ~1,5–3 s, key stored), and the Pico itself connects the sound (`a2dp_task`: attempts every 10 s to the stored phone). After "Forget This Device", pair it again once; the iPhone sometimes shows two "MINI iPod" entries (LE and Classic) for a while, then one.
 - **Head unit simulation over USB:** `tools/radio_play.py /dev/cu.usbserial-… [toggle|play|pause|next|prev]` sends EnterRemoteUIMode and PlayControl (as the car does) in pl2303 mode. The phone receives the command over AMS. On the bench, play over AMS sometimes does not start a stopped Spotify (the queue has ended); in that case, press play on the phone by hand.
 - **Main findings:** (1) the silence was caused by the Pico board being rotated by 180° on the Pack (the connector is symmetrical, with no key); USB of the Pico and the inscription "i2s headphone line" on one end); (2) the crackle was not caused by the CPU (SBC decoder load 12 %, main loop without pauses > 20 ms), but by lost A2DP packets and pauses of up to 130 ms on the air: the BLE log and the short LE connection interval took up the air time; remedy: request a 150 ms connection interval from the phone and the Mac (`LE_INTERVAL_*` in `bt.c`) and advertise once per 1 s while the phone is connected; (3) dropping frames is replaced by smooth adjustment of the output frequency (PIO divider ±0,5 %, `audio_ring_servo`).
