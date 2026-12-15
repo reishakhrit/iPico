@@ -2,7 +2,7 @@
 // iPhone pairs (Just Works, with bonding), Pico as GATT client subscribes to AMS:
 // Player (state, position), Queue (track number, count), Track (artist, album, title, etc.)
 // duration) → ext_player and notifications to the car; car buttons → AMS Remote Command.
-// Modeled on ancs_client.c from BTstack. Classic Bluetooth is not used (no hands-free).
+// Modeled on ancs_client.c from BTstack. Classic Bluetooth carries only the sound (A2DP sink, a2dp.c); no hands-free.
 #include "bt.h"
 
 #include <string.h>
@@ -41,7 +41,7 @@ static const uint8_t uuid_ancs_source[16] = {0x9F, 0xBF, 0x12, 0x0D, 0x63, 0x01,
 // Announcement: flags + request for the ANCS service (by it iOS shows the accessory in Settings → Bluetooth).
 // Scan reply: name + AMS request. 128-bit UUID — least significant byte first.
 static const uint8_t adv_data[] = {
-    0x02, BLUETOOTH_DATA_TYPE_FLAGS, 0x06,
+    0x02, BLUETOOTH_DATA_TYPE_FLAGS, 0x02,
     0x11, BLUETOOTH_DATA_TYPE_LIST_OF_128_BIT_SERVICE_SOLICITATION_UUIDS,
     0xD0, 0x00, 0x2D, 0x12, 0x1E, 0x4B, 0x0F, 0xA4, 0x99, 0x4E, 0xCE, 0xB5, 0x31, 0xF4, 0x05, 0x79,
 };
