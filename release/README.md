@@ -17,7 +17,7 @@ SHA-256 of `ipico-1.0.uf2`: (filled at the release)
 
 ## Put the firmware on the board
 
-Use the BOOTSEL button on the board. This is the method described here for release 1.0.
+Use only the BOOTSEL button on the board. Do not use any other method.
 
 1. Unplug the Pico from everything.
 2. Hold the BOOTSEL button on the Pico down.
@@ -50,4 +50,4 @@ Plug in both cables. Turn on the car, switch the radio to iPod mode and start th
 
 ## License
 
-The project's own code is released under the MIT License (see `LICENSE`). Third-party parts keep their own licenses, which are listed in `THIRD_PARTY_NOTICES.md`. The AAC audio decoder is under the LGPL; its source code is published in this repository.
+The project's own code is released under the MIT License (see `LICENSE`). Third-party parts keep their own licenses, which are listed in `THIRD_PARTY_NOTICES.md`. The Bluetooth stack and the wireless driver come with terms for Raspberry Pi hardware. The AAC audio decoder is under the LGPL; its source code is published in this repository.

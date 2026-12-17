@@ -32,7 +32,7 @@ This project is not affiliated with Apple or BMW/MINI. Product names are used on
 | 3.5 mm AUX cable | A stereo cable with a 3.5 mm plug at both ends. | It connects the Pack's output to the car's AUX input. |
 | 3D-printed case (optional) | See section 4. | It protects the boards. |
 
-For the first build use only the Pico 2 W and the Pimoroni Pack. Another audio board needs a change to the firmware or to the pins; see section 5 before you buy one.
+The Pimoroni Pico Audio Pack is the recommended audio board. Another board works only if it matches section 5; see section 5 before you buy one.
 
 ## 2. The firmware
 
@@ -56,7 +56,11 @@ To have it made:
 
 1. Download the two STL files.
 2. Send them to a 3D printing service. Ask for a material that does not soften in a hot car: ABS, ASA or PETG. PLA can soften in the heat of a car.
-3. Put the boards into the case. **The repository does not yet have written instructions for this step.** Check the fit with the boards before you close the case.
+3. Put the boards into the case, as described in [hardware/README.md](hardware/README.md#case-assembly):
+   1. Put the Pimoroni Pack onto the header pins of the Pico (section 3).
+   2. Lay the two boards into the lower half of the case.
+   3. Before you close the case, check by eye that the Pico's micro-USB port lines up with the opening in the end wall and that the AUX jack lines up with its opening. The repository does not document the opening positions.
+   4. Close the case with the upper half and press the two halves together along the edge until they hold. The repository does not document a screw or clip; check the fit by eye.
 
 Other ready-made cases for this pair of boards can be found on the internet. One example is the Printables model [Pico Audio Case](https://www.printables.com/model/636010-pico-audio-case) by eaftechguy (CC BY 4.0). It is not part of this repository.
 
@@ -73,7 +77,7 @@ The Pimoroni Pack is the board that was verified. Another board works only if it
 | LRCK (word clock) | GP11 |
 | MUTE | GP22 |
 
-A board with another pin layout **does not work without rebuilding the firmware**. Changing the firmware is a task for a developer; the steps are in [firmware/README.md](firmware/README.md). The full list of what a suitable board needs is in [hardware/README.md](hardware/README.md). No other board was tested by the project.
+A board that sits on the pins the same way and uses the signal pins above works with the firmware as it is. A board with another pin layout **does not work without rebuilding the firmware**. Changing the firmware is a task for a developer; the steps are in [firmware/README.md](firmware/README.md). The full list of what a suitable board needs is in [hardware/README.md](hardware/README.md). No other board was tested by the project.
 
 ## 6. Flash the firmware
 
