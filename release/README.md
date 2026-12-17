@@ -2,7 +2,7 @@
 
 This page is for someone who has never built anything. You need one file, a Raspberry Pi Pico 2 W, a computer and a USB cable. You do not need to build or compile any code.
 
-Note: this page describes release 1.0, which is not published yet. The checksum below is filled in at the release; the file is attached to the release with it.
+Note: this page describes the release, which is not published yet. The file names and the checksum below are filled in at the release.
 
 ## What the files are
 
@@ -17,7 +17,7 @@ SHA-256 of `ipico-1.0.uf2`: (filled at the release)
 
 ## Put the firmware on the board
 
-Use the BOOTSEL button on the board. This is the method described here for release 1.0.
+Use only the BOOTSEL button on the board. Do not use any other method.
 
 1. Unplug the Pico from everything.
 2. Hold the BOOTSEL button on the Pico down.
