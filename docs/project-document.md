@@ -1,5 +1,7 @@
 # Project: iPod active controller for Mini Countryman R60
 
+Historical document of 11-24.11.2026. The present device is described in the [README](../README.md) and [hardware/README.md](../hardware/README.md).
+
 Nov 11, 2026 · @Rodion
 
 ## Purpose and requirements
@@ -36,8 +38,8 @@ The project rests on these facts. Lines taken from search results without openin
 | With an ordinary iPhone cable (13 and 17), the radio switches to iPod mode but shows "unsupported cable" | owner's observation | high |
 | CBT300-BMW (label on the housing: Yatour; seller: an online shop): AUX sound is present; no controls and no names; in iPod mode "Insert USB" | owner's observation | high |
 | In the purchased "original" Y-cables, the board has only 2 USB power contacts and 3 audio contacts, with no data lines, so the radio does not see a USB device | opening by the owner | high |
-| The radio talks to the iPod over USB-HID using the iAP1 protocol (configuration 2, "iPod USB interface") | descriptions in [a blog post (link removed)] and [ipod-gadget](https://github.com/oandrew/ipod-gadget); not confirmed for the R60 | medium; for R60, low |
-| Review of a BMW Lightning Y-cable: it works with the iPod interface of cars from before the CarPlay era; the buyer used it for a Mini Countryman 2009 | listing (link removed) | low |
+| The radio talks to the iPod over USB-HID using the iAP1 protocol (configuration 2, "iPod USB interface") | descriptions in a blog post and [ipod-gadget](https://github.com/oandrew/ipod-gadget); not confirmed for the R60 | medium; for R60, low |
+| Review of a BMW Lightning Y-cable: it works with the iPod interface of cars from before the CarPlay era; the buyer used it for a Mini Countryman 2009 | listing | low |
 
 ## Why "phone on USB in the box" was rejected
 
@@ -126,7 +128,7 @@ We make the enclosure after gate G1: at stage 2 a bare board is enough, and the 
 
 | Option | Pros | Cons |
 | --- | --- | --- |
-| 1. Finished box of ABS + holes | Cheap and fast. | Need a tool for cutouts; a retailer (link removed) has no cases for the Pico (only cases for Arduino UNO, Compute Module 5, etc. were found) |
+| 1. Finished box of ABS + holes | Cheap and fast. | Need a tool for cutouts; a retailer has no cases for the Pico (only cases for Arduino UNO, Compute Module 5, etc. were found) |
 | 2. Print to order from an STL file | Precise cutouts under our boards, neat view | We need a model file (it can be generated from the board sizes) and a local printing service; I have not yet found a specific service or price. |
 
 The decision is open: option 1 or 2 (the owner chooses after G1).
@@ -140,8 +142,3 @@ The main unknown is the radio itself: I did not find a confirmed working solutio
 3. **The scope of work on iAP.** Names and lists require an extended iAP interface; it is not mentioned in the ipod-gadget description. I did not find ready, verified code for a car head unit. We will have to write it ourselves: the logic of the ipod program (Go) is ported to C for the Pico.
 4. **Donor head unit.** Probably US/CA; the protocol may differ. To be checked at stage 2.
 5. **On Pico 2 W, the start is fast (estimated, not measured); the risk remains only for the spare option A on Linux.
-
-**Open questions to the owner**
-
-- Is Bluetooth with the phone acceptable instead of a USB cable?
-- We buy the probe: Pico 2 W (a retailer, in stock on 13.11.2026). Owner's decision.

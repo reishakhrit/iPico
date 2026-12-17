@@ -35,6 +35,17 @@ There are two options.
 1. **The design in this repository.** The 3D models are in `hardware/enclosures/printable/`: `case_lower.stl` and `case_upper.stl`. The picture is `hardware/enclosures/printable/case.png`. These files are licensed under the MIT License, like the rest of the project.
 2. **A ready design by another author.** The Printables model [Pico Audio Case](https://www.printables.com/model/636010-pico-audio-case) by eaftechguy is licensed under CC BY 4.0 (Creative Commons Attribution 4.0). It is not part of this repository and its files are not copied here.
 
+### Case assembly
+
+The steps for the design in this repository. The repository documents the STL files, the picture and the board dimensions; it does not document the opening positions or the joint of `case_lower.stl` and `case_upper.stl`, so those points are checked by eye.
+
+1. Put the Pimoroni Pack onto the header pins of the Pico 2 W (see [../README.md](../README.md), section 3).
+2. Lay the two boards into the lower half of the case.
+3. Before you close the case, check by eye that the Pico's micro-USB port lines up with the opening in the end wall of the case (the picture `case.png` shows an opening at one end), and that the AUX jack of the Pack lines up with its opening. The Pico's micro-USB connector protrudes beyond the top edge of the Pico board, and the Pack's 3.5 mm jack protrudes about 3.1 mm beyond the board edge (see `docs/enclosure-dimensions.md`).
+4. The case also has a round hole in the top and round holes in the side (`case.png`). The repository does not document their use; check by eye that nothing presses on the boards through them.
+5. Close the case with the upper half and press the two halves together along the edge until they hold. The repository does not document a screw or clip for this design; check the fit by eye before you print a second time.
+6. Keep the case wall clear of the Pico's antenna, which is at the lower edge of the Pico board (`docs/enclosure-dimensions.md`).
+
 ## How to choose another audio board (DAC)
 
 The firmware sends the sound as a standard digital stream (I2S). Another board can be used if it meets all of these points:
