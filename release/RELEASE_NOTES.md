@@ -30,7 +30,7 @@ One MINI Boost CD radio (BMW part number 6512 3456762-01, a unit that came from 
 - No phone calls: the box only receives music.
 - Sound is AAC (the iPhone's profile, up to 256 kbit/s) with SBC as the fallback.
 - The box does not start playback by itself: music starts with the radio's Play button.
-- Seek (fast forward and rewind) is not implemented: the radio's seek commands are answered on the radio side only; nothing is sent to the phone.
+- Seek (fast forward and rewind) is not implemented in 1.0; the seek commands from the radio are dropped and nothing is sent to the phone.
 - This is a hobby project, not a product, and it is not affiliated with Apple or BMW/MINI.
 
 ## Source

@@ -81,7 +81,7 @@ Debug command `bt forget`, not part of the final scenario. The host tests do not
 
 ## C4. Pairing only with the passkey (IPICO-203)
 
-The passkey is `PROBE_BT_PASSKEY` (six digits, `000000` unless the build sets it). The host tests do not reach `bt.c` and `a2dp.c`; the check is on the bench. Before the first check: `bt forget`, then "Forget the device" on the iPhone and on the Mac.
+The passkey is `PROBE_BT_PASSKEY` (six digits, `012345` unless the build sets it). The host tests do not reach `bt.c` and `a2dp.c`; the check is on the bench. Before the first check: `bt forget`, then "Forget the device" on the iPhone and on the Mac.
 
 | # | Scenario | Expected | Who should check |
 |---|----------|----------|------------------|

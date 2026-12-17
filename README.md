@@ -18,7 +18,7 @@ This project is not affiliated with Apple or BMW/MINI. Product names are used on
 
 - Works with an iPhone only.
 - Phone calls stay on the phone. The box plays music only.
-- Seek (fast forward and rewind) is not implemented in 1.0. The seek commands from the radio are answered on the radio side only, and nothing is sent to the phone.
+- Seek (fast forward and rewind) is not implemented in 1.0; the seek commands from the radio are dropped and nothing is sent to the phone.
 - The box does not start the music by itself. Press Play on the radio.
 - Tested with one MINI Countryman R60 (2012) and one iPhone. The radio is a MINI Boost CD (BMW part number 6512 3456762-01), a unit that came from North America. Whether the part number of the European unit is different is not known. Other radios of the same family should work the same way; this was not tested.
 
