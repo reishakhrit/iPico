@@ -97,7 +97,7 @@ The search was conducted by agents: issues ipod-gadget/ipod, documents BMW/MINI,
 - USB: VID 067B, PID 2303, bcdUSB 1.10, bcdDevice 0x0300, strings "a chip vendor" / "USB-Serial Controller", one configuration, vendor interface 0xFF: interrupt IN 0x81 (10 bytes), bulk OUT 0x02 and bulk IN 0x83 (64 bytes).
 - Vendor queries PL2303 (0x40/0xC0) are received and written in the log (reading zeros); SET/GET_LINE_CODING, SET_CONTROL_LINE_STATE,BREAK – received, the speed is written to the log (`MARK SET_LINE_CODING baud=…`).
 - Bytes from the head unit → log `{ …` → parsing of serial iAP (`FF 55 LEN …`, the stream is split automatically) → General lingo replies, as in the ipod program → log `} …`. Log parsing - `tools/iap_decode.py` (understands `{`/`}`).
-- The console is the same: `status`, `respond`, `poke` (RequestIdentify over the serial port), `send <hex>`, `rep <hex>` (raw bytes), `pid`/`bcd`/`str`/`serial`, `reconnect`, `bootsel`.
+- The console is the same: `status`, `respond`, `poke` (RequestIdentify over the serial port), `send <hex>`, `rep <hex>` (raw bytes), `pid`/`bcd`/`str`/`serial`, `reconnect`.
 - Verified: build without warnings; `test_serial` tests (cut-off stream, garbage, bad checksum, ReturniPodName response `FF 55 0E 00 08 …`). Not yet checked on the board or in the car.
 
 ## Options Further (Owner Decides)

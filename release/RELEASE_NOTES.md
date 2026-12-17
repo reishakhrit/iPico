@@ -8,7 +8,7 @@ iPico is a small do-it-yourself box that lets the stock MINI Boost CD radio of a
 - `README.md`: how to put the firmware on the board and connect it. Start here.
 - `LICENSE` and `THIRD_PARTY_NOTICES.md`: the license of the project and the licenses of the components inside the firmware.
 
-SHA-256 of `ipico-1.0.uf2`: (filled in at the release)
+SHA-256: see `ipico-1.0.uf2.sha256` attached to the release.
 
 ## What it does
 

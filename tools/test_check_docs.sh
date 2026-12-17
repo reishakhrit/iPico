@@ -7,11 +7,16 @@
 # Checks, for every tracked *.md file (third-party licence texts in firmware/aac/ffmpeg are not ours to change):
 #   (a) every relative link target exists (anchors, http(s) and mailto links are not followed);
 #   (b) no "rc2" or "RC2" anywhere (the history has no release candidate 2);
-#   (c) the user files (README.md, release/README.md, hardware/README.md, firmware/README.md) do not describe
-#       flashing over Bluetooth (bootsel over BLE, blelog bootsel) and do not mention Android;
+#   (c) no document (all tracked *.md) describes flashing over Bluetooth: no line with flash or bootsel together with
+#       BLE, Bluetooth, blelog, bt commands or wireless; and no bootsel word in any letter case except BOOTSEL in
+#       capitals (the button). A line with "1200 baud" (reboot into BOOTSEL over USB) is not a finding for the bootsel word.
+#       The user files (README.md, release/README.md, hardware/README.md, firmware/README.md) also do not mention Android;
 #   (d) no personal data patterns: e-mail addresses (the vendor licence contacts below are allowed), MAC-address-like
 #       strings, VIN-like strings, "Israel";
-#   (e) no prices (currency signs with a number, or currency codes with a number) and, with a glossary, no forbidden names.
+#   (e) no prices (currency signs with a number, or currency codes with a number) and, with a glossary, no forbidden names;
+#   (f) no placeholders (texts that waited for a release or a future fact) in any tracked *.md, exact phrases, case-sensitive:
+#       "(filled at", "filled in at", "will be added", "when version 1.0 is published", "is created at the release",
+#       "not published yet", "to be filled", "TBD". TODO and "placeholder" are not checked here.
 set -u
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT" || exit 2
@@ -39,6 +44,9 @@ LINK = re.compile(r"\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 FLASH_BT = re.compile(r"bootsel|flash", re.I)
 BLE_CTX = re.compile(r"(\bBLE\b|Bluetooth|blelog|\bbt (?:cmd|status|autoplay|forget)\b|wireless)", re.I)
 ANDROID = re.compile(r"android", re.I)
+BOOTSEL = re.compile(r"bootsel", re.I)
+PLACEHOLDERS = ["(filled at", "filled in at", "will be added", "when version 1.0 is published",
+                "is created at the release", "not published yet", "to be filled", "TBD"]
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 MAC = re.compile(r"\b(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}\b")
 VIN = re.compile(r"\b(?=[A-HJ-NPR-Z0-9]{17}\b)(?=[A-Z0-9]*[A-Z])(?=[A-Z0-9]*[0-9])[A-HJ-NPR-Z0-9]{17}\b")
@@ -65,11 +73,19 @@ for path in files:
                 report(path, n, "a link", "missing target: " + target)
         if RC2.search(line):
             report(path, n, "b rc2", line)
-        if path in user_files:
-            if FLASH_BT.search(line) and BLE_CTX.search(line):
-                report(path, n, "c flash over BT", line)
-            if ANDROID.search(line):
-                report(path, n, "c android", line)
+        if FLASH_BT.search(line) and BLE_CTX.search(line):
+            report(path, n, "c flash over BT", line)
+        if "1200 baud" not in line:
+            for m in BOOTSEL.finditer(line):
+                if m.group(0) != "BOOTSEL":
+                    report(path, n, "c bootsel command", line)
+                    break
+        for p in PLACEHOLDERS:
+            if p in line:
+                report(path, n, "f placeholder", line)
+                break
+        if path in user_files and ANDROID.search(line):
+            report(path, n, "c android", line)
         for e in EMAIL.findall(line):
             if e not in allowed_emails:
                 report(path, n, "d e-mail", line)
