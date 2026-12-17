@@ -17,7 +17,7 @@ SHA-256 of `ipico-1.0.uf2`: (filled at the release)
 
 ## Put the firmware on the board
 
-Use only the BOOTSEL button on the board. Do not use any other method.
+Use the BOOTSEL button on the board. This is the method described here for release 1.0.
 
 1. Unplug the Pico from everything.
 2. Hold the BOOTSEL button on the Pico down.
