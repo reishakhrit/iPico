@@ -18,7 +18,7 @@ Track names, the steering wheel buttons and the sound were checked in one car wi
 - Shows the artist, album and track names of the iPhone on the radio display.
 - Next, previous and play/pause work from the steering wheel and from the radio.
 - Plays the iPhone sound over Bluetooth (A2DP) through the AUX input of the radio.
-- After the box starts, it steps the iPhone volume towards about 90 % (once after each start of the box).
+- After the first phone connection since the box started, it steps the iPhone volume towards about 90 % (once per start of the box).
 
 ## Tested with
 

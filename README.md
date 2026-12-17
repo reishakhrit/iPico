@@ -120,7 +120,7 @@ If it still does not work, send a log with the steps in [firmware/LOGGING.md](fi
 
 ## 10. Volume
 
-The car's volume is still controlled by the car. After each start, the box moves the iPhone's volume towards about 90 % of its range. It does not change the car's volume. See [firmware/VOLUME.md](firmware/VOLUME.md) for how it works.
+The car's volume is still controlled by the car. After the first phone connection since the box started, the box moves the iPhone's volume towards about 90 % of its range (once per start of the box). It does not change the car's volume. See [firmware/VOLUME.md](firmware/VOLUME.md) for how it works.
 
 ## Project history
 
