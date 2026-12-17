@@ -36,7 +36,7 @@ The Pimoroni Pico Audio Pack is the recommended audio board. Another board works
 
 ## 2. The firmware
 
-Download the file `ipico-1.0.uf2` from the Releases page of this repository. The link will be added when version 1.0 is published. You do not need to build the firmware; the build is described in [firmware/README.md](firmware/README.md) for people who want to change the code.
+Download the file `ipico-1.0.uf2` from the Releases page of this repository. The release is here: https://github.com/reishakhrit/iPico/releases/tag/v1.0 You do not need to build the firmware; the build is described in [firmware/README.md](firmware/README.md) for people who want to change the code.
 
 ## 3. Assemble the box
 

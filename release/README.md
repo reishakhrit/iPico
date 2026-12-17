@@ -2,7 +2,7 @@
 
 This page is for someone who has never built anything. You need one file, a Raspberry Pi Pico 2 W, a computer and a USB cable. You do not need to build or compile any code.
 
-Note: this page describes the release, which is not published yet. The file names and the checksum below are filled in at the release.
+Note: this page describes release 1.0 (tag `v1.0`). The file names and the checksum are in the release.
 
 ## What the files are
 
@@ -13,7 +13,7 @@ Note: this page describes the release, which is not published yet. The file name
 | `LICENSE` | The license of the project's own code (MIT). |
 | `THIRD_PARTY_NOTICES.md` | The licenses of the parts that other people wrote and that are included in the firmware. |
 
-SHA-256 of `ipico-1.0.uf2`: (filled at the release)
+SHA-256: see `ipico-1.0.uf2.sha256` attached to the release.
 
 ## Put the firmware on the board
 

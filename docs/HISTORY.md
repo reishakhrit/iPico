@@ -23,7 +23,7 @@ This is the full timeline of the project, from the first probe firmware to relea
 | 2026-12-14 to 2026-12-15 | After 1.0-rc1 | Radio rules for Previous and Next (IPICO-190, 191, 192); the order-command timeout (IPICO-197); the ANCS call table, with no radio Toggle or command to the phone during a call (IPICO-196); the firmware moved to `firmware/` (IPICO-201); the Bluetooth pairing only with the passkey, the phone chosen by AMS, and the advertising flags (IPICO-202, 203). |
 | 2026-12-15 | Build of 15.12 | The firmware for the car check. The commit of this build is not recorded in the repository (unverified). |
 | 2026-12-17 | Check in the car | The car check used a later build with the fixes above. Its version string was still 1.0-rc1. |
-| (release) | Version 1.0 | This release. The date and the commit of the release build are filled in at the release. |
+| 2026-12-17 | Version 1.0 | Release 1.0. The tag `v1.0` is on commit `fd44daa`; the file `ipico-1.0.uf2` was built from `fd44daa` on 17.12.2026. |
 
 The tag `v1.0-rc1` has the hash `1be825a` after the history cleanup of 08.12 (it was `6e0ad76` before), and the car check on 17.12 used a later build with the fixes above whose version string was still `1.0-rc1`.
 
