@@ -6,37 +6,130 @@
 
 iPico is a do-it-yourself box for the MINI Countryman R60 (2012) with the MINI Boost CD radio. It plays your iPhone's music over Bluetooth through the AUX input of the car, shows the track names on the radio display, and works with the steering wheel buttons. The box is built from a Raspberry Pi Pico 2 W and a small audio board, connected with two cables.
 
+This guide is for a person who has never built anything. It goes from the shopping list to the first song in the car.
+
+## Why this project exists
+
 As far as the author knows, no ready-made device does this. The adapters the author tried either only supplied power or were plain receivers, so the author built one. The project is open, so that other owners of the same car can build it, check it and improve it.
 
 This project is not affiliated with Apple or BMW/MINI. Product names are used only to describe compatibility. "iPod mode" is the name of a radio feature.
 
-## What you need
+## Limits first
 
-- A Raspberry Pi Pico 2 W.
-- A Pimoroni Pico Audio Pack (PIM544), or another audio board as described in [hardware/README.md](hardware/README.md).
-- Two cables: a USB cable with data lines (to the car's USB socket) and a 3.5 mm AUX cable (to the car's AUX input).
-- A printed case is optional. See [hardware/README.md](hardware/README.md).
+- Works with an iPhone only.
+- Phone calls stay on the phone. The box plays music only.
+- Seek (fast forward and rewind) is not implemented in 1.0. The seek commands from the radio are answered on the radio side only, and nothing is sent to the phone.
+- The box does not start the music by itself. Press Play on the radio.
+- Tested with one MINI Countryman R60 (2012) and one iPhone. The radio is a MINI Boost CD (BMW part number 6512 3456762-01), a unit that came from North America. Whether the part number of the European unit is different is not known. Other radios of the same family should work the same way; this was not tested.
 
-## Three steps
+## 1. What to buy
 
-1. **Get the firmware.** Download the file `ipico-1.0.uf2` from the Releases page of this repository. The link will be added when version 1.0 is published.
-2. **Put it on the board.** Hold the BOOTSEL button on the Pico, plug it into your computer, release the button, and copy the file onto the drive that appears. The board restarts by itself. Step-by-step instructions are in [release/README.md](release/README.md).
-3. **Connect it.** Plug the USB cable into the car's USB socket and the AUX cable into the AUX input. Turn on the radio, switch it to iPod mode, and start the music on your iPhone.
+| Part | What to buy | Why |
+| --- | --- | --- |
+| Raspberry Pi Pico 2 W | The **Pico 2 W with the pin headers already soldered on**. If a shop sells it with loose headers, ask for the soldered version, or solder the headers yourself before you start. | The audio board sits on the pins, so no soldering of the audio board is needed. |
+| Pimoroni Pico Audio Pack (PIM544) | The Pack from Pimoroni (product code PIM544). | It is the audio board that was tested. It sits on the Pico's pins and gives a 3.5 mm stereo output. |
+| USB cable, A to micro-B, **with data lines** | A cable that carries data, not only power. | It connects the box to the car's USB socket. Many cheap charging cables carry power only and will not work. |
+| 3.5 mm AUX cable | A stereo cable with a 3.5 mm plug at both ends. | It connects the Pack's output to the car's AUX input. |
+| 3D-printed case (optional) | See section 4. | It protects the boards. |
+
+For the first build use only the Pico 2 W and the Pimoroni Pack. Another audio board needs a change to the firmware or to the pins; see section 5 before you buy one.
+
+## 2. The firmware
+
+Download the file `ipico-1.0.uf2` from the Releases page of this repository. The link will be added when version 1.0 is published. You do not need to build the firmware; the build is described in [firmware/README.md](firmware/README.md) for people who want to change the code.
+
+## 3. Assemble the box
+
+1. Push the Pico 2 W onto the pins of the Pimoroni Pack.
+2. Check the orientation before you power it. The connector has no key, and a board turned by 180 degrees gives no sound. The USB port of the Pico and the printed text "i2s headphone line" of the Pack are on the same end. See [hardware/README.md](hardware/README.md).
+3. Connect the 3.5 mm AUX cable to the jack of the Pack.
+
+The wiring and the pin list are in [hardware/README.md](hardware/README.md).
+
+## 4. The case (optional)
+
+The repository has the files of a case for the Pico 2 W with the Pimoroni Pack:
+
+- `hardware/enclosures/printable/case_lower.stl` and `case_upper.stl` (the 3D models), and `hardware/enclosures/printable/case.png` (a picture of the assembled case).
+
+To have it made:
+
+1. Download the two STL files.
+2. Send them to a 3D printing service. Ask for a material that does not soften in a hot car: ABS, ASA or PETG. PLA can soften in the heat of a car.
+3. Put the boards into the case. **The repository does not yet have written instructions for this step.** Check the fit with the boards before you close the case.
+
+Other ready-made cases for this pair of boards can be found on the internet. One example is the Printables model [Pico Audio Case](https://www.printables.com/model/636010-pico-audio-case) by eaftechguy (CC BY 4.0). It is not part of this repository.
+
+With another audio board you need a case for that combination. Find a ready one or design your own.
+
+## 5. Another audio board
+
+The Pimoroni Pack is the board that was verified. Another board works only if it sits on the Pico's pins the same way and uses the same signal pins:
+
+| Signal | Pico 2 W pin |
+| --- | --- |
+| DATA (I2S data) | GP9 |
+| BCK (bit clock) | GP10 |
+| LRCK (word clock) | GP11 |
+| MUTE | GP22 |
+
+A board with another pin layout **does not work without rebuilding the firmware**. Changing the firmware is a task for a developer; the steps are in [firmware/README.md](firmware/README.md). The full list of what a suitable board needs is in [hardware/README.md](hardware/README.md). No other board was tested by the project.
+
+## 6. Flash the firmware
+
+Use the BOOTSEL button on the Pico. You do not need any other tool.
+
+1. Unplug the Pico from everything.
+2. Hold the BOOTSEL button on the Pico down.
+3. While holding the button, plug the Pico into your computer with the USB cable.
+4. Release the button. A drive named `RP2350` appears on your computer.
+5. Copy the file `ipico-1.0.uf2` onto the `RP2350` drive.
+6. Wait a few seconds. The drive disappears and the board restarts by itself. The firmware is installed.
+
+If the drive does not appear, unplug the cable and start again from step 1. The full instructions, with the checksum check, are in [release/README.md](release/README.md).
+
+## 7. Pair the iPhone
+
+The box is shown to the iPhone as **"MINI iPod"**.
+
+1. Power the box: plug the USB cable into the computer or into the car's USB socket.
+2. On the iPhone, open Settings, then Bluetooth. Choose "MINI iPod".
+3. The iPhone asks for a six-digit code. Type **012345**.
+4. When the pairing is done, the box plays the iPhone's sound through the car.
+
+The code is set in the firmware (`PROBE_BT_PASSKEY` in `firmware/bt.c`). A board built with another code asks for that code instead.
+
+## 8. Connect in the car
+
+1. Plug the USB cable from the box into the car's USB socket.
+2. Plug the AUX cable from the box into the car's AUX input.
+3. Turn on the car. Switch the radio to iPod mode.
+4. Start the music on the iPhone. The track names appear on the radio display.
+5. Press Play on the radio if the music does not start. The box does not start the music by itself.
+
+The steering wheel buttons for next and previous work through the radio.
+
+## 9. If the iPhone does not find the box
+
+1. Check that the box has power and that the cables are in the car's sockets.
+2. Check that Bluetooth is on on the iPhone.
+3. Unplug the USB cable and plug it in again.
+4. If the box is still not in the list, or the iPhone does not accept the code, remove the old pairing: on the iPhone open Settings, then Bluetooth, tap the information button next to "MINI iPod", and choose "Forget This Device". Then pair again as in section 7.
+
+If it still does not work, send a log with the steps in [firmware/LOGGING.md](firmware/LOGGING.md).
+
+## 10. Volume
+
+The car's volume is still controlled by the car. After each start, the box moves the iPhone's volume towards about 90 % of its range. It does not change the car's volume. See [firmware/VOLUME.md](firmware/VOLUME.md) for how it works.
 
 ## Project history
 
 - **November 2026:** the first tests with a board that imitates an iPod for the radio.
 - **Late November 2026:** the radio accepted the box and showed the name of the current song; the next and previous buttons worked.
 - **Early December 2026:** the sound started to play through the box over Bluetooth, and AAC audio was added.
-- **December 2026:** log levels, a volume adjustment, and the first release candidate (1.0-rc1).
+- **December 2026:** log levels, a volume adjustment, the first release candidate (1.0-rc1), and then the work on release 1.0.
 
 The full history is in [docs/HISTORY.md](docs/HISTORY.md).
-
-## Limits
-
-- Works with an iPhone only.
-- Phone calls stay on the phone. The box plays music only.
-- Tested with one MINI Countryman R60 (2012) and one iPhone. The radio is a MINI Boost CD (BMW part number 6512 3456762-01), a unit that came from North America; whether the part number of the European unit is different is not known. Other radios of the same family should work the same way; this was not tested.
 
 ## Read more
 

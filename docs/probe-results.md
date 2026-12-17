@@ -1,5 +1,7 @@
 # Probe in the car: results (trip of 23.11.2026)
 
+Historical document of 11-24.11.2026. The present device is described in the [README](../README.md) and [hardware/README.md](../hardware/README.md).
+
 Car: MINI Countryman R60 (2012), the stock head unit ("Boost"), the head unit's USB socket. Probe: Raspberry Pi Pico 2 W (RP2350, USB Full Speed only), firmware `firmware/` (VID 05AC, PID 1297 "iPhone 4", configuration 2 "iPod USB Interface" = UAC1 + HID iAP, modeled on [ipod-gadget](https://github.com/oandrew/ipod-gadget)). Log: UART0 → CH343 → Mac (picocom), the Mac on battery power. Logs and notes are in `logs/2026-11-23-car-*` (not in git).
 
 ## What the head unit does over USB (the same in all runs)
@@ -46,7 +48,7 @@ The owner previously received this same message with real iPhone 13 (Lightning) 
 | 8 | All at once (HS + serial + 1261 + RequestIdentify) | RequestIdentify takes the report (report 02) and does not respond | unsupported |
 | 9 | AUX → Mac headphone jack (shared ground with Pico), then the sound from the Mac (in AUX mode, the sound is heard) | packets 0 | unsupported |
 
-Experiments 5–9 were done without reflashing, with console commands (`serial`, `pid`, `hid`, `poke`, `reconnect`), see `HANDOFF.md`.
+Experiments 5–9 were done without reflashing, with console commands (`serial`, `pid`, `hid`, `poke`, `reconnect`).
 
 ## Not tested
 - **High Speed.** Real 30-pin iPod/iPhone runs on High Speed; RP2350 can only use Full Speed. ipod-gadget also uses Full Speed, and the author got it working in his car (the brand is not named).
