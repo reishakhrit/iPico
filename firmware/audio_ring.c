@@ -9,14 +9,12 @@
 void audio_ring_init(audio_ring_t *r) {
     memset(r, 0, sizeof(*r));
     r->volume = 256;
-    r->jump_thr = 4000;
     audio_ring_period_reset(r);
 }
 
 void audio_ring_period_reset(audio_ring_t *r) {
     r->lvl_min = INT32_MAX;
     r->lvl_max = INT32_MIN;
-    r->jumps = 0;
     r->lost_frames = 0;
     r->peak = 0;
 }
@@ -98,7 +96,6 @@ uint32_t audio_ring_push(audio_ring_t *r, const int16_t *pcm, uint32_t n, int ch
         start(r);
         total = (int32_t)AUDIO_TOTAL_PREBUF;
         r->filt = (float)AUDIO_TOTAL_TARGET;  // after start, don't pull the frequency until the level builds up
-        r->last_l = pcm[0];                   // The first jump after start is not counted.
     }
     // frames are neither dropped nor repeated: audio_ring_servo adjusts the output frequency.
     // Emergency limit — only if the adjustment has not had time (strongly lagging output)
@@ -115,9 +112,6 @@ uint32_t audio_ring_push(audio_ring_t *r, const int16_t *pcm, uint32_t n, int ch
         uint32_t a = (uint32_t)(l < 0 ? -l : l), b = (uint32_t)(rr < 0 ? -rr : rr);
         if (a > r->peak) r->peak = a;
         if (b > r->peak) r->peak = b;
-        uint32_t d = (uint32_t)(l > r->last_l ? l - r->last_l : r->last_l - l);
-        if (d > r->jump_thr) r->jumps++;
-        r->last_l = l;
         if (r->fade_in) {  // smooth start: volume from 0 to 1 over AUDIO_FADE_FRAMES frames
             uint32_t g = ((AUDIO_FADE_FRAMES - r->fade_in) * 256u) / AUDIO_FADE_FRAMES;
             l = (l * (int32_t)g + 128) >> 8;

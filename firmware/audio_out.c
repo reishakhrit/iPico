@@ -307,13 +307,9 @@ void audio_out_fault_counts(uint32_t *underruns, uint32_t *overruns, uint32_t *l
 
 void audio_out_stat_print(void) {
     if (!ring.active && ring.lvl_min == INT32_MAX) return;
-    log_line("STAT ring: level=[%ld..%ld] adjustment=%+.3f%% underruns=%lu overruns=%lu frames-lost=%lu jumps>%lu=%lu peak=%lu frequency=%lu",
+    log_line("STAT ring: level=[%ld..%ld] adjustment=%+.3f%% underruns=%lu overruns=%lu frames-lost=%lu peak=%lu frequency=%lu",
              (long)(ring.lvl_min == INT32_MAX ? 0 : ring.lvl_min), (long)(ring.lvl_max == INT32_MIN ? 0 : ring.lvl_max),
              (double)(ring.adj * 100.0f), (unsigned long)ring.underruns, (unsigned long)ring.overruns,
-             (unsigned long)ring.lost_frames, (unsigned long)ring.jump_thr, (unsigned long)ring.jumps,
-             (unsigned long)ring.peak, (unsigned long)cur_rate);
-    // jump threshold — half of the previous period's peak (not less than 1000), so that the metric does not depend on the volume
-    uint32_t thr = ring.peak / 2;
-    ring.jump_thr = thr < 1000 ? 1000 : thr;
+             (unsigned long)ring.lost_frames, (unsigned long)ring.peak, (unsigned long)cur_rate);
     audio_ring_period_reset(&ring);
 }

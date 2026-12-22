@@ -72,7 +72,7 @@ firmware/audio_out.c	266	log_line	P22 GP%d: no pull=%d, pull-up=%d, pull-down=%d
 firmware/audio_out.c	292	log_line	%s	x	dynamic	vararg text from the caller: the level depends on the value
 firmware/audio_out.c	296	log_line	%s	x	dynamic	vararg text from the caller: the level depends on the value
 firmware/audio_out.c	297	log_line	SCAN total: pins with external connection: %d (asterisk *); on a correctly fitted board it is only GP22	SCAN total: pins with external connection: 0 (asterisk *); on a correctly fitted board it is only GP22	0	
-firmware/audio_out.c	310	log_line	STAT ring: level=[%ld..%ld] adjustment=%+.3f%% underruns=%lu overruns=%lu frames-lost=%lu jumps>%lu=%lu peak=%lu frequency=%lu	STAT ring: level=[0..0] adjustment=0.0% underruns=0 overruns=0 frames-lost=0 jumps>0=0 peak=0 frequency=0	2	
+firmware/audio_out.c	310	log_line	STAT ring: level=[%ld..%ld] adjustment=%+.3f%% underruns=%lu overruns=%lu frames-lost=%lu peak=%lu frequency=%lu	STAT ring: level=[0..0] adjustment=0.0% underruns=0 overruns=0 frames-lost=0 peak=0 frequency=0	2	
 firmware/bt.c	141	log_line	MARK BT 0x%04X connection: log (phone already found)	MARK BT 0x0 connection: log (phone already found)	1	
 firmware/bt.c	178	log_line	STAT ams playback state=%d (%s) position=%lu ms, board=%lu ms%s	STAT ams playback state=0 (x) position=0 ms, board=0 msx	2	IPICO-190 PlaybackInfo log: new call site; level by the rules
 firmware/bt.c	230	log_line	MARK VOL ramp start value=%ld target=%ld	MARK VOL ramp start value=0 target=0	1	
