@@ -194,6 +194,7 @@ static bool handle_general(iap_ctx_t *c, uint8_t cmd, const uint8_t *d, size_t d
             if (ext_player.ext_mode) {
                 ext_player.ext_mode = false;
                 ext_player.notify = false;
+                pend_n = 0;  // the final ACKs still owed belong to the mode that ends here (IPICO-210)
                 ack0(c, 0x00, 0x06);
                 ctrl("ext_off", 0);
             } else {
