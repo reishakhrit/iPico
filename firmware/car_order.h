@@ -78,6 +78,7 @@ typedef struct {
 //   At arrival the base is the target of the LAST queued order, or C when the queue is empty (the C the order will see).
 // - A back select (diff < 0 against the base) within 500 ms after any real 27 01 (also one for a phone-side title), not yet ignored for
 //   it: ignored at arrival and answered at once; 27 01 sent again with C (no new window). Checked also while busy or queued.
+// - Select of a number outside the list (n >= total): ignored, answered at once, nothing changes.
 // - Select of the base number while an order runs: no-op, answered at once, nothing queued.
 // - Order complete (all commands acknowledged and no titles expected, or the 6 s title timeout) with the queue EMPTY and R != C:
 //   one 27 01 with C; R == C: nothing. Queue NOT empty: no 27 01, the next order starts in the same call.
