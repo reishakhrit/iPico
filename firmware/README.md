@@ -37,7 +37,7 @@ The firmware is one program in `firmware/`. These are the main parts:
 
 The sound codec is AAC-LC (decoded by an FFmpeg-based fixed-point decoder), offered by default. The iPhone offers one AAC profile (MPEG-2 AAC LC, 44.1 kHz, stereo, up to 256 kbit/s). SBC is the fallback: if AAC fails (the phone refuses or the decoder does not start), the box uses SBC until reboot or `aac on`. See [../docs/aac.md](../docs/aac.md).
 
-The release file `ipico-1.0.uf2` is the `ipico.uf2` built from the tag `v1.0`, renamed.
+The release file `ipico-X.Y.uf2` is the `ipico.uf2` built from the release tag, renamed.
 
 Music starts with the radio's Play button; the box does not start playback by itself (autoplay is off by default).
 

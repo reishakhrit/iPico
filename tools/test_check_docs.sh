@@ -17,6 +17,9 @@
 #   (f) no placeholders (texts that waited for a release or a future fact) in any tracked *.md, exact phrases, case-sensitive:
 #       "(filled at", "filled in at", "will be added", "when version 1.0 is published", "is created at the release",
 #       "not published yet", "to be filled", "TBD". TODO and "placeholder" are not checked here.
+#   (g) no iPico version number in the permanent user documents README.md (except its "Project history" section),
+#       firmware/README.md and release/README.md: "v1.0", "ipico-1.0", "release 1.0", "version 1.0", "tag 1.0",
+#       "in 1.0", "1.0-rc1" or a bare 0.0 to 1.9. SDK 2.3.1, toolchain 14.2 and sizes such as 3.5 mm are not findings.
 set -u
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT" || exit 2
@@ -96,6 +99,27 @@ for path in files:
         for w in forbidden:
             if re.search(re.escape(w), line, re.I):
                 report(path, n, "e name", line)
+
+# (g) version numbers in the permanent user documents; the "Project history" section of README.md is exempt
+UNIT = r"(?!\.?\d)(?!\s?(?:%|(?:kHz|MHz|kbit|mm|cm|m|ms|s|sec|seconds|V|mA|(?-i:A)|dB|MB|kB)\b))"
+VERSION = re.compile(r"\bv\d+\.\d+(?!\.?\d)|\bipico[-_ ]?\d+\.\d+(?!\.?\d)"
+                     r"|\b(?:release|(?<!toolchain )version|build|tag)\s+\d+\.\d+(?!\.?\d)"
+                     r"|\b(?:in|from)\s+\d+\.\d+" + UNIT +
+                     r"|\b\d+\.\d+-rc\d+|(?<!USB )(?<![\d.])[01]\.\d" + UNIT, re.I)
+for path in ["README.md", "firmware/README.md", "release/README.md"]:
+    full = os.path.join(root, path)
+    if not os.path.exists(full):
+        continue
+    with open(full, encoding="utf-8", errors="replace") as f:
+        lines = f.read().split("\n")
+    in_history = False
+    for n, line in enumerate(lines, 1):
+        if path == "README.md" and line.startswith("## "):
+            in_history = line.strip() == "## Project history"
+        if in_history:
+            continue
+        if VERSION.search(line):
+            report(path, n, "g version number", line)
 
 for path in user_files:
     if not os.path.exists(os.path.join(root, path)):

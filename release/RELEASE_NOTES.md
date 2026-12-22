@@ -1,3 +1,25 @@
+# iPico 1.1
+
+Release 1.1 fixes findings of the code audit of 17.12.2026 and removes a console command. The features are those of [release 1.0](https://github.com/reishakhrit/iPico/releases/tag/v1.0).
+
+## What is in this release
+
+- `ipico-1.1.uf2`: the firmware for the Raspberry Pi Pico 2 W (the `ipico.uf2` build of the tag `v1.1`, renamed).
+- `README.md`: how to put the firmware on the board and connect it. Start here.
+- `LICENSE` and `THIRD_PARTY_NOTICES.md`: the license of the project and the licenses of the components inside the firmware.
+
+SHA-256: see `ipico-1.1.uf2.sha256` attached to the release.
+
+## Changes since 1.0
+
+- A track number from the radio that is outside the track list is ignored; it no longer causes Next or Previous commands to the phone (IPICO-206).
+- The `bootsel` console command is removed. Flashing uses the BOOTSEL button. The reboot into BOOTSEL at 1200 baud over USB is kept (IPICO-211).
+- iAP: a serial frame that is too long to send is logged. Acknowledgements owed when the radio leaves Extended mode are completed silently and are no longer sent (IPICO-210).
+- Crash log: a hang without a hardware fault in the first 20 seconds is compared with the previous record by its last program counter and LR samples. When the two newest records are early ones without a fault, no further early record without a fault is written. The report has a line with the last LR samples (IPICO-207).
+- Recorder: the line about damaged recorder data prints the value that was read (IPICO-208).
+- The audio jumps counter is removed from the STAT line (IPICO-209).
+- The firmware reports version 1.1 (IPICO-213).
+
 # iPico 1.0
 
 iPico is a small do-it-yourself box that lets the stock MINI Boost CD radio of a MINI Countryman R60 play music from an iPhone over Bluetooth, with track names on the radio display and steering wheel buttons. The firmware runs on a Raspberry Pi Pico 2 W with an audio board.
