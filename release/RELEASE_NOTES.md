@@ -15,7 +15,7 @@ SHA-256: see `ipico-1.1.uf2.sha256` attached to the release.
 - A track number from the radio that is outside the track list is ignored; it no longer causes Next or Previous commands to the phone (IPICO-206).
 - The `bootsel` console command is removed. Flashing uses the BOOTSEL button. The reboot into BOOTSEL at 1200 baud over USB is kept (IPICO-211).
 - iAP: a serial frame that is too long to send is logged. Acknowledgements owed when the radio leaves Extended mode are completed silently and are no longer sent (IPICO-210).
-- Crash log: a hang without a hardware fault in the first 20 seconds is compared with the previous record by its last program counter and LR samples. After two early records without a fault, no further early record is written. The report has a line with the last LR samples (IPICO-207).
+- Crash log: a hang without a hardware fault in the first 20 seconds is compared with the previous record by its last program counter and LR samples. When the two newest records are early ones without a fault, no further early record without a fault is written. The report has a line with the last LR samples (IPICO-207).
 - Recorder: the line about damaged recorder data prints the value that was read (IPICO-208).
 - The audio jumps counter is removed from the STAT line (IPICO-209).
 - The firmware reports version 1.1 (IPICO-213).
