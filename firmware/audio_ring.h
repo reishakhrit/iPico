@@ -34,10 +34,7 @@ typedef struct {
     uint64_t frames_in;
     // metrics for the period (reset by audio_ring_period_reset)
     int32_t lvl_min, lvl_max;   // minimum and maximum level of ring buffer (frames)
-    uint32_t jumps;             // Sample jumps between adjacent frames above jump_thr (a sign of clicks)
-    uint32_t jump_thr;          // jump threshold; default 4000
     uint32_t lost_frames;       // frames discarded in an emergency due to overflow
-    int32_t last_l;
     uint32_t peak;    // maximum |sample| among those received since the last reset (diagnostics: is there real sound)
 } audio_ring_t;
 
@@ -58,7 +55,7 @@ float audio_ring_servo(audio_ring_t *r);
 // Frequency-correction freeze (ADJ-0): on — the correction is constant and equal to adj (fraction, 0 — no correction), off — normal adjustment.
 void audio_ring_freeze(bool on, float adj);
 
-// Reset the period metrics (min/max level, jumps, emergency-discarded frames, peak).
+// Reset the period metrics (min/max level, emergency-discarded frames, peak).
 void audio_ring_period_reset(audio_ring_t *r);
 
 // Stream stopped (pause or break): the next push starts from the reserve.
