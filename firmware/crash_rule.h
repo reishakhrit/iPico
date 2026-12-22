@@ -15,8 +15,14 @@ typedef struct {
     uint32_t pc, lr;             // last sample, ring[(n - 1) % CRASH_SAMPLES]; 0 if there are no samples
 } crash_id_t;
 
-// True: do not write cur to flash. newest and older are the two newest records in flash, NULL if absent.
-bool crash_rule_skip(const crash_id_t *cur, const crash_id_t *newest, const crash_id_t *older);
+typedef enum {
+    CRASH_WRITE,       // 0: write the record
+    CRASH_SKIP_SAME,   // the same failure is already recorded
+    CRASH_SKIP_EARLY,  // two early records without a hardware fault are already recorded; wins over CRASH_SKIP_SAME
+} crash_verdict_t;
+
+// The verdict for cur. newest and older are the two newest records in flash, NULL if absent.
+crash_verdict_t crash_rule_skip(const crash_id_t *cur, const crash_id_t *newest, const crash_id_t *older);
 
 // Puts the last (up to 8) samples of the ring into b, oldest first, "%lX " each; n is the total number of samples taken.
 // Returns how many samples were put in; with 0 the string is empty.

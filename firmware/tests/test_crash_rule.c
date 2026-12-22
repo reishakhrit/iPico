@@ -69,6 +69,20 @@ static void cap(void) {
     CHECK(!crash_rule_skip(FAULT(3000, PC, LR), e1, e2), "the cap does not apply to a hardware fault");
 }
 
+// The two skips have their own log lines, so the verdict must be the right one.
+static void verdicts(void) {
+    const crash_id_t *e1 = HANG(3000, PC, LR), *e2 = HANG(3000, PC + 0x1000, LR);
+    const crash_id_t *late = HANG(60000, PC, LR), *f = FAULT(3000, PC, LR);
+    CHECK(crash_rule_skip(e1, NULL, NULL) == CRASH_WRITE, "empty log: CRASH_WRITE");
+    CHECK(crash_rule_skip(e2, e1, NULL) == CRASH_WRITE, "another early hang: CRASH_WRITE");
+    CHECK(crash_rule_skip(e1, e1, NULL) == CRASH_SKIP_SAME, "same hang, one record: CRASH_SKIP_SAME");
+    CHECK(crash_rule_skip(e1, e1, late) == CRASH_SKIP_SAME, "same hang, the older is late: CRASH_SKIP_SAME");
+    CHECK(crash_rule_skip(f, f, NULL) == CRASH_SKIP_SAME, "same fault: CRASH_SKIP_SAME");
+    CHECK(crash_rule_skip(f, f, f) == CRASH_SKIP_SAME, "same fault after two: CRASH_SKIP_SAME");
+    CHECK(crash_rule_skip(HANG(3000, PC + 0x2000, LR), e2, e1) == CRASH_SKIP_EARLY, "cap: CRASH_SKIP_EARLY");
+    CHECK(crash_rule_skip(e2, e2, e1) == CRASH_SKIP_EARLY, "cap and same failure: CRASH_SKIP_EARLY");
+}
+
 static void faults(void) {
     const crash_id_t *f = FAULT(3000, PC, LR);
     CHECK(crash_rule_skip(FAULT(3000, PC, LR), f, NULL), "same fault: not written");
@@ -123,6 +137,7 @@ int main(void) {
     late_hang();
     cap();
     faults();
+    verdicts();
     sequences();
     samples();
     printf(failures ? "crash_rule: %d FAILED\n" : "crash_rule: all passed\n", failures);
