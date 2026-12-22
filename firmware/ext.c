@@ -20,6 +20,7 @@ static uint64_t now_cache_us;  // the last time from ext_tick
 // Bound of the owed final ACKs. Owed at once: the running order and up to CO_QUEUE_MAX (4) queued ones, and a dropped
 // order is settled by bt.c at once; so at most 5 are owed in the car. A ninth (not reachable there) is not recorded.
 #define PEND_MAX 8u
+#define PEND_SILENT 0u  // an owed entry of an ended Extended mode: it is settled without a reply (no command has this id)
 static uint8_t pend_cmds[PEND_MAX];
 static uint8_t pend_n;
 
@@ -146,7 +147,7 @@ static void ctrl(const char *action, uint32_t arg);
 void ext_track_settled_last(iap_ctx_t *ctx) {
     if (!pend_n) return;
     pend_n--;
-    ack4(ctx, 0x00, pend_cmds[pend_n]);
+    if (pend_cmds[pend_n] != PEND_SILENT) ack4(ctx, 0x00, pend_cmds[pend_n]);
 }
 
 // The final ACK 00 of the oldest car track command that is still owed (no other wait). Orders complete in arrival order, so
@@ -156,7 +157,7 @@ static void pending_finish(iap_ctx_t *c) {
     const uint8_t cmd = pend_cmds[0];
     for (uint8_t i = 1; i < pend_n; i++) pend_cmds[i - 1] = pend_cmds[i];
     pend_n--;
-    ack4(c, 0x00, cmd);
+    if (cmd != PEND_SILENT) ack4(c, 0x00, cmd);
 }
 
 static void ctrl(const char *action, uint32_t arg) {
@@ -194,6 +195,9 @@ static bool handle_general(iap_ctx_t *c, uint8_t cmd, const uint8_t *d, size_t d
             if (ext_player.ext_mode) {
                 ext_player.ext_mode = false;
                 ext_player.notify = false;
+                // The final ACKs still owed belong to the mode that ends here (IPICO-210). The entries stay, without a reply:
+                // the orders go on in car_order.c, and each completion must consume its own entry.
+                memset(pend_cmds, PEND_SILENT, pend_n);
                 ack0(c, 0x00, 0x06);
                 ctrl("ext_off", 0);
             } else {

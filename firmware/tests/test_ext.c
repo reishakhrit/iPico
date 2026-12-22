@@ -1,10 +1,11 @@
 // Tests ext.c (iPod emulation for MINI) on top of iap.c, serial transport:
-// cc -std=c11 -Wall -Wextra -I firmware firmware/iap.c firmware/ext.c
+// cc -std=c11 -Wall -Wextra -I firmware firmware/iap.c firmware/ext.c firmware/car_order.c firmware/ams.c
 //    firmware/tests/test_ext.c -o /tmp/test_ext && /tmp/test_ext
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 
+#include "car_order.h"
 #include "ext.h"
 
 static int failures;
@@ -33,7 +34,23 @@ static void cap(const uint8_t *d, uint16_t n) {
     nout++;
 }
 static void nolog(const char *f, ...) { (void)f; }
+// The car order module joined to ext.c the way bt.c does it (bt_on_ctrl, order_apply); off unless a test turns it on.
+static car_order_t order;
+static bool joined;
+static iap_ctx_t *joined_ctx;
+
+static void order_apply(const co_out_t *o) {
+    if (o->send_27_01) ext_set_track(joined_ctx, o->number, 0);
+    if (o->ack_arrival) ext_track_settled_last(joined_ctx);
+    for (uint8_t i = 0; i < o->settled; i++) ext_track_settled(joined_ctx);
+    ext_player.index = co_current(&order);
+}
+
 static void on_ctrl(const char *a, uint32_t arg) {
+    if (joined && (!strcmp(a, "next") || !strcmp(a, "track"))) {
+        co_out_t o = co_radio(&order, !strcmp(a, "next") ? CO_RADIO_NEXT : CO_RADIO_SELECT, arg, 0, 1000);
+        order_apply(&o);
+    }
     if (!strcmp(a, "held")) {  // Delayed requests: do not overwrite last_ctrl (head unit action)
         last_held = arg;
         return;
@@ -58,6 +75,24 @@ static void car(iap_ctx_t *c, const uint8_t *p, size_t n) {
 
 // Payload of the k-th probe reply (without FF 55 LEN and checksum).
 static const uint8_t *pay(int k) { return out[k] + 3; }
+
+// Final ACKs 00 for the command cmd (group 0x04) among all packets since nout was last cleared.
+static int count_final(uint8_t cmd) {
+    int n = 0;
+    for (int k = 0; k < nout && k < 64; k++)
+        if (pay(k)[0] == 0x04 && pay(k)[2] == 0x01 && pay(k)[3] == 0x00 && pay(k)[5] == cmd) n++;
+    return n;
+}
+
+// The phone acknowledges the AMS command in flight, then sends the title of the new track.
+static void phone_ack(void) {
+    co_out_t o = co_att_ack(&order, true, 0, 1100);
+    order_apply(&o);
+}
+static void phone_title(void) {
+    co_out_t o = co_title(&order, 0, 1200);
+    order_apply(&o);
+}
 
 // IPICO-190 (not in ext.h yet): the phone's AMS answer was accepted and the elapsed time restarted; this finishes a
 // pending PlayControl (Next/Previous) with the final ACK 00 at once. A second call sends nothing.
@@ -456,6 +491,99 @@ int main(void) {
     const uint8_t exitm[] = {0x00, 0x06};
     car(&c, exitm, sizeof(exitm));
     CHECK(!ext_player.ext_mode && !ext_player.notify, "Exit");
+
+    // IPICO-210: leaving Extended mode drops the owed final ACKs; nothing of them is sent later, also after re-entering.
+    {
+        car(&c, enter, sizeof(enter));
+        const uint8_t next[] = {0x04, 0x00, 0x29, 0x08};
+        const uint8_t select[] = {0x04, 0x00, 0x37, 0, 0, 0, 2};
+        car(&c, next, sizeof(next));
+        car(&c, select, sizeof(select));  // two final ACKs are owed now
+        car(&c, exitm, sizeof(exitm));
+        CHECK(nout == 1 && pay(0)[1] == 0x02 && pay(0)[3] == 0x06, "Exit with owed ACKs: only its own ACK (packets %d)", nout);
+        nout = 0;
+        ext_track_settled(&c);
+        ext_track_settled_last(&c);
+        CHECK(nout == 0, "after Exit nothing is owed (packets %d)", nout);
+        car(&c, enter, sizeof(enter));
+        nout = 0;
+        ext_track_settled(&c);
+        ext_track_settled_last(&c);
+        CHECK(nout == 0, "after re-entering nothing is owed (packets %d)", nout);
+        // a new command gets its own final ACK, not one left from before
+        car(&c, select, sizeof(select));
+        nout = 0;
+        ext_track_settled(&c);
+        CHECK(nout == 1 && pay(0)[2] == 0x01 && pay(0)[3] == 0x00 && pay(0)[5] == 0x37,
+              "new select: final ACK 00 for 37 (packets %d, id %02X)", nout, pay(0)[5]);
+        nout = 0;
+        ext_track_settled(&c);
+        CHECK(nout == 0, "and only one (packets %d)", nout);
+        car(&c, exitm, sizeof(exitm));
+    }
+
+    // IPICO-210 (review of PR #58): the order of a command sent before Exit goes on. Its completion must answer nothing,
+    // and above all must not answer a command given after re-entering before that command is done.
+    {
+        const uint8_t next[] = {0x04, 0x00, 0x29, 0x08};
+        const uint8_t select3[] = {0x04, 0x00, 0x37, 0, 0, 0, 3};
+        const uint8_t outside[] = {0x04, 0x00, 0x37, 0, 0, 0, 50};
+        joined = true;
+        joined_ctx = &c;
+        co_init(&order, 10);
+        co_reset(&order, 4);
+
+        // Next (A), Exit, Enter, select 3 (B), then A completes, then B.
+        car(&c, enter, sizeof(enter));
+        car(&c, next, sizeof(next));
+        phone_ack();  // A waits for the title
+        car(&c, exitm, sizeof(exitm));
+        car(&c, enter, sizeof(enter));
+        car(&c, select3, sizeof(select3));  // B is queued behind A
+        CHECK(count_final(0x37) == 0 && co_queue_len(&order) == 1, "B queued: final ACK %d, queue %u", count_final(0x37),
+              co_queue_len(&order));
+        nout = 0;
+        phone_title();  // A is done, B starts
+        CHECK(count_final(0x29) == 0, "A completes after Exit: no ACK for it (got %d)", count_final(0x29));
+        CHECK(count_final(0x37) == 0, "A completes: B is not done, no ACK for it (got %d)", count_final(0x37));
+        nout = 0;
+        phone_ack();
+        phone_ack();
+        phone_title();
+        CHECK(count_final(0x37) == 0, "one title of two: no ACK for B yet (got %d)", count_final(0x37));
+        phone_title();  // B is done
+        CHECK(!co_busy(&order) && count_final(0x37) == 1 && count_final(0x29) == 0,
+              "B completes: exactly its final ACK (busy %d, 37: %d, 29: %d)", co_busy(&order), count_final(0x37),
+              count_final(0x29));
+
+        // A completes while the mode is off: nothing is sent, and nothing is left over for the next command.
+        car(&c, next, sizeof(next));
+        phone_ack();
+        car(&c, exitm, sizeof(exitm));
+        nout = 0;
+        phone_title();
+        CHECK(!co_busy(&order) && count_final(0x29) == 0, "A completes outside the mode: no ACK (got %d)", count_final(0x29));
+        car(&c, enter, sizeof(enter));
+        car(&c, next, sizeof(next));
+        nout = 0;
+        phone_ack();
+        phone_title();
+        CHECK(count_final(0x29) == 1, "the next command: its own final ACK (got %d)", count_final(0x29));
+
+        // A command answered at its arrival (outside the list) while A is still running: its own ACK at once, then none for A.
+        car(&c, next, sizeof(next));
+        phone_ack();
+        car(&c, exitm, sizeof(exitm));
+        car(&c, enter, sizeof(enter));
+        car(&c, outside, sizeof(outside));
+        CHECK(count_final(0x37) == 1, "outside the list: answered at once (got %d)", count_final(0x37));
+        nout = 0;
+        phone_title();
+        CHECK(!co_busy(&order) && count_final(0x29) == 0 && count_final(0x37) == 0, "then A completes: no ACK (29: %d, 37: %d)",
+              count_final(0x29), count_final(0x37));
+        car(&c, exitm, sizeof(exitm));
+        joined = false;
+    }
 
     if (!failures) printf("OK: all ext tests passed\n");
     return failures ? 1 : 0;

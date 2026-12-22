@@ -276,6 +276,36 @@ static void test_serial(void) {
     CHECK(sent_n == 1 && sent_len[0] == sizeof(ri) && bytes_eq(sent[0], ri, sizeof(ri)), "RequestIdentify serial");
 }
 
+// IPICO-210: a frame to send that is longer than 767 bytes does not fit one serial write and is dropped; that must be seen
+// in the log (the wording is free). A payload of n > 256 bytes makes a frame of n + 5 bytes.
+static void test_serial_too_long(void) {
+    static iap_ctx_t c;
+    static uint8_t pay[800];
+    memset(pay, 0x11, sizeof(pay));
+    iap_init(&c, true, cap_send, cap_log);
+    c.serial = true;
+
+    reset_capture();
+    iap_send_payload(&c, pay, 762);  // frame 767: the longest that is sent (768 with the sync byte)
+    CHECK(sent_n == 1 && sent_len[0] == IAP_REPORT_MAX, "frame of 767: n=%d len=%u", sent_n, sent_n ? sent_len[0] : 0);
+    CHECK(logbuf[0] == 0, "frame of 767: no log line, got: %s", logbuf);
+
+    const size_t too_long[] = {763, 800};
+    for (size_t i = 0; i < 2; i++) {
+        reset_capture();
+        iap_send_payload(&c, pay, too_long[i]);
+        CHECK(sent_n == 0, "payload %u: nothing is sent, n=%d", (unsigned)too_long[i], sent_n);
+        const char *nl = strchr(logbuf, '\n');
+        CHECK(nl != NULL && nl[1] == 0, "payload %u: exactly one log line, got: \"%s\"", (unsigned)too_long[i], logbuf);
+    }
+
+    // over USB HID the same frame is split into reports: sent, no line
+    c.serial = false;
+    reset_capture();
+    iap_send_payload(&c, pay, 800);
+    CHECK(sent_n > 1 && logbuf[0] == 0, "HID: n=%d, log: %s", sent_n, logbuf);
+}
+
 int main(void) {
     test_checksum();
     test_packets();
@@ -286,6 +316,7 @@ int main(void) {
     test_long_output_split();
     test_auth_ipod_and_silent();
     test_serial();
+    test_serial_too_long();
     if (failures == 0) printf("OK: all iap tests passed\n");
     return failures ? 1 : 0;
 }

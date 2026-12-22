@@ -174,7 +174,11 @@ static void send_frame(iap_ctx_t *ctx, const uint8_t *frame, size_t len) {
     if (ctx->serial) {
         // Sequential iAP: byte synchronization 0xFF before the 0x55 packet ...
         uint8_t out[IAP_REPORT_MAX];
-        if (len + 1 > sizeof(out)) return;
+        if (len + 1 > sizeof(out)) {  // one serial write is one piece: a longer frame cannot be split (IPICO-210)
+            ctx->log("iap> serial: frame of %u bytes is longer than the limit of %u, not sent", (unsigned)len,
+                     (unsigned)(sizeof(out) - 1));
+            return;
+        }
         out[0] = 0xFF;
         memcpy(out + 1, frame, len);
         ctx->send(out, (uint16_t)(len + 1));

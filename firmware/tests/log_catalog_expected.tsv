@@ -231,29 +231,30 @@ firmware/console.c	462	log_line	CMD error: unknown command or parameter, see hel
 firmware/console.c	467	log_line	BOOT executes %d strings	BOOT executes 0 strings	1	IPICO-187: level set by the rule of loglevel.c (was default-deny level 2)
 firmware/console.c	472	log_line	BOOT in flash %d strings	BOOT in flash 0 strings	1	IPICO-187: level set by the rule of loglevel.c (was default-deny level 2)
 firmware/console.c	473	log_line	BOOT: no script in flash	BOOT: no script in flash	1	IPICO-187: level set by the rule of loglevel.c (was default-deny level 2)
-firmware/iap.c	229	ctx->log	iap> 00:%02X %s trx=%s%ld len=%u	iap> 00:0 x trx=x0 len=0	1	
-firmware/iap.c	296	ctx->log	iap< 00:%02X %s trx=%s%ld len=%u	iap< 00:0 x trx=x0 len=0	1	
-firmware/iap.c	300	ctx->log	MARK AUTH_IPOD_INFO_REQUESTED	MARK AUTH_IPOD_INFO_REQUESTED	1	
-firmware/iap.c	301	ctx->log	MARK AUTH_IPOD_SIGNATURE_REQUESTED	MARK AUTH_IPOD_SIGNATURE_REQUESTED	1	
-firmware/iap.c	302	ctx->log	MARK AUTH_IPOD_STATUS=%02X	MARK AUTH_IPOD_STATUS=0	1	
-firmware/iap.c	307	ctx->log	MARK IDENTIFY lingoes=%08lX options=%08lX device_id=%08lX	MARK IDENTIFY lingoes=0 options=0 device_id=0	1	
-firmware/iap.c	374	ctx->log	MARK DEV_CERT section=%u/%u bytes=%u	MARK DEV_CERT section=0/0 bytes=0	1	
-firmware/iap.c	396	ctx->log	MARK AUTH_IPOD_INFO_NOT_ANSWERED (as in ipod)	MARK AUTH_IPOD_INFO_NOT_ANSWERED (as in ipod)	1	
-firmware/iap.c	448	ctx->log	MARK FID_TOKEN_UNKNOWN %02X:%02X	MARK FID_TOKEN_UNKNOWN 0:0	1	
-firmware/iap.c	450	ctx->log	MARK FID_TOKEN %02X:%02X len=%u	MARK FID_TOKEN 0:0 len=0	1	
-firmware/iap.c	509	ctx->log	iap< short packet len=%u	iap< short packet len=0	1	
-firmware/iap.c	515	ctx->log	iap< 00:%02X %s len=%u (rule)	iap< 00:0 x len=0 (rule)	1	
-firmware/iap.c	517	ctx->log	iap< %02X:%02X len=%u (rule)	iap< 0:0 len=0 (rule)	1	
-firmware/iap.c	522	ctx->log	iap< 00:%02X %s len=%u	iap< 00:0 x len=0	1	
-firmware/iap.c	524	ctx->log	iap< %02X:%02X%02X len=%u	iap< 0:00 len=0	1	
-firmware/iap.c	533	ctx->log	iap< %02X:%02X%02X len=%u (not handled)	iap< 0:00 len=0 (not handled)	1	
-firmware/iap.c	535	ctx->log	iap< %02X:%02X len=%u (not handled)	iap< 0:0 len=0 (not handled)	1	
-firmware/iap.c	549	ctx->log	iap< bad packet (short or checksum)	iap< bad packet (short or checksum)	1	
-firmware/iap.c	574	ctx->log	iap< unknown link control %02X	iap< unknown link control 0	1	
-firmware/iap.c	585	ctx->log	iap< frame overflow (> %u bytes)	iap< frame overflow (> 0 bytes)	1	
-firmware/iap.c	594	ctx->log	iap< serial buffer overflow, %u bytes dropped	iap< serial buffer overflow, 0 bytes dropped	1	
-firmware/iap.c	606	ctx->log	iap< serial: %u byte(s) before 0x55 skipped	iap< serial: 0 byte(s) before 0x55 skipped	1	
-firmware/iap.c	633	ctx->log	iap< serial: bad checksum, resync	iap< serial: bad checksum, resync	1	
+firmware/iap.c	178	ctx->log	iap> serial: frame of %u bytes is longer than the limit of %u, not sent	iap> serial: frame of 0 bytes is longer than the limit of 0, not sent	1	
+firmware/iap.c	233	ctx->log	iap> 00:%02X %s trx=%s%ld len=%u	iap> 00:0 x trx=x0 len=0	1	
+firmware/iap.c	300	ctx->log	iap< 00:%02X %s trx=%s%ld len=%u	iap< 00:0 x trx=x0 len=0	1	
+firmware/iap.c	304	ctx->log	MARK AUTH_IPOD_INFO_REQUESTED	MARK AUTH_IPOD_INFO_REQUESTED	1	
+firmware/iap.c	305	ctx->log	MARK AUTH_IPOD_SIGNATURE_REQUESTED	MARK AUTH_IPOD_SIGNATURE_REQUESTED	1	
+firmware/iap.c	306	ctx->log	MARK AUTH_IPOD_STATUS=%02X	MARK AUTH_IPOD_STATUS=0	1	
+firmware/iap.c	311	ctx->log	MARK IDENTIFY lingoes=%08lX options=%08lX device_id=%08lX	MARK IDENTIFY lingoes=0 options=0 device_id=0	1	
+firmware/iap.c	378	ctx->log	MARK DEV_CERT section=%u/%u bytes=%u	MARK DEV_CERT section=0/0 bytes=0	1	
+firmware/iap.c	400	ctx->log	MARK AUTH_IPOD_INFO_NOT_ANSWERED (as in ipod)	MARK AUTH_IPOD_INFO_NOT_ANSWERED (as in ipod)	1	
+firmware/iap.c	452	ctx->log	MARK FID_TOKEN_UNKNOWN %02X:%02X	MARK FID_TOKEN_UNKNOWN 0:0	1	
+firmware/iap.c	454	ctx->log	MARK FID_TOKEN %02X:%02X len=%u	MARK FID_TOKEN 0:0 len=0	1	
+firmware/iap.c	513	ctx->log	iap< short packet len=%u	iap< short packet len=0	1	
+firmware/iap.c	519	ctx->log	iap< 00:%02X %s len=%u (rule)	iap< 00:0 x len=0 (rule)	1	
+firmware/iap.c	521	ctx->log	iap< %02X:%02X len=%u (rule)	iap< 0:0 len=0 (rule)	1	
+firmware/iap.c	526	ctx->log	iap< 00:%02X %s len=%u	iap< 00:0 x len=0	1	
+firmware/iap.c	528	ctx->log	iap< %02X:%02X%02X len=%u	iap< 0:00 len=0	1	
+firmware/iap.c	537	ctx->log	iap< %02X:%02X%02X len=%u (not handled)	iap< 0:00 len=0 (not handled)	1	
+firmware/iap.c	539	ctx->log	iap< %02X:%02X len=%u (not handled)	iap< 0:0 len=0 (not handled)	1	
+firmware/iap.c	553	ctx->log	iap< bad packet (short or checksum)	iap< bad packet (short or checksum)	1	
+firmware/iap.c	578	ctx->log	iap< unknown link control %02X	iap< unknown link control 0	1	
+firmware/iap.c	589	ctx->log	iap< frame overflow (> %u bytes)	iap< frame overflow (> 0 bytes)	1	
+firmware/iap.c	598	ctx->log	iap< serial buffer overflow, %u bytes dropped	iap< serial buffer overflow, 0 bytes dropped	1	
+firmware/iap.c	610	ctx->log	iap< serial: %u byte(s) before 0x55 skipped	iap< serial: 0 byte(s) before 0x55 skipped	1	
+firmware/iap.c	637	ctx->log	iap< serial: bad checksum, resync	iap< serial: bad checksum, resync	1	
 firmware/ipod_usb.c	58	log_line	USB %s SETUP %s/%s/%s bReq=%02X wValue=%04X wIndex=%04X wLength=%u	USB x SETUP x/x/x bReq=0 wValue=0 wIndex=0 wLength=0	2	
 firmware/ipod_usb.c	69	log_line	USB TX QUEUE FULL, report dropped	USB TX QUEUE FULL, report dropped	0	IPICO-187 lead decision: a fault, level 0
 firmware/ipod_usb.c	101	log_line	USB bus reset / configuration cleared	USB bus reset / configuration cleared	2	
