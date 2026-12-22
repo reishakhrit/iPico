@@ -203,17 +203,16 @@ int main(void) {
     for (uint32_t i = 0; i < AUDIO_RING_FRAMES; i++) left += r.buf[i] != 0;
     CHECK(audio_ring_total(&r) == 0 && !r.active && left == 0, "after reset: level %d, words %u", audio_ring_total(&r), left);
 
-    // Metrics: jumps and min/max level
+    // Metrics of the period: peak and min/max level
     audio_ring_init(&r);
     pos = 0;
-    r.jump_thr = 4000;
     block(100, 100, 64, 2);
-    block(9000, 9000, 64, 2);  // jump of 8900 between blocks
-    CHECK(r.jumps == 1, "jumps %u (waiting for 1)", r.jumps);
+    block(-9000, 200, 64, 2);
+    CHECK(r.peak == 9000, "peak %u (waiting for 9000)", (unsigned)r.peak);
     dma_run(128);
     CHECK(r.lvl_min <= r.lvl_max && r.lvl_max > 0, "min/max level %d/%d", r.lvl_min, r.lvl_max);
     audio_ring_period_reset(&r);
-    CHECK(r.jumps == 0 && r.lost_frames == 0 && r.peak == 0, "period reset");
+    CHECK(r.lost_frames == 0 && r.peak == 0, "period reset");
 
     // Correction freeze (ADJ-0): with on servo returns exactly adj and does not depend on the level; with off — the usual adjustment
     audio_ring_init(&r);

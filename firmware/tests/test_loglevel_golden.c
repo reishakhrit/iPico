@@ -68,7 +68,7 @@ static const golden_t table[] = {
     {"STAT AAC decoder: per-packet-us avg=3368 max=4998 load=6.5% frames-ok=194 errors=0 packing-errors=0 zeros=0", 2},
     {"STAT SBC decoder: per-packet-us avg=0 max=0 load=0.0% bad-frames=0 zeros=0 good=0", 2},
     {"STAT AAC packet sizes: max=0 bytes, >600=0, >800=0, >1000=0", 2},
-    {"STAT ring: level=[10794..14715] adjustment=+0.161% underruns=0 overruns=0 frames-lost=0 jumps>4000=0 peak=9055 frequency=44100", 2},
+    {"STAT ring: level=[10794..14715] adjustment=+0.161% underruns=0 overruns=0 frames-lost=0 peak=9055 frequency=44100", 2},
     {"STAT radio (no): packets=0 (0.0/s) lost=0 interval-us avg=0 max=0 pauses>50 ms=0 frames per packet=0.0 bytes per s=0", 2},
     {"STAT total since stream start (10 s): packets=0 lost=0 (0.000%) pauses>50 ms=0 longest-pause=0 ms", 2},
     {"STAT loop: passes=1072822 avg-us=9 max-us=42894 pauses>20 ms=1", 2},

@@ -24,7 +24,7 @@ PERIOD = [
     "pauses>50 ms=2 frames per packet=2.0 bytes per s=12000",
     "10000100 STAT SBC decoder: per-packet-us avg=120 max=350 load=12.5% bad-frames=0 zeros=0 good=500",
     "10000200 STAT ring: level=[100..200] adjustment=+0.010% underruns=5 overruns=0 frames-lost=0 "
-    "jumps>8=0 peak=0 frequency=44100",
+    "peak=0 frequency=44100",
     "10000300 STAT loop: passes=1000 avg-us=50 max-us=900 pauses>20 ms=1",
 ]
 
