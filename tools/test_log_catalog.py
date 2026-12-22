@@ -2,9 +2,9 @@
 """Test for tools/log_catalog.py and the expected levels of the firmware log lines (IPICO-165).
 
 Checks, on the project tree:
-  - the TSV written by log_catalog.py --tsv: header file, line, call, level, rule, text; 325 rows; levels 0..2;
+  - the TSV written by log_catalog.py --tsv: header file, line, call, level, rule, text; 324 rows; levels 0..2;
     the default-deny rows (no rule of loglevel.c matches) are exactly the ten in EXPECTED_DEFAULT;
-  - log_catalog.py --formats: 325 rows for 316 call sites, four columns (file, line, call, format);
+  - log_catalog.py --formats: 324 rows for 315 call sites, four columns (file, line, call, format);
   - firmware/tests/log_catalog_expected.tsv (the expected table, reviewed by hand):
       * every call site has at least one row, and the format column equals the --formats string of the site;
       * every row with a fixed level gets that level from loglevel_of() on its example text (the rules of
@@ -28,8 +28,8 @@ EXPECTED = os.path.join(PROBE, "tests", "log_catalog_expected.tsv")
 
 HEADER = ["file", "line", "call", "level", "rule", "text"]
 EXPECTED_HEADER = ["file", "line", "call", "format", "example", "level", "note"]
-ROWS_ON_MASTER = 325  # rows: 316 call sites (IPICO-210: the line for a serial frame that is too long to send; IPICO-207 crash log: the LR sample line and the early-record cap line; IPICO-203: the phone found by AMS, pairing only with the passkey, bt forget closes every link; IPICO-191 car order: MARK EXT lines for the ignored back select, the full order queue and the full radio wait; IPICO-196 ANCS: subscription and call lines), nine of them with two branches (a conditional format)
-CALL_SITES = 316
+ROWS_ON_MASTER = 324  # rows: 315 call sites (IPICO-211: the console command bootsel and its line are removed; IPICO-210: the line for a serial frame that is too long to send; IPICO-207 crash log: the LR sample line and the early-record cap line; IPICO-203: the phone found by AMS, pairing only with the passkey, bt forget closes every link; IPICO-191 car order: MARK EXT lines for the ignored back select, the full order queue and the full radio wait; IPICO-196 ANCS: subscription and call lines), nine of them with two branches (a conditional format)
+CALL_SITES = 315
 EXPECTED_DEFAULT = set()  # IPICO-187: no line is default-deny any more (was ten: rec.c, console.c, a2dp.c, bt.c)
 EXPECTED_DYNAMIC = 4  # the five log_line("%s") sites minus audio_out.c:99 (anomaly line, fixed example)
 
@@ -131,6 +131,14 @@ def check_all(rows, formats, exe):
           "--formats gives %d rows of four columns" % len(formats))
     sites = {(f[0], f[1]): f[3] for f in formats}  # the last format of a site; used for the line check
     branches = {(f[0], f[1], f[3]) for f in formats}  # every branch of a conditional format is its own row
+
+    # IPICO-211: the console has no bootsel command; flashing over USB at 1200 baud (pl2303.c) stays.
+    console = [f[3] for f in formats if f[0].endswith("console.c") and "bootsel" in f[3].lower()]
+    check(not console, "no console.c log line names bootsel, got %s" % console)
+    with open(os.path.join(PROBE, "console.c"), encoding="utf-8") as f:
+        src = f.read()
+    check('"bootsel"' not in src and "reset_usb_boot" not in src, "console.c has no bootsel command")
+    check(any(f[3] == "MARK 1200 baud: reboot to BOOTSEL" for f in formats), "the 1200 baud reboot line of pl2303.c stays")
 
     # 3. the expected table
     if not os.path.exists(EXPECTED):
