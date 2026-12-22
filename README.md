@@ -18,7 +18,7 @@ This project is not affiliated with Apple or BMW/MINI. Product names are used on
 
 - Works with an iPhone only.
 - Phone calls stay on the phone. The box plays music only.
-- Seek (fast forward and rewind) is not implemented in 1.0; the seek commands from the radio are dropped and nothing is sent to the phone.
+- Seek (fast forward and rewind) is not implemented yet; the seek commands from the radio are dropped and nothing is sent to the phone.
 - The box does not start the music by itself. Press Play on the radio.
 - Tested with one MINI Countryman R60 (2012) and one iPhone. The radio is a MINI Boost CD (BMW part number 6512 3456762-01), a unit that came from North America. Whether the part number of the European unit is different is not known. Other radios of the same family should work the same way; this was not tested.
 
@@ -36,7 +36,7 @@ The Pimoroni Pico Audio Pack is the recommended audio board. Another board works
 
 ## 2. The firmware
 
-Download the file `ipico-1.0.uf2` from the [release v1.0](https://github.com/reishakhrit/iPico/releases/tag/v1.0) on the Releases page of this repository. You do not need to build the firmware; the build is described in [firmware/README.md](firmware/README.md) for people who want to change the code.
+Download the file `ipico-X.Y.uf2` (X.Y is the version number in its name) from the [latest release](https://github.com/reishakhrit/iPico/releases/latest) on the Releases page of this repository. You do not need to build the firmware; the build is described in [firmware/README.md](firmware/README.md) for people who want to change the code.
 
 ## 3. Assemble the box
 
@@ -87,7 +87,7 @@ Use the BOOTSEL button on the Pico. You do not need any other tool.
 2. Hold the BOOTSEL button on the Pico down.
 3. While holding the button, plug the Pico into your computer with the USB cable.
 4. Release the button. A drive named `RP2350` appears on your computer.
-5. Copy the file `ipico-1.0.uf2` onto the `RP2350` drive.
+5. Copy the file `ipico-X.Y.uf2` onto the `RP2350` drive.
 6. Wait a few seconds. The drive disappears and the board restarts by itself. The firmware is installed.
 
 If the drive does not appear, unplug the cable and start again from step 1. The full instructions, with the checksum check, are in [release/README.md](release/README.md).
