@@ -649,6 +649,43 @@ int main(void) {
     out_is("idle ignore: back select 4 at 1200 ms: ignored, 27 01 number 5 again, answered at arrival",
            co_radio(&s, CO_RADIO_SELECT, 4, 0, 1200), CO_CMD_NONE, true, 5, true, false, true, 0);
 
+    // IPICO-206: a select outside the list (10 tracks: 0..9) is ignored: no AMS command, no 27 01, the numbers stay; the
+    // radio gets its one final ACK at arrival. Not the 'back select' case, so no 'ignored' flag (and no log line for it).
+    static const uint32_t outside[] = {10, 11, 50, 0x80000000u, 0xFFFFFFFFu};
+    for (size_t i = 0; i < sizeof outside / sizeof outside[0]; i++) {
+        char name[64];
+        snprintf(name, sizeof name, "select %lu of 10, idle: nothing planned", (unsigned long)outside[i]);
+        setup4(&s);
+        out_is(name, co_radio(&s, CO_RADIO_SELECT, outside[i], 4000, 1000), CO_CMD_NONE, false, 0, false, false, true, 0);
+        CHECK(!co_busy(&s) && co_queue_len(&s) == 0 && co_expected_titles(&s) == 0 && co_current(&s) == 4 &&
+                  co_known_by_radio(&s) == 4 && co_radio_number(&s) == 4,
+              "%s: busy %d, queue %u, titles %u, C %u, R %u, RN %u (want 0 0 0 4 4 4)", name, co_busy(&s), co_queue_len(&s),
+              co_expected_titles(&s), (unsigned)co_current(&s), (unsigned)co_known_by_radio(&s),
+              (unsigned)co_radio_number(&s));
+        out_is("after it, Next goes on from 4: one AMS Next", co_radio(&s, CO_RADIO_NEXT, 0, 1000, 2000), CO_CMD_NEXT, false,
+               0, false, false, false, 0);
+        CHECK(co_current(&s) == 5 && co_expected_titles(&s) == 1, "Next after %lu: C %u, titles %u (want 5 1)",
+              (unsigned long)outside[i], (unsigned)co_current(&s), co_expected_titles(&s));
+    }
+
+    // The last number of the list is still a select: 9 is 5 tracks forward from 4.
+    setup4(&s);
+    out_is("select 9 of 10: planned", co_radio(&s, CO_RADIO_SELECT, 9, 0, 1000), CO_CMD_NEXT, false, 0, false, false, false, 0);
+    CHECK(co_current(&s) == 9 && co_expected_titles(&s) == 5, "select 9: C %u, titles %u (want 9 5)",
+          (unsigned)co_current(&s), co_expected_titles(&s));
+
+    // While an order runs: not queued, answered at arrival, the running order goes on and ends on its own target.
+    setup4(&s);
+    out_is("select 5: one Next", co_radio(&s, CO_RADIO_SELECT, 5, 0, 1000), CO_CMD_NEXT, false, 0, false, false, false, 0);
+    out_is("select 50 while the order runs: answered at arrival, not queued", co_radio(&s, CO_RADIO_SELECT, 50, 0, 1100),
+           CO_CMD_NONE, false, 0, false, false, true, 0);
+    CHECK(co_queue_len(&s) == 0 && co_busy(&s) && co_current(&s) == 5 && co_radio_number(&s) == 5,
+          "busy: queue %u, busy %d, C %u, RN %u (want 0 1 5 5)", co_queue_len(&s), co_busy(&s), (unsigned)co_current(&s),
+          (unsigned)co_radio_number(&s));
+    out_is("busy: ack of the Next", co_att_ack(&s, true, 0, 1200), CO_CMD_NONE, false, 0, false, false, false, 0);
+    out_is("busy: title: 27 01 number 5, one settled", co_title(&s, 0, 1300), CO_CMD_NONE, true, 5, false, false, false, 1);
+    CHECK(!co_busy(&s), "busy: the order is complete");
+
     if (!failures) printf("OK: all car_order tests passed\n");
     return failures ? 1 : 0;
 }
