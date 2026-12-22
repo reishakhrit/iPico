@@ -21,7 +21,6 @@
 #include "bootcfg.h"
 #include "ipod_usb.h"
 #include "log.h"
-#include "pico/bootrom.h"
 #include "pico/time.h"
 #include "pl2303.h"
 #include "rules.h"
@@ -77,7 +76,7 @@ static bool parse_hexnum(const char *a, unsigned long max, unsigned long *v) {
 #endif
 
 static void help(void) {
-    log_line("HELP general: status | mode ipod|pl2303|combo | reconnect [ms] | bootsel | quiet on|off | respond on|off");
+    log_line("HELP general: status | mode ipod|pl2303|combo | reconnect [ms] | quiet on|off | respond on|off");
     log_line("HELP Bluetooth Log: tools/blelog.py on Mac connects to MINI iPod (Nordic UART service); lines typed there are the same commands");
     log_line("HELP sound: aactest (diagnosis of decoder AAC) | codec (SBC/AAC now) | aac on|off (offer AAC; for comparison with SBC) | audio (state) | pins (I2S pin check) | pat <hex>|off (ring = constant word)");
     log_line("HELP sound (cont.): tone <Hz>|0 (test: sine into I2S without Bluetooth) | vol <0..100>" HELP_MAKEUP " | amp 0|1|z (GP22 of the Audio Pack board by hand; z — release)");
@@ -239,13 +238,6 @@ static void meta_cmd(char *arg) {
     if (!log_get_quiet()) log_line("CMD ok meta %s", arg);
 }
 
-static void bootsel(void) {
-    log_line("CMD ok bootsel: reboot in BOOTSEL");
-    uint64_t until = time_us_64() + 200000;
-    while (time_us_64() < until) log_flush();
-    reset_usb_boot(0, 0);
-}
-
 void console_exec(const char *text) {
     char buf[CON_LINE_MAX + 1];
     size_t l = strlen(text);
@@ -278,8 +270,6 @@ void console_exec(const char *text) {
     } else if (!strcmp(cmd, "reconnect")) {
         unsigned long ms = *arg ? strtoul(arg, NULL, 10) : 1000;
         usbmode_reconnect((uint32_t)(ms < 100 ? 100 : ms > 10000 ? 10000 : ms));
-    } else if (!strcmp(cmd, "bootsel")) {
-        bootsel();
     } else if (!strcmp(cmd, "log") && !strncmp(arg, "level ", 6) && arg[6] >= '0' && arg[6] <= '2') {
         loglevel_set((uint8_t)(arg[6] - '0'));
         log_line("CMD ok log level=%u (0 car, 1 field, 2 bench)", (unsigned)loglevel_get());
