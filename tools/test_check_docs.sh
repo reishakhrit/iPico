@@ -101,9 +101,11 @@ for path in files:
                 report(path, n, "e name", line)
 
 # (g) version numbers in the permanent user documents; the "Project history" section of README.md is exempt
-VERSION = re.compile(r"\bv\d+\.\d+(?!\.\d)|\bipico[-_ ]?\d+\.\d+(?!\.\d)"
-                     r"|\b(?:release|version|build|tag|in|from)\s+\d+\.\d+(?!\.\d)"
-                     r"|\b\d+\.\d+-rc\d+|(?<![\d.])[01]\.\d(?![\d.])(?!\s?(?:kHz|kbit|mm|%|MHz|ms|s\b|sec|seconds|V\b|dB))", re.I)
+UNIT = r"(?!\.?\d)(?!\s?(?:%|(?:kHz|MHz|kbit|mm|cm|m|ms|s|sec|seconds|V|mA|A|dB|MB|kB)\b))"
+VERSION = re.compile(r"\bv\d+\.\d+(?!\.?\d)|\bipico[-_ ]?\d+\.\d+(?!\.?\d)"
+                     r"|\b(?:release|(?<!toolchain )version|build|tag)\s+\d+\.\d+(?!\.?\d)"
+                     r"|\b(?:in|from)\s+\d+\.\d+" + UNIT +
+                     r"|\b\d+\.\d+-rc\d+|(?<!USB )(?<![\d.])[01]\.\d" + UNIT, re.I)
 for path in ["README.md", "firmware/README.md", "release/README.md"]:
     full = os.path.join(root, path)
     if not os.path.exists(full):

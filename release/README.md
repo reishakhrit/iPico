@@ -2,7 +2,7 @@
 
 This page is for someone who has never built anything. You need one file, a Raspberry Pi Pico 2 W, a computer and a USB cable. You do not need to build or compile any code.
 
-Note: this page describes the latest release. The file names and the checksum are in that release.
+Note: this page describes the release it is attached to. The file names and the checksum are in that release.
 
 ## What the files are
 
