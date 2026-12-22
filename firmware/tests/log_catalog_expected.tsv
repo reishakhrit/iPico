@@ -135,102 +135,101 @@ firmware/bt.c	992	log_line	MARK VOL ramp skipped reason=%s	MARK VOL ramp skipped
 firmware/bt.c	1023	log_line	STAT ctrl toggle dropped: echo of a phone stream change, %lu ms	STAT ctrl toggle dropped: echo of a phone stream change, 0 ms	2	IPICO-190 echo drop (ce28b43): STAT prefix, level 2
 firmware/bt.c	1045	log_line	BT state=%d con=%s ams=%s autoplay=%d updates=%lu index=%lu log_mac=%s subscription=%d sent-to-log=%lu	BT state=0 con=x ams=x autoplay=0 updates=0 index=0 log_mac=x subscription=0 sent-to-log=0	1	IPICO-187: level set by the rule of loglevel.c (was default-deny level 2)
 firmware/bt.c	1061	log_line	MARK BT pairing erased: all link keys (LE and Classic); all links close in 1 s	MARK BT pairing erased: all link keys (LE and Classic); all links close in 1 s	1	IPICO-203
-firmware/console.c	80	log_line	HELP general: status | mode ipod|pl2303|combo | reconnect [ms] | bootsel | quiet on|off | respond on|off	HELP general: status | mode ipod|pl2303|combo | reconnect [ms] | bootsel | quiet on|off | respond on|off	0	
-firmware/console.c	81	log_line	HELP Bluetooth Log: tools/blelog.py on Mac connects to MINI iPod (Nordic UART service); lines typed there are the same commands	HELP Bluetooth Log: tools/blelog.py on Mac connects to MINI iPod (Nordic UART service); lines typed there are the same commands	0	
-firmware/console.c	82	log_line	HELP sound: aactest (diagnosis of decoder AAC) | codec (SBC/AAC now) | aac on|off (offer AAC; for comparison with SBC) | audio (state) | pins (I2S pin check) | pat <hex>|off (ring = constant word)	HELP sound: aactest (diagnosis of decoder AAC) | codec (SBC/AAC now) | aac on|off (offer AAC; for comparison with SBC) | audio (state) | pins (I2S pin check) | pat <hex>|off (ring = constant word)	0	
-firmware/console.c	83	log_line	HELP sound (cont.): tone <Hz>|0 (test: sine into I2S without Bluetooth) | vol <0..100> | amp 0|1|z (GP22 of the Audio Pack board by hand; z — release)	HELP sound (cont.): tone <Hz>|0 (test: sine into I2S without Bluetooth) | vol <0..100> | amp 0|1|z (GP22 of the Audio Pack board by hand; z — release)	0	IPICO-165 fix: conditional format, one branch (level by the rules of loglevel.c on master)
-firmware/console.c	84	log_line	HELP log: log level 0|1|2 (0 car, default; 1 extended info; 2 debug: STAT, alive, USB dumps)	HELP log: log level 0|1|2 (0 car, default; 1 extended info; 2 debug: STAT, alive, USB dumps)	0	
-firmware/console.c	85	log_line	HELP diagnostics: rec [on|off|test fault|hang] (recorder) | crashlog [N|clear] (flash log of failures) | adjfreeze off|<ppm> (freeze frequency adjustment, for ADJ-0)	HELP diagnostics: rec [on|off|test fault|hang] (recorder) | crashlog [N|clear] (flash log of failures) | adjfreeze off|<ppm> (freeze frequency adjustment, for ADJ-0)	0	
-firmware/console.c	86	log_line	HELP bt: bt [status] | bt forget | bt autoplay on|off | bt cmd <0 play,1 pause,2 toggle,3 next,4 prev>;  iAP: mini on|off | meta [field value] | poke on|off | id | send <hex lingo cmd …> | raw <hex bytes as is>	HELP bt: bt [status] | bt forget | bt autoplay on|off | bt cmd <0 play,1 pause,2 toggle,3 next,4 prev>;  iAP: mini on|off | meta [field value] | poke on|off | id | send <hex lingo cmd …> | raw <hex bytes as is>	0	
-firmware/console.c	87	log_line	HELP rules: rule <prefix> => <packet> [| <packet>…] [delay <ms>] [once] [+std] | rule list|del <n>|clear	HELP rules: rule <prefix> => <packet> [| <packet>…] [delay <ms>] [once] [+std] | rule list|del <n>|clear	0	
-firmware/console.c	88	log_line	HELP descriptors: vid|pid|bcd|bcdusb <hex> | serial on|off|<text> | str <n> <text>	HELP descriptors: vid|pid|bcd|bcdusb <hex> | serial on|off|<text> | str <n> <text>	0	
-firmware/console.c	89	log_line	HELP combo: combo first pl|ipod; ipod: profile gadget|nano | onlyipod on|off | hid fs|hs | rep <hex HID report>	HELP combo: combo first pl|ipod; ipod: profile gadget|nano | onlyipod on|off | hid fs|hs | rep <hex HID report>	0	
-firmware/console.c	90	log_line	HELP pl2303: vid|bcdusb <hex> | lines <hex DCD01 DSR02 RI08 CTS80> | delay <ms> | vreg <wValue> <byte>|clear	HELP pl2303: vid|bcdusb <hex> | lines <hex DCD01 DSR02 RI08 CTS80> | delay <ms> | vreg <wValue> <byte>|clear	0	
-firmware/console.c	91	log_line	HELP startup: boot add <command> | boot list | boot del <n> | boot clear | boot save | boot load | boot erase | boot run	HELP startup: boot add <command> | boot list | boot del <n> | boot clear | boot save | boot load | boot erase | boot run	0	
-firmware/console.c	92	log_line	HELP changes descriptors and mode - after reconnect	HELP changes descriptors and mode - after reconnect	0	
-firmware/console.c	101	log_line	STATUS heap free=%lu bytes (break to heap limit; stack above the limit, 8 KB)	STATUS heap free=0 bytes (break to heap limit; stack above the limit, 8 KB)	0	
-firmware/console.c	104	log_line	STATUS mode=%s respond=%d poke=%d quiet=%d rules=%d pending=%d boot=%d rx=%lu tx=%lu drop=%lu	STATUS mode=x respond=0 poke=0 quiet=0 rules=0 pending=0 boot=0 rx=0 tx=0 drop=0	0	
-firmware/console.c	109	log_line	STATUS version %s build %s %s	STATUS version x build x x	0	
-firmware/console.c	110	log_line	STATUS seekreply=%s	STATUS seekreply=x	0	IPICO-190 seekreply: new console site; level by the rules
-firmware/console.c	112	log_line	STATUS phone volume: unknown	STATUS phone volume: unknown	0	
-firmware/console.c	113	log_line	STATUS phone volume=%d permille	STATUS phone volume=0 permille	0	
-firmware/console.c	119	log_line	RULE: no rules	RULE: no rules	0	
-firmware/console.c	121	log_line	RULE %s	RULE x	0	
-firmware/console.c	124	log_line	CMD ok rules removed	CMD ok rules removed	0	
-firmware/console.c	126	log_line	CMD ok rule deleted	CMD ok rule deleted	0	IPICO-165 fix: conditional format, one branch (level by the rules of loglevel.c on master)
-firmware/console.c	126	log_line	CMD error: There is no such rule	CMD error: There is no such rule	0	IPICO-165 fix: conditional format, one branch (level by the rules of loglevel.c on master)
-firmware/console.c	130	log_line	CMD error: rule: %s	CMD error: rule: x	0	
-firmware/console.c	131	log_line	CMD ok rule %d	CMD ok rule 0	0	
-firmware/console.c	137	log_line	CMD ok boot add (RAM; boot save in flash)	CMD ok boot add (RAM; boot save in flash)	0	IPICO-165 fix: conditional format, one branch (level by the rules of loglevel.c on master)
-firmware/console.c	137	log_line	CMD error: boot add - no space or long line	CMD error: boot add - no space or long line	0	IPICO-165 fix: conditional format, one branch (level by the rules of loglevel.c on master)
-firmware/console.c	140	log_line	BOOT is empty.	BOOT is empty.	1	IPICO-187: level set by the rule of loglevel.c (was default-deny level 2)
-firmware/console.c	141	log_line	BOOT %d: %s	BOOT 0: x	1	IPICO-187: level set by the rule of loglevel.c (was default-deny level 2)
-firmware/console.c	143	log_line	CMD ok boot del	CMD ok boot del	0	IPICO-165 fix: conditional format, one branch (level by the rules of loglevel.c on master)
-firmware/console.c	143	log_line	CMD error: there is no such line	CMD error: there is no such line	0	IPICO-165 fix: conditional format, one branch (level by the rules of loglevel.c on master)
-firmware/console.c	146	log_line	CMD ok boot clear (in RAM)	CMD ok boot clear (in RAM)	0	
-firmware/console.c	148	log_line	CMD ok boot save: %d lines in flash	CMD ok boot save: 0 lines in flash	0	IPICO-165 fix: conditional format, one branch (level by the rules of loglevel.c on master)
-firmware/console.c	148	log_line	CMD error: boot save	CMD error: boot save	0	IPICO-165 fix: conditional format, one branch (level by the rules of loglevel.c on master)
-firmware/console.c	150	log_line	CMD ok boot load: %d lines	CMD ok boot load: 0 lines	0	IPICO-165 fix: conditional format, one branch (level by the rules of loglevel.c on master)
-firmware/console.c	150	log_line	CMD error: no script in flash (%d)	CMD error: no script in flash (0)	0	IPICO-165 fix: conditional format, one branch (level by the rules of loglevel.c on master)
-firmware/console.c	154	log_line	CMD ok script in flash erased	CMD ok script in flash erased	0	
-firmware/console.c	158	log_line	CMD error: boot add|list|del|clear|save|load|erase|run	CMD error: boot add|list|del|clear|save|load|erase|run	0	
-firmware/console.c	168	log_line	CMD error: %s <hex>	CMD error: x <hex>	0	
-firmware/console.c	189	log_line	CMD ok %s=%04lX (after reconnect)	CMD ok x=0 (after reconnect)	0	
-firmware/console.c	196	log_line	CMD ok serial="%s" (after reconnect)	CMD ok serial="x" (after reconnect)	0	
-firmware/console.c	203	log_line	CMD ok str[%d]="%s" (after reconnect)	CMD ok str[0]="x" (after reconnect)	0	
-firmware/console.c	204	log_line	CMD error: str <n> <text> (ipod 1..5, pl2303 1..3)	CMD error: str <n> <text> (ipod 1..5, pl2303 1..3)	0	
-firmware/console.c	214	log_line	META "%s" / "%s" / "%s" len=%lu pos=%lu state=%u track=%lu/%lu notify=%d ext=%d	META "x" / "x" / "x" len=0 pos=0 state=0 track=0/0 notify=0 ext=0	0	
-firmware/console.c	236	log_line	CMD error: meta title|artist|album|genre <text> | len|pos <ms> | state play|pause|stop | track <n> [total]	CMD error: meta title|artist|album|genre <text> | len|pos <ms> | state play|pause|stop | track <n> [total]	0	
-firmware/console.c	239	log_line	CMD ok meta %s	CMD ok meta x	0	
-firmware/console.c	243	log_line	CMD ok bootsel: reboot in BOOTSEL	CMD ok bootsel: reboot in BOOTSEL	0	
-firmware/console.c	258	log_line	CMD> %s	CMD> x	0	
-firmware/console.c	277	log_line	CMD ok mode=%s (after reconnect)	CMD ok mode=x (after reconnect)	0	
-firmware/console.c	285	log_line	CMD ok log level=%u (0 car, 1 field, 2 bench)	CMD ok log level=0 (0 car, 1 field, 2 bench)	0	
-firmware/console.c	286	log_line	LOGLEVEL %u (%s)	LOGLEVEL 0 (x)	0	
-firmware/console.c	289	log_line	CMD ok quiet=%d	CMD ok quiet=0	0	
-firmware/console.c	292	log_line	CMD ok respond=%d	CMD ok respond=0	0	
-firmware/console.c	295	log_line	CMD ok poke=%d	CMD ok poke=0	0	
-firmware/console.c	300	log_line	CMD error: send <hex: lingo cmd [data]>	CMD error: send <hex: lingo cmd [data]>	0	
-firmware/console.c	303	log_line	CMD error: %s <hex>	CMD error: x <hex>	0	
-firmware/console.c	307	log_line	CMD ok seekreply=%s	CMD ok seekreply=x	0	IPICO-190 seekreply: new console site; level by the rules
-firmware/console.c	308	log_line	CMD error: seekreply pos|stop|both	CMD error: seekreply pos|stop|both	0	IPICO-190 seekreply: new console site; level by the rules
-firmware/console.c	313	log_line	CMD error: radio <hex> (at least 2 bytes: lingo, command)	CMD error: radio <hex> (at least 2 bytes: lingo, command)	0	IPICO-190 review: new or changed site; level by the rules, to review
-firmware/console.c	318	log_line	TRACE radio in: %s	TRACE radio in: x	2	IPICO-190 review: new or changed site; level by the rules, to review
-firmware/console.c	321	log_line	CMD ok radio: %s	CMD ok radio: x	0	IPICO-190 review: new or changed site; level by the rules, to review
-firmware/console.c	325	log_line	CMD ok combo: the first %s interface (after reconnect)	CMD ok combo: the first x interface (after reconnect)	0	
-firmware/console.c	329	log_line	CMD ok mini=%d (built-in iPod emulation for MINI)	CMD ok mini=0 (built-in iPod emulation for MINI)	0	
-firmware/console.c	335	log_line	CMD ok bt autoplay=%d	CMD ok bt autoplay=0	0	
-firmware/console.c	337	log_line	CMD ok bt cmd	CMD ok bt cmd	0	IPICO-165 fix: conditional format, one branch (level by the rules of loglevel.c on master)
-firmware/console.c	337	log_line	CMD error: AMS is not ready	CMD error: AMS is not ready	0	IPICO-165 fix: conditional format, one branch (level by the rules of loglevel.c on master)
-firmware/console.c	342	log_line	CMD ok aac=%d (acts on new connection; codec now: %s)	CMD ok aac=0 (acts on new connection; codec now: x)	0	
-firmware/console.c	346	log_line	CMD error aacbr: %s value is greater than 8388607 (23 bit field), command not executed	CMD error aacbr: x value is greater than 8388607 (23 bit field), command not executed	0	
-firmware/console.c	350	log_line	CMD ok aacbr=%s (in SetConfiguration; sound reconnects)	CMD ok aacbr=x (in SetConfiguration; sound reconnects)	0	
-firmware/console.c	353	log_line	CMD ok aacvbr=%s (VBR flag in SetConfiguration; sound reconnects)	CMD ok aacvbr=x (VBR flag in SetConfiguration; sound reconnects)	0	
-firmware/console.c	357	log_line	CMD error aacobj: allowed 1 (MPEG-2 LC), 2 (MPEG-4 LC) or auto, command not executed	CMD error aacobj: allowed 1 (MPEG-2 LC), 2 (MPEG-4 LC) or auto, command not executed	0	
-firmware/console.c	361	log_line	CMD ok aacobj=%s (AAC object type; sound reconnects)	CMD ok aacobj=x (AAC object type; sound reconnects)	0	
-firmware/console.c	364	log_line	CMD error aacfs: 44100, 48000, or auto is permissible, the command is not executed	CMD error aacfs: 44100, 48000, or auto is permissible, the command is not executed	0	
-firmware/console.c	368	log_line	CMD ok aacfs=%s (AAC frequency; sound reconnects)	CMD ok aacfs=x (AAC frequency; sound reconnects)	0	
-firmware/console.c	371	log_line	CMD ok trace=%d	CMD ok trace=0	0	
-firmware/console.c	383	log_line	CMD ok mark=0x%lX (last label AAC); last reset by watchdog timer: label 0x%lX, resets since power-on: %lu	CMD ok mark=0x0 (last label AAC); last reset by watchdog timer: label 0x0, resets since power-on: 0	0	
-firmware/console.c	387	log_line	CMD ok codec=%s	CMD ok codec=x	0	
-firmware/console.c	394	log_line	CMD error: pat <hex word> | pat off	CMD error: pat <hex word> | pat off	0	
-firmware/console.c	411	log_line	CMD ok vol auto=%s	CMD ok vol auto=x	0	
-firmware/console.c	413	log_line	CMD error vol auto: use vol auto on|off	CMD error vol auto: use vol auto on|off	0	
-firmware/console.c	416	log_line	CMD error vol auto: not in this build (PROBE_MAKEUP_GAIN=0), volume unchanged	CMD error vol auto: not in this build (PROBE_MAKEUP_GAIN=0), volume unchanged	0	
-firmware/console.c	420	log_line	CMD error vol: use vol 0..100	CMD error vol: use vol 0..100	0	
-firmware/console.c	423	log_line	CMD ok vol=%lu%%	CMD ok vol=0%	0	
-firmware/console.c	437	log_line	CMD ok profile=%s (after reconnect)	CMD ok profile=x (after reconnect)	0	
-firmware/console.c	440	log_line	CMD ok onlyipod=%d (after reconnect)	CMD ok onlyipod=0 (after reconnect)	0	
-firmware/console.c	443	log_line	CMD ok hid=%s (after reconnect)	CMD ok hid=x (after reconnect)	0	
-firmware/console.c	449	log_line	CMD ok delay=%lu ms (pl2303 mode)	CMD ok delay=0 ms (pl2303 mode)	0	
-firmware/console.c	454	log_line	CMD ok vreg clear	CMD ok vreg clear	0	
-firmware/console.c	456	log_line	CMD ok vreg %04lX -> %02lX	CMD ok vreg 0 -> 0	0	IPICO-165 fix: conditional format, one branch (level by the rules of loglevel.c on master)
-firmware/console.c	456	log_line	CMD error: vreg - the table is full	CMD error: vreg - the table is full	0	IPICO-165 fix: conditional format, one branch (level by the rules of loglevel.c on master)
-firmware/console.c	459	log_line	CMD error: vreg <wValue hex> <byte hex> | vreg clear	CMD error: vreg <wValue hex> <byte hex> | vreg clear	0	
-firmware/console.c	462	log_line	CMD error: unknown command or parameter, see help	CMD error: unknown command or parameter, see help	0	
-firmware/console.c	467	log_line	BOOT executes %d strings	BOOT executes 0 strings	1	IPICO-187: level set by the rule of loglevel.c (was default-deny level 2)
-firmware/console.c	472	log_line	BOOT in flash %d strings	BOOT in flash 0 strings	1	IPICO-187: level set by the rule of loglevel.c (was default-deny level 2)
-firmware/console.c	473	log_line	BOOT: no script in flash	BOOT: no script in flash	1	IPICO-187: level set by the rule of loglevel.c (was default-deny level 2)
+firmware/console.c	79	log_line	HELP general: status | mode ipod|pl2303|combo | reconnect [ms] | quiet on|off | respond on|off	HELP general: status | mode ipod|pl2303|combo | reconnect [ms] | quiet on|off | respond on|off	0	
+firmware/console.c	80	log_line	HELP Bluetooth Log: tools/blelog.py on Mac connects to MINI iPod (Nordic UART service); lines typed there are the same commands	HELP Bluetooth Log: tools/blelog.py on Mac connects to MINI iPod (Nordic UART service); lines typed there are the same commands	0	
+firmware/console.c	81	log_line	HELP sound: aactest (diagnosis of decoder AAC) | codec (SBC/AAC now) | aac on|off (offer AAC; for comparison with SBC) | audio (state) | pins (I2S pin check) | pat <hex>|off (ring = constant word)	HELP sound: aactest (diagnosis of decoder AAC) | codec (SBC/AAC now) | aac on|off (offer AAC; for comparison with SBC) | audio (state) | pins (I2S pin check) | pat <hex>|off (ring = constant word)	0	
+firmware/console.c	82	log_line	HELP sound (cont.): tone <Hz>|0 (test: sine into I2S without Bluetooth) | vol <0..100> | amp 0|1|z (GP22 of the Audio Pack board by hand; z — release)	HELP sound (cont.): tone <Hz>|0 (test: sine into I2S without Bluetooth) | vol <0..100> | amp 0|1|z (GP22 of the Audio Pack board by hand; z — release)	0	IPICO-165 fix: conditional format, one branch (level by the rules of loglevel.c on master)
+firmware/console.c	83	log_line	HELP log: log level 0|1|2 (0 car, default; 1 extended info; 2 debug: STAT, alive, USB dumps)	HELP log: log level 0|1|2 (0 car, default; 1 extended info; 2 debug: STAT, alive, USB dumps)	0	
+firmware/console.c	84	log_line	HELP diagnostics: rec [on|off|test fault|hang] (recorder) | crashlog [N|clear] (flash log of failures) | adjfreeze off|<ppm> (freeze frequency adjustment, for ADJ-0)	HELP diagnostics: rec [on|off|test fault|hang] (recorder) | crashlog [N|clear] (flash log of failures) | adjfreeze off|<ppm> (freeze frequency adjustment, for ADJ-0)	0	
+firmware/console.c	85	log_line	HELP bt: bt [status] | bt forget | bt autoplay on|off | bt cmd <0 play,1 pause,2 toggle,3 next,4 prev>;  iAP: mini on|off | meta [field value] | poke on|off | id | send <hex lingo cmd …> | raw <hex bytes as is>	HELP bt: bt [status] | bt forget | bt autoplay on|off | bt cmd <0 play,1 pause,2 toggle,3 next,4 prev>;  iAP: mini on|off | meta [field value] | poke on|off | id | send <hex lingo cmd …> | raw <hex bytes as is>	0	
+firmware/console.c	86	log_line	HELP rules: rule <prefix> => <packet> [| <packet>…] [delay <ms>] [once] [+std] | rule list|del <n>|clear	HELP rules: rule <prefix> => <packet> [| <packet>…] [delay <ms>] [once] [+std] | rule list|del <n>|clear	0	
+firmware/console.c	87	log_line	HELP descriptors: vid|pid|bcd|bcdusb <hex> | serial on|off|<text> | str <n> <text>	HELP descriptors: vid|pid|bcd|bcdusb <hex> | serial on|off|<text> | str <n> <text>	0	
+firmware/console.c	88	log_line	HELP combo: combo first pl|ipod; ipod: profile gadget|nano | onlyipod on|off | hid fs|hs | rep <hex HID report>	HELP combo: combo first pl|ipod; ipod: profile gadget|nano | onlyipod on|off | hid fs|hs | rep <hex HID report>	0	
+firmware/console.c	89	log_line	HELP pl2303: vid|bcdusb <hex> | lines <hex DCD01 DSR02 RI08 CTS80> | delay <ms> | vreg <wValue> <byte>|clear	HELP pl2303: vid|bcdusb <hex> | lines <hex DCD01 DSR02 RI08 CTS80> | delay <ms> | vreg <wValue> <byte>|clear	0	
+firmware/console.c	90	log_line	HELP startup: boot add <command> | boot list | boot del <n> | boot clear | boot save | boot load | boot erase | boot run	HELP startup: boot add <command> | boot list | boot del <n> | boot clear | boot save | boot load | boot erase | boot run	0	
+firmware/console.c	91	log_line	HELP changes descriptors and mode - after reconnect	HELP changes descriptors and mode - after reconnect	0	
+firmware/console.c	100	log_line	STATUS heap free=%lu bytes (break to heap limit; stack above the limit, 8 KB)	STATUS heap free=0 bytes (break to heap limit; stack above the limit, 8 KB)	0	
+firmware/console.c	103	log_line	STATUS mode=%s respond=%d poke=%d quiet=%d rules=%d pending=%d boot=%d rx=%lu tx=%lu drop=%lu	STATUS mode=x respond=0 poke=0 quiet=0 rules=0 pending=0 boot=0 rx=0 tx=0 drop=0	0	
+firmware/console.c	108	log_line	STATUS version %s build %s %s	STATUS version x build x x	0	
+firmware/console.c	109	log_line	STATUS seekreply=%s	STATUS seekreply=x	0	IPICO-190 seekreply: new console site; level by the rules
+firmware/console.c	111	log_line	STATUS phone volume: unknown	STATUS phone volume: unknown	0	
+firmware/console.c	112	log_line	STATUS phone volume=%d permille	STATUS phone volume=0 permille	0	
+firmware/console.c	118	log_line	RULE: no rules	RULE: no rules	0	
+firmware/console.c	120	log_line	RULE %s	RULE x	0	
+firmware/console.c	123	log_line	CMD ok rules removed	CMD ok rules removed	0	
+firmware/console.c	125	log_line	CMD ok rule deleted	CMD ok rule deleted	0	IPICO-165 fix: conditional format, one branch (level by the rules of loglevel.c on master)
+firmware/console.c	125	log_line	CMD error: There is no such rule	CMD error: There is no such rule	0	IPICO-165 fix: conditional format, one branch (level by the rules of loglevel.c on master)
+firmware/console.c	129	log_line	CMD error: rule: %s	CMD error: rule: x	0	
+firmware/console.c	130	log_line	CMD ok rule %d	CMD ok rule 0	0	
+firmware/console.c	136	log_line	CMD ok boot add (RAM; boot save in flash)	CMD ok boot add (RAM; boot save in flash)	0	IPICO-165 fix: conditional format, one branch (level by the rules of loglevel.c on master)
+firmware/console.c	136	log_line	CMD error: boot add - no space or long line	CMD error: boot add - no space or long line	0	IPICO-165 fix: conditional format, one branch (level by the rules of loglevel.c on master)
+firmware/console.c	139	log_line	BOOT is empty.	BOOT is empty.	1	IPICO-187: level set by the rule of loglevel.c (was default-deny level 2)
+firmware/console.c	140	log_line	BOOT %d: %s	BOOT 0: x	1	IPICO-187: level set by the rule of loglevel.c (was default-deny level 2)
+firmware/console.c	142	log_line	CMD ok boot del	CMD ok boot del	0	IPICO-165 fix: conditional format, one branch (level by the rules of loglevel.c on master)
+firmware/console.c	142	log_line	CMD error: there is no such line	CMD error: there is no such line	0	IPICO-165 fix: conditional format, one branch (level by the rules of loglevel.c on master)
+firmware/console.c	145	log_line	CMD ok boot clear (in RAM)	CMD ok boot clear (in RAM)	0	
+firmware/console.c	147	log_line	CMD ok boot save: %d lines in flash	CMD ok boot save: 0 lines in flash	0	IPICO-165 fix: conditional format, one branch (level by the rules of loglevel.c on master)
+firmware/console.c	147	log_line	CMD error: boot save	CMD error: boot save	0	IPICO-165 fix: conditional format, one branch (level by the rules of loglevel.c on master)
+firmware/console.c	149	log_line	CMD ok boot load: %d lines	CMD ok boot load: 0 lines	0	IPICO-165 fix: conditional format, one branch (level by the rules of loglevel.c on master)
+firmware/console.c	149	log_line	CMD error: no script in flash (%d)	CMD error: no script in flash (0)	0	IPICO-165 fix: conditional format, one branch (level by the rules of loglevel.c on master)
+firmware/console.c	153	log_line	CMD ok script in flash erased	CMD ok script in flash erased	0	
+firmware/console.c	157	log_line	CMD error: boot add|list|del|clear|save|load|erase|run	CMD error: boot add|list|del|clear|save|load|erase|run	0	
+firmware/console.c	167	log_line	CMD error: %s <hex>	CMD error: x <hex>	0	
+firmware/console.c	188	log_line	CMD ok %s=%04lX (after reconnect)	CMD ok x=0 (after reconnect)	0	
+firmware/console.c	195	log_line	CMD ok serial="%s" (after reconnect)	CMD ok serial="x" (after reconnect)	0	
+firmware/console.c	202	log_line	CMD ok str[%d]="%s" (after reconnect)	CMD ok str[0]="x" (after reconnect)	0	
+firmware/console.c	203	log_line	CMD error: str <n> <text> (ipod 1..5, pl2303 1..3)	CMD error: str <n> <text> (ipod 1..5, pl2303 1..3)	0	
+firmware/console.c	213	log_line	META "%s" / "%s" / "%s" len=%lu pos=%lu state=%u track=%lu/%lu notify=%d ext=%d	META "x" / "x" / "x" len=0 pos=0 state=0 track=0/0 notify=0 ext=0	0	
+firmware/console.c	235	log_line	CMD error: meta title|artist|album|genre <text> | len|pos <ms> | state play|pause|stop | track <n> [total]	CMD error: meta title|artist|album|genre <text> | len|pos <ms> | state play|pause|stop | track <n> [total]	0	
+firmware/console.c	238	log_line	CMD ok meta %s	CMD ok meta x	0	
+firmware/console.c	250	log_line	CMD> %s	CMD> x	0	
+firmware/console.c	269	log_line	CMD ok mode=%s (after reconnect)	CMD ok mode=x (after reconnect)	0	
+firmware/console.c	275	log_line	CMD ok log level=%u (0 car, 1 field, 2 bench)	CMD ok log level=0 (0 car, 1 field, 2 bench)	0	
+firmware/console.c	276	log_line	LOGLEVEL %u (%s)	LOGLEVEL 0 (x)	0	
+firmware/console.c	279	log_line	CMD ok quiet=%d	CMD ok quiet=0	0	
+firmware/console.c	282	log_line	CMD ok respond=%d	CMD ok respond=0	0	
+firmware/console.c	285	log_line	CMD ok poke=%d	CMD ok poke=0	0	
+firmware/console.c	290	log_line	CMD error: send <hex: lingo cmd [data]>	CMD error: send <hex: lingo cmd [data]>	0	
+firmware/console.c	293	log_line	CMD error: %s <hex>	CMD error: x <hex>	0	
+firmware/console.c	297	log_line	CMD ok seekreply=%s	CMD ok seekreply=x	0	IPICO-190 seekreply: new console site; level by the rules
+firmware/console.c	298	log_line	CMD error: seekreply pos|stop|both	CMD error: seekreply pos|stop|both	0	IPICO-190 seekreply: new console site; level by the rules
+firmware/console.c	303	log_line	CMD error: radio <hex> (at least 2 bytes: lingo, command)	CMD error: radio <hex> (at least 2 bytes: lingo, command)	0	IPICO-190 review: new or changed site; level by the rules, to review
+firmware/console.c	308	log_line	TRACE radio in: %s	TRACE radio in: x	2	IPICO-190 review: new or changed site; level by the rules, to review
+firmware/console.c	311	log_line	CMD ok radio: %s	CMD ok radio: x	0	IPICO-190 review: new or changed site; level by the rules, to review
+firmware/console.c	315	log_line	CMD ok combo: the first %s interface (after reconnect)	CMD ok combo: the first x interface (after reconnect)	0	
+firmware/console.c	319	log_line	CMD ok mini=%d (built-in iPod emulation for MINI)	CMD ok mini=0 (built-in iPod emulation for MINI)	0	
+firmware/console.c	325	log_line	CMD ok bt autoplay=%d	CMD ok bt autoplay=0	0	
+firmware/console.c	327	log_line	CMD ok bt cmd	CMD ok bt cmd	0	IPICO-165 fix: conditional format, one branch (level by the rules of loglevel.c on master)
+firmware/console.c	327	log_line	CMD error: AMS is not ready	CMD error: AMS is not ready	0	IPICO-165 fix: conditional format, one branch (level by the rules of loglevel.c on master)
+firmware/console.c	332	log_line	CMD ok aac=%d (acts on new connection; codec now: %s)	CMD ok aac=0 (acts on new connection; codec now: x)	0	
+firmware/console.c	336	log_line	CMD error aacbr: %s value is greater than 8388607 (23 bit field), command not executed	CMD error aacbr: x value is greater than 8388607 (23 bit field), command not executed	0	
+firmware/console.c	340	log_line	CMD ok aacbr=%s (in SetConfiguration; sound reconnects)	CMD ok aacbr=x (in SetConfiguration; sound reconnects)	0	
+firmware/console.c	343	log_line	CMD ok aacvbr=%s (VBR flag in SetConfiguration; sound reconnects)	CMD ok aacvbr=x (VBR flag in SetConfiguration; sound reconnects)	0	
+firmware/console.c	347	log_line	CMD error aacobj: allowed 1 (MPEG-2 LC), 2 (MPEG-4 LC) or auto, command not executed	CMD error aacobj: allowed 1 (MPEG-2 LC), 2 (MPEG-4 LC) or auto, command not executed	0	
+firmware/console.c	351	log_line	CMD ok aacobj=%s (AAC object type; sound reconnects)	CMD ok aacobj=x (AAC object type; sound reconnects)	0	
+firmware/console.c	354	log_line	CMD error aacfs: 44100, 48000, or auto is permissible, the command is not executed	CMD error aacfs: 44100, 48000, or auto is permissible, the command is not executed	0	
+firmware/console.c	358	log_line	CMD ok aacfs=%s (AAC frequency; sound reconnects)	CMD ok aacfs=x (AAC frequency; sound reconnects)	0	
+firmware/console.c	361	log_line	CMD ok trace=%d	CMD ok trace=0	0	
+firmware/console.c	373	log_line	CMD ok mark=0x%lX (last label AAC); last reset by watchdog timer: label 0x%lX, resets since power-on: %lu	CMD ok mark=0x0 (last label AAC); last reset by watchdog timer: label 0x0, resets since power-on: 0	0	
+firmware/console.c	377	log_line	CMD ok codec=%s	CMD ok codec=x	0	
+firmware/console.c	384	log_line	CMD error: pat <hex word> | pat off	CMD error: pat <hex word> | pat off	0	
+firmware/console.c	401	log_line	CMD ok vol auto=%s	CMD ok vol auto=x	0	
+firmware/console.c	403	log_line	CMD error vol auto: use vol auto on|off	CMD error vol auto: use vol auto on|off	0	
+firmware/console.c	406	log_line	CMD error vol auto: not in this build (PROBE_MAKEUP_GAIN=0), volume unchanged	CMD error vol auto: not in this build (PROBE_MAKEUP_GAIN=0), volume unchanged	0	
+firmware/console.c	410	log_line	CMD error vol: use vol 0..100	CMD error vol: use vol 0..100	0	
+firmware/console.c	413	log_line	CMD ok vol=%lu%%	CMD ok vol=0%	0	
+firmware/console.c	427	log_line	CMD ok profile=%s (after reconnect)	CMD ok profile=x (after reconnect)	0	
+firmware/console.c	430	log_line	CMD ok onlyipod=%d (after reconnect)	CMD ok onlyipod=0 (after reconnect)	0	
+firmware/console.c	433	log_line	CMD ok hid=%s (after reconnect)	CMD ok hid=x (after reconnect)	0	
+firmware/console.c	439	log_line	CMD ok delay=%lu ms (pl2303 mode)	CMD ok delay=0 ms (pl2303 mode)	0	
+firmware/console.c	444	log_line	CMD ok vreg clear	CMD ok vreg clear	0	
+firmware/console.c	446	log_line	CMD ok vreg %04lX -> %02lX	CMD ok vreg 0 -> 0	0	IPICO-165 fix: conditional format, one branch (level by the rules of loglevel.c on master)
+firmware/console.c	446	log_line	CMD error: vreg - the table is full	CMD error: vreg - the table is full	0	IPICO-165 fix: conditional format, one branch (level by the rules of loglevel.c on master)
+firmware/console.c	449	log_line	CMD error: vreg <wValue hex> <byte hex> | vreg clear	CMD error: vreg <wValue hex> <byte hex> | vreg clear	0	
+firmware/console.c	452	log_line	CMD error: unknown command or parameter, see help	CMD error: unknown command or parameter, see help	0	
+firmware/console.c	457	log_line	BOOT executes %d strings	BOOT executes 0 strings	1	IPICO-187: level set by the rule of loglevel.c (was default-deny level 2)
+firmware/console.c	462	log_line	BOOT in flash %d strings	BOOT in flash 0 strings	1	IPICO-187: level set by the rule of loglevel.c (was default-deny level 2)
+firmware/console.c	463	log_line	BOOT: no script in flash	BOOT: no script in flash	1	IPICO-187: level set by the rule of loglevel.c (was default-deny level 2)
 firmware/iap.c	178	ctx->log	iap> serial: frame of %u bytes is longer than the limit of %u, not sent	iap> serial: frame of 0 bytes is longer than the limit of 0, not sent	1	
 firmware/iap.c	233	ctx->log	iap> 00:%02X %s trx=%s%ld len=%u	iap> 00:0 x trx=x0 len=0	1	
 firmware/iap.c	300	ctx->log	iap< 00:%02X %s trx=%s%ld len=%u	iap< 00:0 x trx=x0 len=0	1	

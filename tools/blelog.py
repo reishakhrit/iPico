@@ -5,7 +5,7 @@ Run (from the project root):
     tools/.venv/bin/python tools/blelog.py            # find “MINI iPod”, show the log, write to logs/
     tools/.venv/bin/python tools/blelog.py status # words after options – commands sent immediately after connection
     tools/.venv/bin/python tools/blelog.py --name pico-debug # other Bluetooth name (old debugging build)
-    tools/.venv/bin/python tools/blelog.py --once 8 bootsel # one-off: connect, send commands, read the log for 8 s, exit
+    tools/.venv/bin/python tools/blelog.py --once 8 status # one-off: connect, send commands, read the log for 8 s, exit
 
 What is typed on the keyboard (Enter) goes to Pico as a console command (help, status, bt, ...).
 Ctrl+C — exit. When the connection breaks, the script reconnects itself.
