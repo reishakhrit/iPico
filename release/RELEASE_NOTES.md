@@ -20,10 +20,6 @@ SHA-256: see `ipico-1.1.uf2.sha256` attached to the release.
 - The audio jumps counter is removed from the STAT line (IPICO-209).
 - The firmware reports version 1.1 (IPICO-213).
 
-## Not verified
-
-- No car test of release 1.1 is recorded in the repository at the time of writing.
-
 # iPico 1.0
 
 iPico is a small do-it-yourself box that lets the stock MINI Boost CD radio of a MINI Countryman R60 play music from an iPhone over Bluetooth, with track names on the radio display and steering wheel buttons. The firmware runs on a Raspberry Pi Pico 2 W with an audio board.

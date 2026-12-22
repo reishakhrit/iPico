@@ -1,6 +1,6 @@
 # Project history
 
-This is the full timeline of the project, from the first probe firmware to release 1.0. The stage dates come from the project notes; the version dates are the dates of the commits.
+This is the full timeline of the project, from the first probe firmware to the latest release. The stage dates come from the project notes; the version dates are the dates of the commits.
 
 | Date | Stage or version | What was done |
 | --- | --- | --- |
