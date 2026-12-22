@@ -97,8 +97,8 @@ The rules are in `crash_rule.c` (host: `test_crash_rule`). The host tests do not
 
 | # | Scenario | Expected | Who should check |
 |---|----------|----------|------------------|
-| 1 | Power cycle the box; `rec test hang` before 20 s of uptime; after the reboot `crashlog` | at the boot `REC fault log: flash record saved`; `CRASHLOG recordings in flash: 1`; the report has the line `REC LR samples (old → new): …` right after `REC PC samples (old → new): …`, both with 8 hexadecimal values | bench: quote the report lines |
-| 2 | After case 1, `rec test hang` again before 20 s of uptime | at the boot `REC failure log: the same failure is already recorded, we do not write again`; `crashlog` still shows 1 record | bench: quote both lines |
+| 1 | Power cycle the box; give `rec test hang` before 15 s of uptime (the watchdog resets about 3 s later and the uptime keeps counting); after the reboot `crashlog` | the uptime at failure in the report is below 20000 ms; at the boot `REC fault log: flash record saved`; `CRASHLOG recordings in flash: 1`; the report has the line `REC LR samples (old → new): …` right after `REC PC samples (old → new): …`, both with 8 hexadecimal values | bench: quote the report lines |
+| 2 | After case 1, give `rec test hang` again before 15 s of uptime | the uptime at failure in the report of the previous launch is below 20000 ms; at the boot `REC failure log: the same failure is already recorded, we do not write again`; `crashlog` still shows 1 record | bench: quote both lines |
 | 3 | After case 2, `rec test fault` before 20 s of uptime | a hardware failure is not taken for the hang: `REC fault log: flash record saved`; `crashlog` shows 2 records | bench: quote both lines |
 | 4 | `rec test hang` after more than 20 s of uptime | always written: `REC fault log: flash record saved` | bench: quote the line and the uptime of the report |
 | 5 | Third early record without a hardware fault after two such records | `REC failure log: two early records without a hardware failure are already recorded, we do not write again` | host only (`test_crash_rule`): no console command makes two hangs at different places |
