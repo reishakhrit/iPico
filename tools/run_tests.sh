@@ -31,6 +31,7 @@ TESTS=(
   "test_log|log.c loglevel.c logline.c|-I $P/tests/stubs"
   "test_acl_size|"
   "test_radio_wait|radio_wait.c"
+  "test_crash_rule|crash_rule.c"
 )
 fail=0
 for t in $TESTS; do
