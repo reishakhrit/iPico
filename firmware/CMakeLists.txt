@@ -28,6 +28,7 @@ set(PROBE_SOURCES
     log.c
     rec.c
     crashlog.c
+    crash_rule.c
     loglevel.c
     iap.c
     rules.c

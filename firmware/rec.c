@@ -7,6 +7,7 @@
 
 #include "hardware/irq.h"
 #include "hardware/timer.h"
+#include "crash_rule.h"
 #include "crashlog.h"
 #include "hardware/watchdog.h"
 #include "log.h"
@@ -21,7 +22,6 @@
 // iAP lines), so the ring holds about 290 s of events. The flash crash record keeps only CRASH_TEXT (below) of it.
 #define REC_TEXT 16384u
 #define REC_MARKS 32u
-#define REC_PCS 16u
 
 typedef struct {
     uint32_t magic;
@@ -32,7 +32,7 @@ typedef struct {
     uint32_t pkt_size, pkt_ms;            // last frame given to the decoder
     uint8_t pkt_head[16];
     uint32_t mark_n, mark_id[REC_MARKS], mark_t[REC_MARKS];
-    uint32_t pc_n, pc[REC_PCS], lr[REC_PCS];  // sampling of the command address once per 1 ms
+    uint32_t pc_n, pc[CRASH_SAMPLES], lr[CRASH_SAMPLES];  // sampling of the command address once per 1 ms
     uint32_t fault, f_pc, f_lr, f_sp, f_psr, f_cfsr, f_hfsr, f_mmfar, f_bfar;
     uint32_t text_n;                      // total bytes written to the text
     char text[REC_TEXT];
@@ -81,7 +81,7 @@ void rec_irq_c(uint32_t *sp) {
     timer_hw->intr = 1u << (uint)alarm_num;
     timer_hw->alarm[alarm_num] = timer_hw->timerawl + 1000u;
     R.uptime_ms = (uint32_t)(time_us_64() / 1000u);
-    uint32_t i = R.pc_n % REC_PCS;
+    uint32_t i = R.pc_n % CRASH_SAMPLES;
     R.pc[i] = sp[6];
     R.lr[i] = sp[5];
     R.pc_n++;
@@ -188,13 +188,10 @@ static void print_report(const rec_t *p, const char *text, uint32_t text_size, u
             }
         }
         log_line("REC last marks (code @us to the last): %s", len ? b : "no");
-        uint32_t pc_cnt = p->pc_n < 8 ? p->pc_n : 8;
-        len = 0;
-        for (uint32_t j = 0; j < pc_cnt; j++) {
-            uint32_t idx = (p->pc_n - pc_cnt + j) % REC_PCS;
-            len += snprintf(b + len, sizeof b - (size_t)len, "%lX ", (unsigned long)p->pc[idx]);
-        }
+        uint32_t pc_cnt = crash_rule_samples(b, sizeof b, p->pc, p->pc_n);
         log_line("REC PC samples (old → new): %s", pc_cnt ? b : "no");
+        uint32_t lr_cnt = crash_rule_samples(b, sizeof b, p->lr, p->pc_n);
+        log_line("REC LR samples (old → new): %s", lr_cnt ? b : "no");
     }
     log_line("REC stream started at %lu ms (%lu ms before the failure), frames: %lu", (unsigned long)p->stream_ms,
              p->stream_ms ? (unsigned long)(p->uptime_ms - p->stream_ms) : 0ul, (unsigned long)p->pkts);
@@ -211,16 +208,34 @@ static void print_report(const rec_t *p, const char *text, uint32_t text_size, u
     log_line("REC ===== end of report =====");
 }
 
+// What identifies the failure of a record for the write rules (crash_rule.h).
+static crash_id_t crash_id(const rec_t *p) {
+    uint32_t last = (p->pc_n - 1) % CRASH_SAMPLES;
+    return (crash_id_t){.fault = p->fault, .f_pc = p->f_pc, .f_lr = p->f_lr, .uptime_ms = p->uptime_ms,
+                        .pc = p->pc_n ? p->pc[last] : 0, .lr = p->pc_n ? p->lr[last] : 0};
+}
+
 // Save a crash report to flash (called at boot, only after a failure).
 static void crash_persist(const rec_t *p) {
-    // protection against a failure loop at boot: the same failure within the first 20 s of work is not written again (flash wear)
-    const crashlog_hdr_t *last = crashlog_find(0);
-    if (last && last->len >= CRASH_HEAD && p->uptime_ms < 20000u) {
-        const rec_t *q = (const rec_t *)crashlog_payload(last);
-        if (q->fault == p->fault && q->f_pc == p->f_pc && q->f_lr == p->f_lr) {
-            log_line("REC failure log: the same failure is already recorded, we do not write again");
-            return;
-        }
+    // protection against a failure loop at boot (flash wear): the two newest records decide whether this one is written
+    uint32_t seqs[CRASHLOG_SLOTS];
+    uint32_t stored = crashlog_list(seqs);
+    crash_id_t cur = crash_id(p), old[2];
+    const crash_id_t *prior[2] = {NULL, NULL};  // newest first
+    for (uint32_t k = 0; k < 2 && k < stored; k++) {
+        const crashlog_hdr_t *h = crashlog_find(seqs[stored - 1 - k]);
+        if (!h || h->len < CRASH_HEAD) continue;
+        old[k] = crash_id((const rec_t *)crashlog_payload(h));
+        prior[k] = &old[k];
+    }
+    crash_verdict_t verdict = crash_rule_skip(&cur, prior[0], prior[1]);
+    if (verdict == CRASH_SKIP_SAME) {
+        log_line("REC failure log: the same failure is already recorded, we do not write again");
+        return;
+    }
+    if (verdict == CRASH_SKIP_EARLY) {
+        log_line("REC failure log: two early records without a hardware failure are already recorded, we do not write again");
+        return;
     }
     memcpy(crash_pay, p, CRASH_HEAD);
     uint32_t n = p->text_n < REC_TEXT ? p->text_n : REC_TEXT;
