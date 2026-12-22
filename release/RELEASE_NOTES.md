@@ -1,6 +1,6 @@
 # iPico 1.1
 
-Release 1.1 fixes findings of the code audit of 17.12.2026 and removes the BOOTSEL console command. The features are those of [release 1.0](https://github.com/reishakhrit/iPico/releases/tag/v1.0).
+Release 1.1 fixes findings of the code audit of 17.12.2026 and removes a console command. The features are those of [release 1.0](https://github.com/reishakhrit/iPico/releases/tag/v1.0).
 
 ## What is in this release
 
