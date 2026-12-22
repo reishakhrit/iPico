@@ -457,6 +457,36 @@ int main(void) {
     car(&c, exitm, sizeof(exitm));
     CHECK(!ext_player.ext_mode && !ext_player.notify, "Exit");
 
+    // IPICO-210: leaving Extended mode drops the owed final ACKs; nothing of them is sent later, also after re-entering.
+    {
+        car(&c, enter, sizeof(enter));
+        const uint8_t next[] = {0x04, 0x00, 0x29, 0x08};
+        const uint8_t select[] = {0x04, 0x00, 0x37, 0, 0, 0, 2};
+        car(&c, next, sizeof(next));
+        car(&c, select, sizeof(select));  // two final ACKs are owed now
+        car(&c, exitm, sizeof(exitm));
+        CHECK(nout == 1 && pay(0)[1] == 0x02 && pay(0)[3] == 0x06, "Exit with owed ACKs: only its own ACK (packets %d)", nout);
+        nout = 0;
+        ext_track_settled(&c);
+        ext_track_settled_last(&c);
+        CHECK(nout == 0, "after Exit nothing is owed (packets %d)", nout);
+        car(&c, enter, sizeof(enter));
+        nout = 0;
+        ext_track_settled(&c);
+        ext_track_settled_last(&c);
+        CHECK(nout == 0, "after re-entering nothing is owed (packets %d)", nout);
+        // a new command gets its own final ACK, not one left from before
+        car(&c, select, sizeof(select));
+        nout = 0;
+        ext_track_settled(&c);
+        CHECK(nout == 1 && pay(0)[2] == 0x01 && pay(0)[3] == 0x00 && pay(0)[5] == 0x37,
+              "new select: final ACK 00 for 37 (packets %d, id %02X)", nout, pay(0)[5]);
+        nout = 0;
+        ext_track_settled(&c);
+        CHECK(nout == 0, "and only one (packets %d)", nout);
+        car(&c, exitm, sizeof(exitm));
+    }
+
     if (!failures) printf("OK: all ext tests passed\n");
     return failures ? 1 : 0;
 }
