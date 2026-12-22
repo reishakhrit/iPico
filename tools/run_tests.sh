@@ -14,7 +14,7 @@ TESTS=(
   "test_rules|rules.c bootcfg.c iap.c"
   "test_ams|ams.c"
   "test_volume|ams.c"
-  "test_ext|iap.c ext.c"
+  "test_ext|iap.c ext.c car_order.c ams.c"
   "test_car_order|car_order.c ams.c"
   "test_car_order_unsent|car_order.c ams.c"
   "test_ancs|ancs.c"
