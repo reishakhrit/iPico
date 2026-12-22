@@ -292,9 +292,9 @@ void rec_test(const char *what) {
 }
 
 void rec_init(bool wd_reset) {
-    bool valid = R.magic == REC_MAGIC;
+    uint32_t magic = R.magic;  // read now: the memset below destroys it
     have_prev = false;
-    if (valid && wd_reset) {
+    if (magic == REC_MAGIC && wd_reset) {
         prev = R;
         have_prev = true;
     }
@@ -305,6 +305,6 @@ void rec_init(bool wd_reset) {
         print_report(&prev, prev.text, REC_TEXT, prev.text_n, "Previous launch (watchdog reset or failure)", 10);
         if (prev.was_on) crash_persist(&prev);
     } else if (wd_reset)
-        log_line("REC reset by watchdog timer, but recorder data is invalid (0x%08lX magic): RAM did not survive", 0ul);
+        log_line("REC reset by watchdog timer, but recorder data is invalid (0x%08lX magic): RAM did not survive", (unsigned long)magic);
     rec_enable(REC_DEFAULT != 0);
 }
