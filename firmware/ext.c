@@ -336,9 +336,11 @@ static bool handle_ext(iap_ctx_t *c, uint8_t cmd, const uint8_t *d, size_t dn) {
             // Like a real iPod: the selected track immediately becomes current and plays.
             // title and artist will be inserted by the bridge (meta), the car gets 27 01.
             uint32_t idx = dn >= 4 ? get32(d) : 0;
-            ext_player.index = idx;
-            ext_player.pos_ms = 0;
-            ext_player.state = 1;
+            if (idx < ext_player.total) {  // outside the list the player state stays; the order module answers (IPICO-206)
+                ext_player.index = idx;
+                ext_player.pos_ms = 0;
+                ext_player.state = 1;
+            }
             pending_start(c, cmd);  // “ready” — when the phone sends a new name
             ctrl("track", idx);
             return true;

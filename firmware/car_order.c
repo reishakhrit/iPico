@@ -165,6 +165,10 @@ co_out_t co_radio(car_order_t *s, co_radio_kind_t kind, uint32_t n, uint32_t pos
     if (kind == CO_RADIO_NEXT) n = step_track(s, s->RN, 1);  // the number the radio expects: RN + 1, taken at arrival
     const uint32_t t = start ? switches_recent(s, now_ms) : 0;  // T of a START, at its arrival
     const uint32_t base = arrival_base(s);
+    if (kind == CO_RADIO_SELECT && n >= s->total) {  // outside the list: nothing is planned, only the final ACK (IPICO-206)
+        o.ack_arrival = true;
+        return o;
+    }
     if (!start) {
         const int32_t diff = cyc_diff(s, base, n);
         if (diff < 0 && ams_ignore_back_select(diff, s->have27, now_ms, s->last27_ms, s->ignored)) {
