@@ -90,3 +90,15 @@ The passkey is `PROBE_BT_PASSKEY` (six digits, `012345` unless the build sets it
 | 3 | An old pairing made without the code (a build before IPICO-203) connects | `MARK BT 0x… paired without the passkey: its pairing erased, link closed` (LE) or `MARK A2DP <address> Classic key without the passkey: erased, link closed` (Classic); no log, no console, no sound for it | bench: an iPhone or a Mac still paired from the old build |
 | 4 | The Mac connects first, then the iPhone (both paired with the code) | the Mac is not taken for the phone: `MARK BT 0x… has no AMS: it is the log link, waiting for the phone`, then `MARK BT phone identified by AMS: <iPhone address>`; titles and buttons work, the sound plays, the Mac log keeps flowing | bench with the phone and the Mac: quote these two lines |
 | 5 | The box is not visible in a Classic Bluetooth search (Mac: System Settings → Bluetooth, nearby devices), and a Classic pairing attempt is refused (`MARK A2DP Classic pairing declined` or `MARK A2DP PIN request from … declined`) | no "MINI iPod" in the Classic list; the iPhone still finds it over LE (Settings → Bluetooth) | bench with the Mac and the phone |
+
+## C5. Crash log rules for early hangs (IPICO-207)
+
+The rules are in `crash_rule.c` (host: `test_crash_rule`). The host tests do not reach the reading of the flash records and the report in `rec.c`; the check is on the bench. "Early" means an uptime below 20 s. Before case 1: `crashlog clear`.
+
+| # | Scenario | Expected | Who should check |
+|---|----------|----------|------------------|
+| 1 | Power cycle the box; `rec test hang` before 20 s of uptime; after the reboot `crashlog` | at the boot `REC fault log: flash record saved`; `CRASHLOG recordings in flash: 1`; the report has the line `REC LR samples (old → new): …` right after `REC PC samples (old → new): …`, both with 8 hexadecimal values | bench: quote the report lines |
+| 2 | After case 1, `rec test hang` again before 20 s of uptime | at the boot `REC failure log: the same failure is already recorded, we do not write again`; `crashlog` still shows 1 record | bench: quote both lines |
+| 3 | After case 2, `rec test fault` before 20 s of uptime | a hardware failure is not taken for the hang: `REC fault log: flash record saved`; `crashlog` shows 2 records | bench: quote both lines |
+| 4 | `rec test hang` after more than 20 s of uptime | always written: `REC fault log: flash record saved` | bench: quote the line and the uptime of the report |
+| 5 | Third early record without a hardware fault after two such records | `REC failure log: two early records without a hardware failure are already recorded, we do not write again` | host only (`test_crash_rule`): no console command makes two hangs at different places |
