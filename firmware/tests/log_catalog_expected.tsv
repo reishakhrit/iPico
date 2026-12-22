@@ -298,25 +298,27 @@ firmware/pl2303.c	419	log_line	DESC vreg %04X -> %02X	DESC vreg 0 -> 0	0
 firmware/rec.c	157	log_line	REC ===== %s: recording was %s; uptime at failure %lu ms =====	REC ===== x: recording was x; uptime at failure 0 ms =====	0	
 firmware/rec.c	173	log_line	REC T| %s	REC T| x	0	
 firmware/rec.c	190	log_line	REC last marks (code @us to the last): %s	REC last marks (code @us to the last): x	0	
-firmware/rec.c	197	log_line	REC PC samples (old → new): %s	REC PC samples (old → new): x	0	
-firmware/rec.c	199	log_line	REC stream started at %lu ms (%lu ms before the failure), frames: %lu	REC stream started at 0 ms (0 ms before the failure), frames: 0	0	
-firmware/rec.c	201	log_line	REC last frame to decoder: %lu bytes at %lu ms; first 16 bytes: %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X	REC last frame to decoder: 0 bytes at 0 ms; first 16 bytes: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0	0	
-firmware/rec.c	206	log_line	REC Hardware failure: PC=0x%08lX LR=0x%08lX SP=0x%08lX PSR=0x%08lX CFSR=0x%08lX HFSR=0x%08lX MMFAR=0x%08lX BFAR=0x%08lX	REC Hardware failure: PC=0x0 LR=0x0 SP=0x0 PSR=0x0 CFSR=0x0 HFSR=0x0 MMFAR=0x0 BFAR=0x0	0	
-firmware/rec.c	210	log_line	REC: no hardware failure: this is a hang or a watchdog reset	REC: no hardware failure: this is a hang or a watchdog reset	0	
-firmware/rec.c	211	log_line	REC ===== end of report =====	REC ===== end of report =====	0	
-firmware/rec.c	221	log_line	REC failure log: the same failure is already recorded, we do not write again	REC failure log: the same failure is already recorded, we do not write again	0	
-firmware/rec.c	230	log_line	REC fault log: %s	REC fault log: x	0	
-firmware/rec.c	237	log_line	CMD ok crashlog: log of failures erased	CMD ok crashlog: log of failures erased	0	
-firmware/rec.c	242	log_line	CRASHLOG recordings in flash: %lu (from %u)	CRASHLOG recordings in flash: 0 (from 0)	0	IPICO-187: level set by the rule of loglevel.c (was default-deny level 2)
-firmware/rec.c	247	log_line	CRASHLOG No.%lu: uptime %lu ms, %s PC=0x%08lX	CRASHLOG No.0: uptime 0 ms, x PC=0x0	0	IPICO-187: level set by the rule of loglevel.c (was default-deny level 2)
-firmware/rec.c	253	log_line	CRASHLOG: no records	CRASHLOG: no records	0	IPICO-187: level set by the rule of loglevel.c (was default-deny level 2)
-firmware/rec.c	264	log_line	REC state: recording %s; frames in stream %lu; tags %lu; samples %lu	REC state: recording x; frames in stream 0; tags 0; samples 0	0	
-firmware/rec.c	269	log_line	REC: no data about the previous launch (power was cycled or the recorder was off)	REC: no data about the previous launch (power was cycled or the recorder was off)	0	
-firmware/rec.c	274	log_line	REC Test: Recorder turned off, first "rec on"	REC Test: Recorder turned off, first "rec on"	0	
-firmware/rec.c	278	log_line	REC Test: Intentional hardware failure (read at wrong 0x00015006 address), Pico will reboot	REC Test: Intentional hardware failure (read at wrong 0x00015006 address), Pico will reboot	0	
-firmware/rec.c	284	log_line	REC Test: intentional hang (endless loop), watchdog reset in ~3 s	REC Test: intentional hang (endless loop), watchdog reset in ~3 s	0	
-firmware/rec.c	290	log_line	REC Test: unknown test "%s" (fault | hang)	REC Test: unknown test "x" (fault | hang)	0	
-firmware/rec.c	308	log_line	REC reset by watchdog timer, but recorder data is invalid (0x%08lX magic): RAM did not survive	REC reset by watchdog timer, but recorder data is invalid (0x0 magic): RAM did not survive	0	
+firmware/rec.c	192	log_line	REC PC samples (old → new): %s	REC PC samples (old → new): x	0	
+firmware/rec.c	194	log_line	REC LR samples (old → new): %s	REC LR samples (old → new): x	0	
+firmware/rec.c	196	log_line	REC stream started at %lu ms (%lu ms before the failure), frames: %lu	REC stream started at 0 ms (0 ms before the failure), frames: 0	0	
+firmware/rec.c	198	log_line	REC last frame to decoder: %lu bytes at %lu ms; first 16 bytes: %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X	REC last frame to decoder: 0 bytes at 0 ms; first 16 bytes: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0	0	
+firmware/rec.c	203	log_line	REC Hardware failure: PC=0x%08lX LR=0x%08lX SP=0x%08lX PSR=0x%08lX CFSR=0x%08lX HFSR=0x%08lX MMFAR=0x%08lX BFAR=0x%08lX	REC Hardware failure: PC=0x0 LR=0x0 SP=0x0 PSR=0x0 CFSR=0x0 HFSR=0x0 MMFAR=0x0 BFAR=0x0	0	
+firmware/rec.c	207	log_line	REC: no hardware failure: this is a hang or a watchdog reset	REC: no hardware failure: this is a hang or a watchdog reset	0	
+firmware/rec.c	208	log_line	REC ===== end of report =====	REC ===== end of report =====	0	
+firmware/rec.c	233	log_line	REC failure log: the same failure is already recorded, we do not write again	REC failure log: the same failure is already recorded, we do not write again	0	
+firmware/rec.c	237	log_line	REC failure log: two early records without a hardware failure are already recorded, we do not write again	REC failure log: two early records without a hardware failure are already recorded, we do not write again	0	
+firmware/rec.c	245	log_line	REC fault log: %s	REC fault log: x	0	
+firmware/rec.c	252	log_line	CMD ok crashlog: log of failures erased	CMD ok crashlog: log of failures erased	0	
+firmware/rec.c	257	log_line	CRASHLOG recordings in flash: %lu (from %u)	CRASHLOG recordings in flash: 0 (from 0)	0	IPICO-187: level set by the rule of loglevel.c (was default-deny level 2)
+firmware/rec.c	262	log_line	CRASHLOG No.%lu: uptime %lu ms, %s PC=0x%08lX	CRASHLOG No.0: uptime 0 ms, x PC=0x0	0	IPICO-187: level set by the rule of loglevel.c (was default-deny level 2)
+firmware/rec.c	268	log_line	CRASHLOG: no records	CRASHLOG: no records	0	IPICO-187: level set by the rule of loglevel.c (was default-deny level 2)
+firmware/rec.c	279	log_line	REC state: recording %s; frames in stream %lu; tags %lu; samples %lu	REC state: recording x; frames in stream 0; tags 0; samples 0	0	
+firmware/rec.c	284	log_line	REC: no data about the previous launch (power was cycled or the recorder was off)	REC: no data about the previous launch (power was cycled or the recorder was off)	0	
+firmware/rec.c	289	log_line	REC Test: Recorder turned off, first "rec on"	REC Test: Recorder turned off, first "rec on"	0	
+firmware/rec.c	293	log_line	REC Test: Intentional hardware failure (read at wrong 0x00015006 address), Pico will reboot	REC Test: Intentional hardware failure (read at wrong 0x00015006 address), Pico will reboot	0	
+firmware/rec.c	299	log_line	REC Test: intentional hang (endless loop), watchdog reset in ~3 s	REC Test: intentional hang (endless loop), watchdog reset in ~3 s	0	
+firmware/rec.c	305	log_line	REC Test: unknown test "%s" (fault | hang)	REC Test: unknown test "x" (fault | hang)	0	
+firmware/rec.c	323	log_line	REC reset by watchdog timer, but recorder data is invalid (0x%08lX magic): RAM did not survive	REC reset by watchdog timer, but recorder data is invalid (0x0 magic): RAM did not survive	0	
 firmware/usb_descriptors.c	243	log_line	DESC profile=%s only_ipod=%d VID %04X PID %04X bcdDevice %04X iSerialNumber=%u cfg2_str=%u bcdHID=%02X%02X hid=%s	DESC profile=x only_ipod=0 VID 0 PID 0 bcdDevice 0 iSerialNumber=0 cfg2_str=0 bcdHID=00 hid=x	0	
 firmware/usb_descriptors.c	246	log_line	DESC str[%u] = "%s"	DESC str[0] = "x"	0	
 firmware/usbmode.c	31	log_line	USB GET_DESCRIPTOR device (%s)	USB GET_DESCRIPTOR device (x)	2	
