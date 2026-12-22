@@ -420,6 +420,38 @@ int main(void) {
         ext_track_settled(&c);
         CHECK(nout == 0, "after both: nothing owed (packets %d)", nout);
     }
+    // IPICO-206: a select outside the list (0..total-1) leaves index, position and state; the command still goes to the
+    // order module (ctrl "track"), which answers it with the final ACK 00.
+    {
+        const uint32_t outside[] = {10, 0xFFFFFFFFu};
+        const uint8_t cmds[] = {0x37, 0x28};
+        CHECK(ext_player.total == 10, "total %lu (want 10)", (unsigned long)ext_player.total);
+        for (int i = 0; i < 2; i++) {
+            for (int j = 0; j < 2; j++) {
+                const uint32_t n = outside[j];
+                const uint8_t sel_out[] = {0x04, 0x00, cmds[i], (uint8_t)(n >> 24), (uint8_t)(n >> 16), (uint8_t)(n >> 8), (uint8_t)n};
+                ext_player.index = 4;
+                ext_player.pos_ms = 1234;
+                ext_player.state = 2;
+                last_ctrl[0] = 0;
+                car(&c, sel_out, sizeof(sel_out));
+                CHECK(ext_player.index == 4 && ext_player.pos_ms == 1234 && ext_player.state == 2,
+                      "%02X %lu outside the list: index %lu, pos %lu, state %u (want 4 1234 2)", cmds[i], (unsigned long)n,
+                      (unsigned long)ext_player.index, (unsigned long)ext_player.pos_ms, ext_player.state);
+                CHECK(nout == 1 && pay(0)[3] == 0x06 && pay(0)[4] == cmds[i] && !strcmp(last_ctrl, "track") && last_arg == n,
+                      "%02X %lu: ACK 06 and ctrl track (packets %d, ctrl %s %lu)", cmds[i], (unsigned long)n, nout,
+                      last_ctrl, (unsigned long)last_arg);
+                nout = 0;
+                ext_track_settled_last(&c);
+                CHECK(nout == 1 && pay(0)[3] == 0x00 && pay(0)[5] == cmds[i], "%02X: its final ACK 00 (packets %d)", cmds[i], nout);
+            }
+        }
+        const uint8_t sel_last[] = {0x04, 0x00, 0x37, 0, 0, 0, 9};  // the last number of the list is accepted
+        car(&c, sel_last, sizeof(sel_last));
+        CHECK(ext_player.index == 9 && ext_player.pos_ms == 0 && ext_player.state == 1, "select 9: index %lu, state %u",
+              (unsigned long)ext_player.index, ext_player.state);
+        ext_track_settled_last(&c);
+    }
     // exit from mode
     const uint8_t exitm[] = {0x00, 0x06};
     car(&c, exitm, sizeof(exitm));
