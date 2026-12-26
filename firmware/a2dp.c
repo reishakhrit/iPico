@@ -651,7 +651,7 @@ void a2dp_start(void) {
     log_line("MARK A2DP sink is configured with the name \"%s\", class 0x%06X", PROBE_BT_NAME, COD_AUDIO_SPEAKER);
 }
 
-// The address to call: only the phone that bt.c identified by its AMS service (IPICO-203). The first key of the
+// The address to call: only the phone that bt/bt_ams.c identified by its AMS service (IPICO-203). The first key of the
 // Classic key base was taken before: with the flags 0x02 (IPICO-202) CTKD also gives the Mac a Classic key, and the
 // box called the Mac (status 0x06, PIN or Key Missing) instead of the iPhone. Mac keys stay, they are not called.
 static bool bonded_phone(bd_addr_t out) {

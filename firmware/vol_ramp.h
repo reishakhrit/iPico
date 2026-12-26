@@ -19,7 +19,7 @@
 #define VR_ATT_RETRIES 2         // retries of a command write that the phone refused
 #define VR_NO_CHANGE_LIMIT 3     // accepted writes without a change of the value: stop (limit or hearing protection)
 
-// AMS remote command numbers (ams.h AMS_CMD_*): VolUp 5, VolDown 6 (names in bt.c ams_cmd_name).
+// AMS remote command numbers (ams.h AMS_CMD_*): VolUp 5, VolDown 6 (names in bt/bt_ams.c ams_cmd_name).
 #define VR_CMD_VOLUP 5
 #define VR_CMD_VOLDOWN 6
 

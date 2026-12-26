@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Catalog of the firmware log lines and their levels (IPICO-165). Reads only; changes nothing.
 
-Finds every log call in firmware/*.c (log_line("...") and ctx->log("...")), turns the format string into a sample
+Finds every log call in firmware/*.c and firmware/bt/*.c (log_line("...") and ctx->log("...")), turns the format string into a sample
 line (conversions replaced by sample values), and asks the host build of loglevel_of() for the level of each line.
 The level rules are read from the source of loglevel.c: a line that matches no rule is level 2 by default (default-deny).
 
@@ -187,7 +187,7 @@ def main(argv):
     rows = []
     fmt_rows = []
     site_list = []   # (file, line, call, has literal) for every call site (declarations excluded)
-    for path in sorted(glob.glob(os.path.join(PROBE, "*.c"))):
+    for path in sorted(glob.glob(os.path.join(PROBE, "*.c"))) + sorted(glob.glob(os.path.join(PROBE, "bt", "*.c"))):
         with open(path, encoding="utf-8", errors="replace") as f:
             src = f.read()
         rel = os.path.relpath(path, ROOT)

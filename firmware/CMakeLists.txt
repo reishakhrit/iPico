@@ -90,13 +90,14 @@ target_link_libraries(ffaac PRIVATE pico_stdlib)
 # Bluetooth in ipico: LE (Apple Media Service + a log over the Nordic UART service) and Classic (A2DP → I2S audio only).
 # The name over the air and in GATT is set by BT_NAME: it is "MINI iPod" everywhere, so that the iPhone does not get confused.
 function(probe_bt NAME BT_NAME)
-    target_sources(${NAME} PRIVATE bt.c a2dp.c audio_ring.c audio_out.c)
+    target_sources(${NAME} PRIVATE bt/bt.c bt/bt_link.c bt/bt_ams.c bt/bt_order.c bt/bt_vr.c bt/bt_nus.c a2dp.c audio_ring.c audio_out.c)
+    target_include_directories(${NAME} PRIVATE ${CMAKE_CURRENT_LIST_DIR}/bt)
     target_compile_definitions(${NAME} PRIVATE PROBE_BT=1 CYW43_LWIP=0 PROBE_BT_NAME="${BT_NAME}")  # polling from the main loop, without lwIP
     target_link_libraries(${NAME} PRIVATE pico_cyw43_arch_poll pico_btstack_ble pico_btstack_classic pico_btstack_sbc_decoder
         pico_btstack_cyw43 hardware_pio hardware_dma ffaac)
     pico_generate_pio_header(${NAME} ${CMAKE_CURRENT_LIST_DIR}/i2s_out.pio)
     set(GATT_DIR ${CMAKE_CURRENT_BINARY_DIR}/gatt_${NAME})
-    configure_file(${CMAKE_CURRENT_LIST_DIR}/bt_profile.gatt.in ${GATT_DIR}/bt_profile.gatt @ONLY)
+    configure_file(${CMAKE_CURRENT_LIST_DIR}/bt/bt_profile.gatt.in ${GATT_DIR}/bt_profile.gatt @ONLY)
     pico_btstack_make_gatt_header(${NAME} PRIVATE "${GATT_DIR}/bt_profile.gatt")
 endfunction()
 

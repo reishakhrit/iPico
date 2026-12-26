@@ -293,7 +293,7 @@ co_out_t co_att_ack_gen(car_order_t *s, bool ok, uint32_t gen, uint32_t pos_ms, 
     return co_att_ack(s, ok, pos_ms, now_ms);
 }
 
-// The 6 s ATT timer starts at the real write (bt.c), not at the planning.
+// The 6 s ATT timer starts at the real write (bt/), not at the planning.
 void co_written(car_order_t *s, uint32_t gen, uint32_t now_ms) {
     if (s->in_flight && gen == s->in_gen) {
         s->cmd_sent_ms = now_ms;

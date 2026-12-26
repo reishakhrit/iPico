@@ -18,7 +18,7 @@ static uint64_t now_cache_us;  // the last time from ext_tick
 // accepted the command (ext_track_settled). The title reaches the car by the track notification (27 01) when it arrives.
 // The final ACKs of the car's track commands, owed in arrival order (IPICO-191: several orders may wait at once).
 // Bound of the owed final ACKs. Owed at once: the running order and up to CO_QUEUE_MAX (4) queued ones, and a dropped
-// order is settled by bt.c at once; so at most 5 are owed in the car. A ninth (not reachable there) is not recorded.
+// order is settled by bt/ at once; so at most 5 are owed in the car. A ninth (not reachable there) is not recorded.
 #define PEND_MAX 8u
 #define PEND_SILENT 0u  // an owed entry of an ended Extended mode: it is settled without a reply (no command has this id)
 static uint8_t pend_cmds[PEND_MAX];
@@ -365,7 +365,7 @@ static bool handle_ext(iap_ctx_t *c, uint8_t cmd, const uint8_t *d, size_t dn) {
                     ctrl("next", 0);
                     break;
                 case 0x04:
-                case 0x09:  // previous: "to the start of the track" (IPICO-191); bt.c decides restart or back one track
+                case 0x09:  // previous: "to the start of the track" (IPICO-191); bt/ decides restart or back one track
                     ext_player.state = 1;
                     ctrl("restart", 0);
                     break;

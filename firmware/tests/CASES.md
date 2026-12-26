@@ -1,10 +1,10 @@
 # Test cases that cannot yet be checked by autotest
 
-## B4. Choice of “phone or Mac” with two BLE connections (bt.c)
+## B4. Choice of “phone or Mac” with two BLE connections (bt/bt_link.c)
 
 State: candidates `cands[2]`, `cand_deadline`, `log_con`, `con`, `con_is_phone`; timeout `CAND_WAIT_MS` = 1000 ms.
 IPICO-203: the phone is the link with the AMS service, not the link that encrypts first (with the passkey the Mac encrypts too, to read the log). The first link secured with the passkey becomes `con` and is checked for AMS; without AMS it goes to `log_con` and the next secured link is checked. Until AMS is found on `con`, a new link is a candidate, not the log.
-Expected log lines per `bt.c` (`log_line`).
+Expected log lines per `bt/bt_link.c` (`log_line`).
 
 | # | Scenario | Expected output | Who should check |
 |---|----------|---------------------|----------------|
@@ -18,18 +18,18 @@ Expected log lines per `bt.c` (`log_line`).
 | 8 | B4 regression (original situation): Mac and phone connected almost simultaneously at launch | `AMS connected` in the log (`MARK BT AMS connected`) in each of the 10 launches in a row | hardware (10 reboots, B4) |
 
 Notes for the host test:
-- Logic cannot be checked on the host without extracting it: `bt.c` pulls in BTstack, cyw43 and dozens of functions, while `cand_*` and `cands` are static.
+- Logic cannot be checked on the host without extracting it: `bt/bt_link.c` pulls in BTstack, cyw43 and dozens of functions, while `cand_*` and `cands` are internal to `bt/`.
 - Recommendation to the developer: make the selection of "phone or Mac" in a pure function (for example, candidate status and transitions on events: connection, encryption, subscription, disconnection, timeout) without calling BTstack; then cases 1–7 are written as a normal test in `tests/test_bt_cand.c`.
 
 ## C1. Car bugs of 2026-12-11 (IPICO-190): radio buttons and the volume run
 
-Host tests (run by `tools/run_tests.sh`) cover the pure parts. The wiring in `bt.c` and the real radio are checked on the bench or in the car.
+Host tests (run by `tools/run_tests.sh`) cover the pure parts. The wiring in `bt/` and the real radio are checked on the bench or in the car.
 
 | # | Scenario | Expected | Who should check |
 |---|----------|----------|------------------|
 | 1 | Volume run in progress; another party sends VolUp (AMS id 5) or VolDown (6) | the run stops with reason `other-command`; no further command (host: `test_vol_ramp`, `test_volume_command_during_run_stops`) | host |
 | 2 | Volume run in progress; Play (0), Pause (1) or Toggle (2) arrives from a car button or autoplay | the run continues and is done at 895 in 7 steps from 458 (host: `test_transport_command_during_run_does_not_stop`) | host |
-| 3 | `bt.c` passes the AMS command id to the ramp: `vr_feed(VR_EV_OTHER_CMD, <id>)` in the remote command path (`bt.c` lines near 203 and 645) | the id of the command the phone reports, not 0 | bench: log at level 1 with a car button during a run (`MARK VOL ramp stop reason=...` is printed only for stops) |
+| 3 | `bt/` passes the AMS command id to the ramp: `vr_feed(VR_EV_OTHER_CMD, <id>)` in the remote command path (`bt_ams.c` and `bt.c`) | the id of the command the phone reports, not 0 | bench: log at level 1 with a car button during a run (`MARK VOL ramp stop reason=...` is printed only for stops) |
 | 4 | Radio sends PlayControl 0x05, 0x06 or 0x07 (fast forward and rewind) with notifications on and playing | ACK 00 (`04 00 01 00 00 29`), then at once `27 04` (position) (host: `test_ext`, PlayControl block) | host; bench: radio shows FF/REW while the box is connected |
 | 5 | Radio sends PlayControl 0x07 with notifications off | ACK only | host |
 | 6 | Standard Previous (IPICO-191 rule, on master): the radio's Previous (PlayControl 04/09, 'to the start of the track') is decided by the phone's position, with no second press. Position 3.5 s or more: one AMS Previous, the phone restarts the track. Under 3.5 s with no phone-side switch: nothing is sent. A select of the track before (index R-1) sends one AMS Previous under 3.5 s and two from 3.5 s on (the first restarts, the second goes back). The box keeps no press window (host: `test_ams` plan_case table; `test_car_order` replays of ble-190311) | bench: radio Previous at about 1 s into a track (expect no AMS command), then radio Previous at about 5 s into a track (expect one AMS Previous, restart); quote `MARK CTRL` and `MARK BT command to phone 4` and the title before and after each press. Not run yet: no bench or car run on a9d7982 |
@@ -40,17 +40,17 @@ Host tests (run by `tools/run_tests.sh`) cover the pure parts. The wiring in `bt
 | 12 | seekreply pos (default): 05, 06, 07 with notifications on: ACK, then 27 04 only (host: `test_ext`, seekreply block) | host; bench: radio 04 00 29 05 after `seekreply pos` |
 | 13 | seekreply stop: 05 → 27 02, 06 → 27 03, 07 → the code of the last direction (host: `test_ext`) | bench: `seekreply stop`, then radio 04 00 29 05 and 06, quote the 27 lines. The case "no direction seen yet" (no stop code after 07) is not covered by the host test: the direction is static and the earlier tests set it |
 | 14 | seekreply both: 05 → 27 02 then 27 04; 06 → 27 03 then 27 04; unknown mode refused (host: `test_ext`) | bench: `seekreply both`, then radio 04 00 29 05 |
-| 15 | Open item (no test yet): the AMS PlaybackInfo handler (bt.c:235-237: ext_set_pos and ext_set_state) writes no log line, so the box's play state and the position from the phone cannot be seen in a log, nor how often the phone sends them. The 1 Hz position frames between updates come from ext_tick (ext.c). Needs: a log line on the handler (a firmware change, decided by the team) and a bench run that counts the updates | bench, after a log line exists: play, pause, seek on the phone; count the updates and quote them |
+| 15 | Open item (no test yet): the AMS PlaybackInfo handler (`apply` in `bt/bt_ams.c`: ext_set_pos and ext_set_state) writes no log line, so the box's play state and the position from the phone cannot be seen in a log, nor how often the phone sends them. The 1 Hz position frames between updates come from ext_tick (ext.c). Needs: a log line on the handler (a firmware change, decided by the team) and a bench run that counts the updates | bench, after a log line exists: play, pause, seek on the phone; count the updates and quote them |
 | 16 | Review 2, seekreply (bench after the fix): stop: 05 → ACK only; 07 → 27 02 after FF; 06 then 07 → 27 03; second 07 → ACK only. both: 05 → ACK, 27 04; 07 → 27 02, 27 04. pos: 05, 07 → ACK, 27 04 (host: `test_ext`, review-2 block) | bench: quote the frames per mode after the fix (state 1: radio play 0A) |
 | 18 | Phone pauses by itself (incoming call or own pause) and later resumes, with no radio command in between (IPICO-190; log of 12 Dec, 1073–1177 s: AMS state 0, then state 1 with no `MARK CTRL`). Pass: the track index (`27 01`) and the title stay the same; the position goes on from the phone's value and is not reset to 0 by the pause or the resume; the pause and the resume write no `MARK CTRL` and no `MARK BT command` line | bench or car: play a track to about 60 s, pause on the phone, wait 30 s, resume on the phone; quote the `STAT ams playback` lines and the `27 01` and `27 04` frames before and after. Host test: none yet (the position counter is in ext.c) |
 | 19 | Phone resumes by itself (A2DP stream started, no command from the radio), and the radio's Toggle (PlayControl 01) arrives 0.3 s later: the Toggle is dropped as an echo, no `MARK BT command to phone 2`, the phone keeps playing (IPICO-190, toggle_is_echo, window 2000 ms; host: `test_ams`, toggle_is_echo block) | host (window logic); bench or car: pause on the phone, then start the phone's playback by itself, press Toggle on the radio 0.3 s later; the phone must keep playing and the log must show `MARK CTRL toggle 1` without `MARK BT command` |
 | 20 | Power-on Toggle: music paused on the phone, no stream event within 2000 ms of the radio Toggle (about 12 s after boot): the Toggle is sent (`MARK BT command to phone 2`), the phone starts playing (`state=1`) (host: `test_ams`, toggle_is_echo with a stream event 12000 ms before: not an echo) | bench or car: reboot, paused music, radio Toggle at about 12 s; quote the `MARK BT command` line and the state change |
 | 21 | User play/pause press while playing: the radio Toggle with no stream event in the last 2000 ms is sent (`MARK BT command to phone 2`), and the phone pauses (`state=0`) (host: `test_ams`, toggle_is_echo with has_stream false) | bench or car: play on the phone, press Toggle on the radio; quote the `MARK BT command` line and the state change |
-| 22 | Ignored back select (IPICO-190 / IPICO-191): the radio selects the track before (`04:0037`) within 0.5 s after our `27 01`; the board sends no AMS command and logs `MARK EXT back select ignored: 27 01 with number N again`, then sends `27 01` with its own number (host: `test_car_order`, ignored flag and 27 01 number, delta 0 to 500 ms; the log text and level by `test_log_catalog`; the log line itself in `bt.c` `order_apply` is not run on host) | bench or car: radio selects the track before within 0.5 s of a track change (for example the second Previous of a double press); quote the `MARK EXT back select ignored` line, the `27 01` after it, and the `MARK BT command to phone` lines around it; expect no AMS command for the ignored select |
+| 22 | Ignored back select (IPICO-190 / IPICO-191): the radio selects the track before (`04:0037`) within 0.5 s after our `27 01`; the board sends no AMS command and logs `MARK EXT back select ignored: 27 01 with number N again`, then sends `27 01` with its own number (host: `test_car_order`, ignored flag and 27 01 number, delta 0 to 500 ms; the log text and level by `test_log_catalog`; the log line itself in `bt/bt_order.c` `order_apply` is not run on host) | bench or car: radio selects the track before within 0.5 s of a track change (for example the second Previous of a double press); quote the `MARK EXT back select ignored` line, the `27 01` after it, and the `MARK BT command to phone` lines around it; expect no AMS command for the ignored select |
 
 ## C2. Phone calls: ANCS and the radio's Toggle (IPICO-196)
 
-Host tests (`tests/test_ancs.c`, run by `tools/run_tests.sh`) cover the call table in `ancs.c`. The subscription, the STAT lines and the gate in `bt.c` run only on the phone.
+Host tests (`tests/test_ancs.c`, run by `tools/run_tests.sh`) cover the call table in `ancs.c`. The subscription, the STAT lines and the gate in `bt/` run only on the phone.
 
 | # | Scenario | Expected | Who should check |
 |---|----------|----------|------------------|
@@ -71,7 +71,7 @@ Host tests (`tests/test_ancs.c`, run by `tools/run_tests.sh`) cover the call tab
 
 ## C3. Forget the device (IPICO-202): all link keys
 
-Debug command `bt forget`, not part of the final scenario. The host tests do not reach `bt.c`; the check is on the bench.
+Debug command `bt forget`, not part of the final scenario. The host tests do not reach `bt/`; the check is on the bench.
 
 | # | Scenario | Expected | Who should check |
 |---|----------|----------|------------------|
@@ -81,7 +81,7 @@ Debug command `bt forget`, not part of the final scenario. The host tests do not
 
 ## C4. Pairing only with the passkey (IPICO-203)
 
-The passkey is `PROBE_BT_PASSKEY` (six digits, `012345` unless the build sets it). The host tests do not reach `bt.c` and `a2dp.c`; the check is on the bench. Before the first check: `bt forget`, then "Forget the device" on the iPhone and on the Mac.
+The passkey is `PROBE_BT_PASSKEY` (six digits, `012345` unless the build sets it). The host tests do not reach `bt/` and `a2dp.c`; the check is on the bench. Before the first check: `bt forget`, then "Forget the device" on the iPhone and on the Mac.
 
 | # | Scenario | Expected | Who should check |
 |---|----------|----------|------------------|
