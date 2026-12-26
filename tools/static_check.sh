@@ -43,7 +43,7 @@ UNIQ=()
 while IFS= read -r f; do UNIQ+=("$f"); done < <(printf '%s\n' "${FILES[@]}" | sort -u)
 FILES=("${UNIQ[@]}")
 
-INC=(-I "$P" -I "$P/tests/stubs")
+INC=(-I "$P" -I "$P/iap" -I "$P/ext" -I "$P/tests/stubs")
 FINDINGS=0
 
 echo "== static check: ${#FILES[@]} source files from ${#SUITES[@]} suites"

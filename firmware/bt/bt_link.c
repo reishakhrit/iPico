@@ -172,7 +172,7 @@ void hci_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet, uint16_
         case HCI_EVENT_ENCRYPTION_CHANGE_V2: {
             hci_con_handle_t h = hci_event_encryption_change_get_connection_handle(packet);
             if (!hci_event_encryption_change_get_encryption_enabled(packet)) break;
-            if (gap_get_connection_type(h) != GAP_CONNECTION_LE) break;  // Classic links: a2dp.c
+            if (gap_get_connection_type(h) != GAP_CONNECTION_LE) break;  // Classic links: a2dp/a2dp.c
             if (!gap_authenticated(h)) {  // IPICO-203: only a key made with the passkey lets a device in
                 reject_unauthenticated(h);
                 break;

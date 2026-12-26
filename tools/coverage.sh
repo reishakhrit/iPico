@@ -53,7 +53,7 @@ for s in "${SUITES[@]}"; do
   objs=()
   for f in "${files[@]}" "$ROOT/$P/tests/$name.c"; do
     b="$(basename "$f" .c)"
-    if ! (cd "$dir" && "$GCC" --coverage -std=c11 -Wall -Wextra -I "$ROOT/$P" $extra -c "$f" -o "$dir/$b.o" > "$dir/build.log" 2>&1); then
+    if ! (cd "$dir" && "$GCC" --coverage -std=c11 -Wall -Wextra -I "$ROOT/$P" -I "$ROOT/$P/iap" -I "$ROOT/$P/ext" $extra -c "$f" -o "$dir/$b.o" > "$dir/build.log" 2>&1); then
       echo "coverage: $name does not compile $b (see the build log in the suite directory)"; exit 1
     fi
     objs+=("$dir/$b.o")

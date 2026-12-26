@@ -1,4 +1,4 @@
-// iap.c tests on Mac: cc -Wall -Wextra -I.. ../iap.c test_iap.c -o test_iap && ./test_iap
+// Tests of iap/ on Mac: cc -Wall -Wextra -I../iap ../iap/*.c test_iap.c -o test_iap && ./test_iap
 // Checksum and packet vectors — from crc_test.go and packet_test.go of the ipod program;
 // The expected answers are counted by hand per the handler.go rules.
 #include <stdarg.h>

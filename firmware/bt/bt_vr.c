@@ -53,7 +53,7 @@ void vr_feed(vr_event_t ev, int32_t value) {
     vr_emit(&o);
 }
 
-// A2DP established for this connection (a2dp.c): the ramp starts only if the gate allows it (IPICO-130 decision).
+// A2DP established for this connection (a2dp/a2dp.c): the ramp starts only if the gate allows it (IPICO-130 decision).
 // Checked at A2DP up, at AMS ready and at each tick until the decision: whichever comes second starts the run.
 void vr_try_start(void) {
     if (!vr_a2dp_pending) return;
