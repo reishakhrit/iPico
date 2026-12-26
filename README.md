@@ -101,7 +101,7 @@ The box is shown to the iPhone as **"MINI iPod"**.
 3. The iPhone asks for a six-digit code. Type **012345**.
 4. When the pairing is done, the box plays the iPhone's sound through the car.
 
-The code is set in the firmware (`PROBE_BT_PASSKEY` in `firmware/bt.c`). A board built with another code asks for that code instead.
+The code is set in the firmware (`PROBE_BT_PASSKEY` in `firmware/bt/bt.c`). A board built with another code asks for that code instead.
 
 ## 8. Connect in the car
 

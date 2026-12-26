@@ -1,5 +1,5 @@
 // A2DP sink: sound from iPhone over Bluetooth Classic (SBC) → decoder → audio_out (I2S, Pico Audio Pack).
-// Audio only: no HFP/HSP (calls stay on the phone), AVRCP is not enabled — names and buttons go over AMS (bt.c).
+// Audio only: no HFP/HSP (calls stay on the phone), AVRCP is not enabled — names and buttons go over AMS (bt/bt_ams.c).
 #ifndef A2DP_H
 #define A2DP_H
 

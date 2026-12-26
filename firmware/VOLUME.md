@@ -11,7 +11,7 @@ The box does not set the volume of the car or of the radio. It can change the vo
 - The car's volume control is not changed.
 - The box reads the phone's volume from the iPhone; `status` shows the last value.
 
-The code is in `vol_ramp.c` and `vol_ramp.h`; the start rules are in `bt.c`.
+The code is in `vol_ramp.c` and `vol_ramp.h`; the start rules are in `bt/bt_vr.c`.
 
 ## The box's own gain (`vol`)
 

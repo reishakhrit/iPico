@@ -34,7 +34,7 @@ static void cap(const uint8_t *d, uint16_t n) {
     nout++;
 }
 static void nolog(const char *f, ...) { (void)f; }
-// The car order module joined to ext.c the way bt.c does it (bt_on_ctrl, order_apply); off unless a test turns it on.
+// The car order module joined to ext.c the way bt/ does it (bt_on_ctrl, order_apply); off unless a test turns it on.
 static car_order_t order;
 static bool joined;
 static iap_ctx_t *joined_ctx;

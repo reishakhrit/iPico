@@ -1,7 +1,7 @@
 // cc -std=c11 -Wall -Wextra -I firmware firmware/car_order.c firmware/ams.c firmware/tests/test_car_order_unsent.c
 // IPICO-197 (owner, 14.12.2026): an order that fails by the 6 s timeout BEFORE its command is written must not leave that
-// command in bt.c pending_cmd. The seam is co_out_t.unsent_gen: the generation of the in-flight command that timed out
-// before its write (0 = none). bt.c clears its pending command only when that generation is the one it holds.
+// command in bt/bt_order.c pending_cmd. The seam is co_out_t.unsent_gen: the generation of the in-flight command that timed out
+// before its write (0 = none). bt/bt_order.c clears its pending command only when that generation is the one it holds.
 // A command already written is not affected. Other orders are not affected (their generations differ).
 #include <stdio.h>
 #include <string.h>
@@ -31,7 +31,7 @@ int main(void) {
     co_out_t o;
 
     // 1. Never written: the command is planned at 1000 ms, nothing is written. At 6999 ms nothing; at 7000 ms the order
-    //    fails and the unsent command's generation is reported, so bt.c removes it from pending_cmd.
+    //    fails and the unsent command's generation is reported, so bt/bt_order.c removes it from pending_cmd.
     setup4(&s);
     o = co_radio(&s, CO_RADIO_SELECT, 3, 1000, 1000);
     CHECK(o.send == CO_CMD_PREV, "unsent: select 3 sends one Previous, got %d", (int)o.send);

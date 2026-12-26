@@ -1,5 +1,5 @@
 // Radio Toggle, Play and Pause that wait for the car order module (IPICO-191 / IPICO-38): pure, no hardware, no BTstack.
-// bt.c keeps the commands in a radio_wait_t and does the sending and the log lines; this module decides what happens.
+// bt/bt_order.c keeps the commands in a radio_wait_t and does the sending and the log lines; this module decides what happens.
 // Rule: a radio command is sent now only when no order runs, no command waits in the order module and nothing waits here.
 // Otherwise it waits here in arrival order; when the wait is full (RADIO_WAIT_MAX) the new command is dropped.
 // A waiting command is sent (flushed) when the order module is idle and the link has no command pending.

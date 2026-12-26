@@ -1,7 +1,7 @@
 // ANCS notifications and the phone call table (IPICO-196): pure, no hardware, no BTstack.
-// bt.c subscribes to ANCS Notification Source on the phone's connection and passes every 8-byte value to ancs_parse().
+// bt/bt_ams.c subscribes to ANCS Notification Source on the phone's connection and passes every 8-byte value to ancs_parse().
 // Calls: a call notification (Incoming Call, Active Call) is kept in the table while it is on the phone; while the table
-// is not empty, the radio's Toggle and other commands are not written to the phone (bt.c).
+// is not empty, the radio's Toggle and other commands are not written to the phone (bt/).
 #ifndef ANCS_H
 #define ANCS_H
 

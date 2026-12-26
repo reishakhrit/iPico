@@ -30,7 +30,7 @@ The build reads two paths from `env.sh`: `PICO_SDK_PATH` and `PICO_TOOLCHAIN_PAT
 The firmware is one program in `firmware/`. These are the main parts:
 
 - **USB and the radio:** `usbmode.c`, `ipod_usb.c`, `pl2303.c`, `iap.c`, `rules.c`, `console.c`.
-- **Bluetooth:** `bt.c` (the Bluetooth glue), `a2dp.c` (the sound), `ams.c` (the track names and remote commands), `ext.c` (the track information for the radio).
+- **Bluetooth:** `bt/` (the Bluetooth glue: `bt.c` is the core, `bt_link.c` the link with the phone and the Mac, `bt_ams.c` the Apple Media Service, `bt_order.c` the track order from the radio, `bt_vr.c` the phone volume adjustment, `bt_nus.c` the console and the log over Bluetooth LE), `a2dp.c` (the sound), `ams.c` (the track names and remote commands), `ext.c` (the track information for the radio).
 - **Sound:** `audio_out.c`, `audio_ring.c`, `i2s_out.pio` (the digital output), `aac/aac_dec.c`, `aac/aac_latm.c` (the AAC decoder, with the FFmpeg code in `aac/ffmpeg/`).
 - **Volume:** `vol_ramp.c` (the phone volume adjustment). See [VOLUME.md](VOLUME.md).
 - **Log and failures:** `log.c`, `loglevel.c`, `rec.c`, `crashlog.c`. See [LOGGING.md](LOGGING.md).

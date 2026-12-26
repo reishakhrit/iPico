@@ -82,7 +82,7 @@ def count_call_sites():
     import glob
     import re
     n = 0
-    for path in glob.glob(os.path.join(PROBE, "*.c")):
+    for path in glob.glob(os.path.join(PROBE, "*.c")) + glob.glob(os.path.join(PROBE, "bt", "*.c")):
         with open(path, encoding="utf-8", errors="replace") as f:
             src = f.read()
         for m in re.finditer(r'(?<![A-Za-z_])log_line\s*\(|ctx->log\s*\(', src):

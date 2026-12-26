@@ -18,7 +18,7 @@ static int failures;
         }                                          \
     } while (0)
 
-// AMS remote command codes used by bt.c (ams.h): Play 0, Pause 1, Toggle 2.
+// AMS remote command codes used by bt/bt_order.c (ams.h): Play 0, Pause 1, Toggle 2.
 #define CMD_PLAY 0
 #define CMD_PAUSE 1
 #define CMD_TOGGLE 2
