@@ -1,5 +1,5 @@
-// Tests ext.c (iPod emulation for MINI) on top of iap.c, serial transport:
-// cc -std=c11 -Wall -Wextra -I firmware firmware/iap.c firmware/ext.c firmware/car_order.c firmware/ams.c
+// Tests of ext/ (iPod emulation for MINI) on top of iap/, serial transport:
+// cc -std=c11 -Wall -Wextra -I firmware -I firmware/iap firmware/iap/*.c -I firmware/ext firmware/ext/*.c firmware/car_order.c firmware/ams.c
 //    firmware/tests/test_ext.c -o /tmp/test_ext && /tmp/test_ext
 #include <stdarg.h>
 #include <stdio.h>
@@ -24,7 +24,7 @@ static uint16_t outn[64];
 static int nout;
 static char last_ctrl[16];
 static uint32_t last_arg;
-static uint32_t last_held;  // Deferred request mask (action "held" from ext.c release_held)
+static uint32_t last_held;  // Deferred request mask (action "held" from ext/ release_held)
 
 static void cap(const uint8_t *d, uint16_t n) {
     if (nout < 64) {
@@ -34,7 +34,7 @@ static void cap(const uint8_t *d, uint16_t n) {
     nout++;
 }
 static void nolog(const char *f, ...) { (void)f; }
-// The car order module joined to ext.c the way bt/ does it (bt_on_ctrl, order_apply); off unless a test turns it on.
+// The car order module joined to ext/ the way bt/ does it (bt_on_ctrl, order_apply); off unless a test turns it on.
 static car_order_t order;
 static bool joined;
 static iap_ctx_t *joined_ctx;

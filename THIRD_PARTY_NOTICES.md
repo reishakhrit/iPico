@@ -20,7 +20,7 @@ The firmware image also contains, or is built with, the third-party components l
 | md5 | Part of BTstack (`pico_btstack_base`) | Not vendored; `lib/btstack/3rd-party/md5` in the Pico SDK | Public domain with BSD-style conditions (as stated in its header) |
 | Rijndael | Part of BTstack (`pico_btstack_base`) | Not vendored; `lib/btstack/3rd-party/rijndael` in the Pico SDK | Public domain (as stated in its header) |
 | SEGGER RTT printf | Part of BTstack (`pico_btstack_base`); present in the firmware image (linker map) | Not vendored; `lib/btstack/3rd-party/segger-rtt` in the Pico SDK | SEGGER license (text below) |
-| ipod-gadget, ipod (Andrew Onyshchuk), espod (Martin ROGER) | Values and behaviour carried over into the iAP and USB code (no copied code lines of substance found; see the section below) | Referenced in comments of `firmware/iap.h`, `iap.c`, `ipod_usb.c`, `usb_descriptors.c`, `ext.h` | MIT |
+| ipod-gadget, ipod (Andrew Onyshchuk), espod (Martin ROGER) | Values and behaviour carried over into the iAP and USB code (no copied code lines of substance found; see the section below) | Referenced in comments of `firmware/iap/iap.h`, `iap/iap.c`, `ipod_usb.c`, `usb_descriptors.c`, `ext/ext.h` | MIT |
 
 ## Raspberry Pi hardware terms (BTstack and CYW43)
 
@@ -276,12 +276,12 @@ The LGPL 2.1 allows relinking with a modified version of the library: the firmwa
 
 ## Upstream projects whose values and behaviour are carried over (MIT)
 
-The firmware carries over values and behaviour from the three MIT-licensed projects below. The references in the source files name them. A comparison of `iap.c` and `ipod_usb.c` with the public upstream sources by the developer (2026-12-06) found no copied code lines of substance. Copied values: the device name, the version and the serial value in `iap.c`; the 208-byte high-speed HID report descriptor in `usb_descriptors.c` is byte-identical to the one in the upstream gadget. Whether the iAP logic is a re-implementation or a close translation was not judged.
+The firmware carries over values and behaviour from the three MIT-licensed projects below. The references in the source files name them. A comparison of `iap.c` (now `firmware/iap/`) and `ipod_usb.c` with the public upstream sources by the developer (2026-12-06) found no copied code lines of substance. Copied values: the device name, the version and the serial value in `iap/iap_general.c`; the 208-byte high-speed HID report descriptor in `usb_descriptors.c` is byte-identical to the one in the upstream gadget. Whether the iAP logic is a re-implementation or a close translation was not judged.
 
 ### oandrew/ipod-gadget
 
 - Copyright (c) 2017 Andrew Onyshchuk
-- Where used: `firmware/iap.h` (lines 2-3), `firmware/iap.c` (line 3), `firmware/ipod_usb.c` (lines 3-4), `firmware/usb_descriptors.c` (lines 2-4). Values (USB identifiers, HID report descriptor) and the GET_REPORT and vendor-request behaviour.
+- Where used: `firmware/iap/iap.h` (lines 2-3), `firmware/iap/iap.c` (line 3), `firmware/ipod_usb.c` (lines 3-4), `firmware/usb_descriptors.c` (lines 2-4). Values (USB identifiers, HID report descriptor) and the GET_REPORT and vendor-request behaviour.
 - Full text (from the upstream `LICENSE`):
 
 ```text
@@ -311,7 +311,7 @@ SOFTWARE.
 ### oandrew/ipod
 
 - Copyright (c) 2021 Andrew Onyshchuk
-- Where used: named in `docs/iap-interface.md` (lines 1-8, as the source of the iAP packet format and command numbers) and in `firmware/iap.h` (line 3) and `firmware/iap.c` (line 3) as the iAP reference.
+- Where used: named in `docs/iap-interface.md` (lines 1-8, as the source of the iAP packet format and command numbers) and in `firmware/iap/iap.h` (line 3) and `firmware/iap/iap.c` (line 3) as the iAP reference.
 - Full text (from the upstream `LICENSE`):
 
 ```text
@@ -341,7 +341,7 @@ SOFTWARE.
 ### martinroger/espod
 
 - Copyright (c) 2025 Martin ROGER
-- Where used: `firmware/ext.h` (line 3) names it for the response formats; `firmware/ext.c` (lines 11 and 27) refer to its behaviour.
+- Where used: `firmware/ext/ext.h` (line 3) names it for the response formats; `firmware/ext/ext.c` (the comment at `acc_types`) refers to its behaviour.
 - Full text (from the upstream `LICENSE`):
 
 ```text

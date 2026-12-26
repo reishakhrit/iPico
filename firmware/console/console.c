@@ -1,38 +1,27 @@
-#include "console.h"
-#include "version.h"
-#include "ext.h"
-#if PROBE_BT
+#include "console_internal.h"
+
+#include <ctype.h>
+#include <stdlib.h>
+#include <string.h>
+
 #include "a2dp.h"
-#include "loglevel.h"
-#include "rec.h"
-#include "hardware/watchdog.h"
 #include "aac_dec.h"
 #include "audio_out.h"
 #include "bt.h"
-#endif
-
-#include <ctype.h>
-#include <stdbool.h>
-#include <stdint.h>
-#include <stdlib.h>
-#include <string.h>
-#include <unistd.h>  // sbrk: the heap break for the status line
-
-#include "bootcfg.h"
+#include "ext.h"
+#include "hardware/watchdog.h"
 #include "ipod_usb.h"
 #include "log.h"
-#include "pico/time.h"
+#include "loglevel.h"
 #include "pl2303.h"
-#include "rules.h"
+#include "rec.h"
 #include "usb_descriptors.h"
 #include "usbmode.h"
 
 #define CON_LINE_MAX 200
-#define DEFAULT_SERIAL "0123456789abcdef0123456789abcdef01234567"  // 40 characters, like the UDID of iPhone
 
 static char line[CON_LINE_MAX + 1];
 static int line_len;
-static bootcfg_t boot;  // RAM startup script (boot save — to flash)
 
 // "55 02 00" or "550200" → bytes. Returns the number of bytes, or -1 on error.
 static int parse_hex(const char *s, uint8_t *out, int max) {
@@ -62,180 +51,10 @@ static bool parse_onoff(const char *a, bool *v) {
 }
 
 // Hexadecimal number 0..max; false — error.
-static bool parse_hexnum(const char *a, unsigned long max, unsigned long *v) {
+bool parse_hexnum(const char *a, unsigned long max, unsigned long *v) {
     char *end;
     *v = strtoul(a, &end, 16);
     return end != a && *v <= max;
-}
-
-// The makeup switch is listed only when it is compiled in (PROBE_MAKEUP_GAIN, audio_out.h).
-#if PROBE_MAKEUP_GAIN
-#define HELP_MAKEUP " | vol auto on|off (makeup gain for a quiet phone, default off)"
-#else
-#define HELP_MAKEUP ""
-#endif
-
-static void help(void) {
-    log_line("HELP general: status | mode ipod|pl2303|combo | reconnect [ms] | quiet on|off | respond on|off");
-    log_line("HELP Bluetooth Log: tools/blelog.py on Mac connects to MINI iPod (Nordic UART service); lines typed there are the same commands");
-    log_line("HELP sound: aactest (diagnosis of decoder AAC) | codec (SBC/AAC now) | aac on|off (offer AAC; for comparison with SBC) | audio (state) | pins (I2S pin check) | pat <hex>|off (ring = constant word)");
-    log_line("HELP sound (cont.): tone <Hz>|0 (test: sine into I2S without Bluetooth) | vol <0..100>" HELP_MAKEUP " | amp 0|1|z (GP22 of the Audio Pack board by hand; z — release)");
-    log_line("HELP log: log level 0|1|2 (0 car, default; 1 extended info; 2 debug: STAT, alive, USB dumps)");
-    log_line("HELP diagnostics: rec [on|off|test fault|hang] (recorder) | crashlog [N|clear] (flash log of failures) | adjfreeze off|<ppm> (freeze frequency adjustment, for ADJ-0)");
-    log_line("HELP bt: bt [status] | bt forget | bt autoplay on|off | bt cmd <0 play,1 pause,2 toggle,3 next,4 prev>;  iAP: mini on|off | meta [field value] | poke on|off | id | send <hex lingo cmd …> | raw <hex bytes as is>");
-    log_line("HELP rules: rule <prefix> => <packet> [| <packet>…] [delay <ms>] [once] [+std] | rule list|del <n>|clear");
-    log_line("HELP descriptors: vid|pid|bcd|bcdusb <hex> | serial on|off|<text> | str <n> <text>");
-    log_line("HELP combo: combo first pl|ipod; ipod: profile gadget|nano | onlyipod on|off | hid fs|hs | rep <hex HID report>");
-    log_line("HELP pl2303: vid|bcdusb <hex> | lines <hex DCD01 DSR02 RI08 CTS80> | delay <ms> | vreg <wValue> <byte>|clear");
-    log_line("HELP startup: boot add <command> | boot list | boot del <n> | boot clear | boot save | boot load | boot erase | boot run");
-    log_line("HELP changes descriptors and mode - after reconnect");
-}
-
-// Linker symbol: the end of the heap region (the stack lies above it, in the SDK memory map).
-extern char __HeapLimit;
-
-static void status(void) {
-    uint32_t rx, tx, drop;
-    // Heap left between the current break and the limit: the AAC decoder and other malloc() users are below the break.
-    log_line("STATUS heap free=%lu bytes (break to heap limit; stack above the limit, 8 KB)",
-             (unsigned long)((uintptr_t)&__HeapLimit - (uintptr_t)sbrk(0)));
-    usbmode_stats(&rx, &tx, &drop);
-    log_line("STATUS mode=%s respond=%d poke=%d quiet=%d rules=%d pending=%d boot=%d rx=%lu tx=%lu drop=%lu",
-             usbmode_name(), usbmode_get_respond(), usbmode_get_poke(), log_get_quiet(), rules_count(),
-             rules_pending(), boot.n, (unsigned long)rx, (unsigned long)tx, (unsigned long)drop);
-    if (usbmode_get() != USBMODE_IPOD) pl_print();
-    if (usbmode_get() != USBMODE_PL2303) usbdesc_print();
-    log_line("STATUS version %s build %s %s", PROBE_VERSION, __DATE__, __TIME__);
-    log_line("STATUS seekreply=%s", ext_seek_reply_name());
-    int pv = bt_phone_volume();
-    if (pv < 0) log_line("STATUS phone volume: unknown");
-    else log_line("STATUS phone volume=%d permille", pv);
-}
-
-static void rule_cmd(char *arg) {
-    char out[RULES_TEXT_MAX + 48];
-    if (!strcmp(arg, "list")) {
-        if (!rules_count()) log_line("RULE: no rules");
-        for (int i = 0; i < rules_count(); i++)
-            if (rules_format(i, out, sizeof(out))) log_line("RULE %s", out);
-    } else if (!strcmp(arg, "clear")) {
-        rules_clear();
-        log_line("CMD ok rules removed");
-    } else if (!strncmp(arg, "del ", 4)) {
-        log_line(rules_del(atoi(arg + 4)) ? "CMD ok rule deleted" : "CMD error: There is no such rule");
-    } else {
-        char err[96];
-        int i = rules_add(arg, err, sizeof(err));
-        if (i < 0) log_line("CMD error: rule: %s", err);
-        else log_line("CMD ok rule %d", i);
-    }
-}
-
-static void boot_cmd(char *arg) {
-    if (!strncmp(arg, "add ", 4)) {
-        log_line(bootcfg_add(&boot, arg + 4) ? "CMD ok boot add (RAM; boot save in flash)"
-                                             : "CMD error: boot add - no space or long line");
-    } else if (!strcmp(arg, "list")) {
-        if (!boot.n) log_line("BOOT is empty.");
-        for (int i = 0; i < boot.n; i++) log_line("BOOT %d: %s", i, boot.line[i]);
-    } else if (!strncmp(arg, "del ", 4)) {
-        log_line(bootcfg_del(&boot, atoi(arg + 4)) ? "CMD ok boot del" : "CMD error: there is no such line");
-    } else if (!strcmp(arg, "clear")) {
-        boot.n = 0;
-        log_line("CMD ok boot clear (in RAM)");
-    } else if (!strcmp(arg, "save")) {
-        log_line(bootcfg_flash_save(&boot) ? "CMD ok boot save: %d lines in flash" : "CMD error: boot save", boot.n);
-    } else if (!strcmp(arg, "load")) {
-        log_line(bootcfg_flash_load(&boot) ? "CMD ok boot load: %d lines" : "CMD error: no script in flash (%d)",
-                 boot.n);
-    } else if (!strcmp(arg, "erase")) {
-        bootcfg_flash_erase();
-        log_line("CMD ok script in flash erased");
-    } else if (!strcmp(arg, "run")) {
-        console_run_boot();
-    } else {
-        log_line("CMD error: boot add|list|del|clear|save|load|erase|run");
-    }
-}
-
-// Descriptor commands, common in meaning, but each mode has its own.
-static bool desc_cmd(const char *cmd, char *arg) {
-    bool pl = usbmode_get() == USBMODE_PL2303;  // in combo, descriptors — iPod
-    unsigned long v;
-    if (!strcmp(cmd, "pid") || !strcmp(cmd, "bcd") || !strcmp(cmd, "vid") || !strcmp(cmd, "bcdusb")) {
-        if (!parse_hexnum(arg, 0xFFFF, &v)) {
-            log_line("CMD error: %s <hex>", cmd);
-            return true;
-        }
-        if (pl) {
-            uint16_t vid, pid, bcd, bcdusb;
-            pl_get_ids(&vid, &pid, &bcd, &bcdusb);
-            if (!strcmp(cmd, "vid")) vid = (uint16_t)v;
-            else if (!strcmp(cmd, "pid")) pid = (uint16_t)v;
-            else if (!strcmp(cmd, "bcd")) bcd = (uint16_t)v;
-            else bcdusb = (uint16_t)v;
-            pl_set_ids(vid, pid, bcd, bcdusb);
-        } else {
-            uint16_t pid = usbdesc_get_pid(), bcd = usbdesc_get_bcd();
-            uint16_t vid = usbdesc_get_vid(), bcdusb = usbdesc_get_bcdusb();
-            if (!strcmp(cmd, "vid")) vid = (uint16_t)v;
-            else if (!strcmp(cmd, "pid")) pid = (uint16_t)v;
-            else if (!strcmp(cmd, "bcd")) bcd = (uint16_t)v;
-            else bcdusb = (uint16_t)v;
-            usbdesc_set_ids(pid, bcd);
-            usbdesc_set_vid(vid, bcdusb);
-        }
-        log_line("CMD ok %s=%04lX (after reconnect)", cmd, v);
-        return true;
-    }
-    if (!strcmp(cmd, "serial")) {
-        const char *s = !strcmp(arg, "on") ? DEFAULT_SERIAL : !strcmp(arg, "off") ? "" : arg;
-        if (pl) pl_set_string(3, s);
-        else usbdesc_set_serial(s);
-        log_line("CMD ok serial=\"%s\" (after reconnect)", s);
-        return true;
-    }
-    if (!strcmp(cmd, "str")) {
-        char *text = strchr(arg, ' ');
-        int idx = atoi(arg);
-        bool ok = text && (pl ? pl_set_string((uint8_t)idx, text + 1) : usbdesc_set_string((uint8_t)idx, text + 1));
-        if (ok) log_line("CMD ok str[%d]=\"%s\" (after reconnect)", idx, text + 1);
-        else log_line("CMD error: str <n> <text> (ipod 1..5, pl2303 1..3)");
-        return true;
-    }
-    return false;
-}
-
-// meta title|artist|album|genre <text> | meta len|pos <ms> | meta state play|pause|stop | meta track <n> [total]
-static void meta_cmd(char *arg) {
-    char *val = strchr(arg, ' ');
-    if (!val) {
-        log_line("META \"%s\" / \"%s\" / \"%s\" len=%lu pos=%lu state=%u track=%lu/%lu notify=%d ext=%d",
-                 ext_player.title, ext_player.artist, ext_player.album, (unsigned long)ext_player.len_ms,
-                 (unsigned long)ext_player.pos_ms, ext_player.state, (unsigned long)ext_player.index,
-                 (unsigned long)ext_player.total, ext_player.notify, ext_player.ext_mode);
-        return;
-    }
-    *val++ = 0;
-    if (!strcmp(arg, "title")) ext_set_text('t', val);
-    else if (!strcmp(arg, "artist")) ext_set_text('a', val);
-    else if (!strcmp(arg, "album")) ext_set_text('l', val);
-    else if (!strcmp(arg, "genre")) ext_set_text('g', val);
-    else if (!strcmp(arg, "len")) ext_set_len((uint32_t)strtoul(val, NULL, 10));
-    else if (!strcmp(arg, "pos")) ext_set_pos((uint32_t)strtoul(val, NULL, 10));
-    else if (!strcmp(arg, "state")) {
-        uint8_t st = !strcmp(val, "play") ? 1 : !strcmp(val, "pause") ? 2 : 0;
-        ext_set_state(usbmode_iap(), st);
-    } else if (!strcmp(arg, "track")) {
-        char *end;
-        unsigned long idx = strtoul(val, &end, 10);
-        unsigned long tot = strtoul(end, NULL, 10);
-        ext_set_track(usbmode_iap(), (uint32_t)idx, (uint32_t)tot);
-    } else {
-        log_line("CMD error: meta title|artist|album|genre <text> | len|pos <ms> | state play|pause|stop | track <n> [total]");
-        return;
-    }
-    if (!log_get_quiet()) log_line("CMD ok meta %s", arg);
 }
 
 void console_exec(const char *text) {
@@ -451,16 +270,6 @@ void console_exec(const char *text) {
     } else {
         log_line("CMD error: unknown command or parameter, see help");
     }
-}
-
-void console_run_boot(void) {
-    log_line("BOOT executes %d strings", boot.n);
-    for (int i = 0; i < boot.n; i++) console_exec(boot.line[i]);
-}
-
-void console_load_boot(void) {
-    if (bootcfg_flash_load(&boot)) log_line("BOOT in flash %d strings", boot.n);
-    else log_line("BOOT: no script in flash");
 }
 
 void console_task(void) {

@@ -2,6 +2,6 @@
 #ifndef VERSION_H
 #define VERSION_H
 
-#define PROBE_VERSION "1.2"
+#define PROBE_VERSION "1.3"
 
 #endif

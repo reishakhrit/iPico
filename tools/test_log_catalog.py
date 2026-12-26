@@ -15,6 +15,7 @@ Python 3 standard library only. Run from the project root:  python3 -I tools/tes
 Exit code 0 means all checks passed.
 """
 
+import glob
 import os
 import subprocess
 import sys
@@ -24,6 +25,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 TOOL = os.path.join(HERE, "log_catalog.py")
 PROBE = os.path.join(ROOT, "firmware")
+SOURCE_DIRS = ("", "a2dp", "bt", "console", "ext", "iap", "pl2303")  # as in log_catalog.py
 EXPECTED = os.path.join(PROBE, "tests", "log_catalog_expected.tsv")
 
 HEADER = ["file", "line", "call", "level", "rule", "text"]
@@ -79,10 +81,9 @@ def build_levels_driver(tmp):
 
 
 def count_call_sites():
-    import glob
     import re
     n = 0
-    for path in glob.glob(os.path.join(PROBE, "*.c")) + glob.glob(os.path.join(PROBE, "bt", "*.c")):
+    for path in [p for d in SOURCE_DIRS for p in glob.glob(os.path.join(PROBE, d, "*.c"))]:
         with open(path, encoding="utf-8", errors="replace") as f:
             src = f.read()
         for m in re.finditer(r'(?<![A-Za-z_])log_line\s*\(|ctx->log\s*\(', src):
@@ -132,13 +133,15 @@ def check_all(rows, formats, exe):
     sites = {(f[0], f[1]): f[3] for f in formats}  # the last format of a site; used for the line check
     branches = {(f[0], f[1], f[3]) for f in formats}  # every branch of a conditional format is its own row
 
-    # IPICO-211: the console has no bootsel command; flashing over USB at 1200 baud (pl2303.c) stays.
-    console = [f[3] for f in formats if f[0].endswith("console.c") and "bootsel" in f[3].lower()]
-    check(not console, "no console.c log line names bootsel, got %s" % console)
-    with open(os.path.join(PROBE, "console.c"), encoding="utf-8") as f:
-        src = f.read()
-    check('"bootsel"' not in src and "reset_usb_boot" not in src, "console.c has no bootsel command")
-    check(any(f[3] == "MARK 1200 baud: reboot to BOOTSEL" for f in formats), "the 1200 baud reboot line of pl2303.c stays")
+    # IPICO-211: the console has no bootsel command; flashing over USB at 1200 baud (pl2303/) stays.
+    console = [f[3] for f in formats if f[0].startswith("firmware/console/") and "bootsel" in f[3].lower()]
+    check(not console, "no log line of console/ names bootsel, got %s" % console)
+    src = ""
+    for path in glob.glob(os.path.join(PROBE, "console", "*.c")):
+        with open(path, encoding="utf-8") as f:
+            src += f.read()
+    check('"bootsel"' not in src and "reset_usb_boot" not in src, "console/ has no bootsel command")
+    check(any(f[3] == "MARK 1200 baud: reboot to BOOTSEL" for f in formats), "the 1200 baud reboot line of pl2303/ stays")
 
     # 3. the expected table
     if not os.path.exists(EXPECTED):

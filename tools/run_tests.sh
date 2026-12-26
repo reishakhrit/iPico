@@ -10,11 +10,11 @@ SAN="-Werror -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit
 OUT=${TMPDIR:-/tmp}/ipod_tests
 mkdir -p $OUT
 TESTS=(
-  "test_iap|iap.c"
-  "test_rules|rules.c bootcfg.c iap.c"
+  "test_iap|iap/iap.c iap/iap_general.c iap/iap_packet.c iap/iap_send.c"
+  "test_rules|rules.c bootcfg.c iap/iap.c iap/iap_general.c iap/iap_packet.c iap/iap_send.c"
   "test_ams|ams.c"
   "test_volume|ams.c"
-  "test_ext|iap.c ext.c car_order.c ams.c"
+  "test_ext|iap/iap.c iap/iap_general.c iap/iap_packet.c iap/iap_send.c ext/ext.c ext/ext_remote.c ext/ext_reply.c ext/ext_send.c car_order.c ams.c"
   "test_car_order|car_order.c ams.c"
   "test_car_order_unsent|car_order.c ams.c"
   "test_ancs|ancs.c"
@@ -42,7 +42,7 @@ for t in $TESTS; do
   [[ $rest == *\|* ]] && extra=(${=${rest#*|}})
   files=()
   for s in $srcs; do files+=($P/$s); done
-  if ! cc -std=c11 -Wall -Wextra ${=SAN} -I $P $extra $files $P/tests/$name.c -o $OUT/$name > $OUT/$name.build 2>&1; then
+  if ! cc -std=c11 -Wall -Wextra ${=SAN} -I $P -I $P/iap -I $P/ext $extra $files $P/tests/$name.c -o $OUT/$name > $OUT/$name.build 2>&1; then
     echo "FAIL  $name: does not build"; tail -5 $OUT/$name.build; fail=1; continue
   fi
   if $OUT/$name > $OUT/$name.log 2>&1; then

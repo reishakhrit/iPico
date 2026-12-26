@@ -23,7 +23,7 @@ typedef struct iap_ctx {
     // Rules from the console (rules.c): called for each received packet before the built-in response;
     // true — no built-in response needed (the rule answered by itself).
     bool (*hook)(const uint8_t *payload, size_t len);
-    // Built-in handler for MINI (ext.c): after rules, before general answers; true - processed.
+    // Built-in handler for MINI (ext/ext.c): after rules, before general answers; true - processed.
     bool (*ext)(struct iap_ctx *ctx, const uint8_t *payload, size_t len);
     bool serial;             // transport — serial port (Y-cable BMW): send receives raw bytes FF 55 …
     iap_send_report_fn send;

@@ -24,22 +24,34 @@ pico_sdk_init()
 
 set(PROBE_SOURCES
     main.c
-    console.c
+    console/console.c
+    console/console_boot.c
+    console/console_cmds.c
+    console/console_info.c
     log.c
     rec.c
     crashlog.c
     crash_rule.c
     loglevel.c
-    iap.c
+    iap/iap.c
+    iap/iap_general.c
+    iap/iap_packet.c
+    iap/iap_send.c
     rules.c
-    ext.c
+    ext/ext.c
+    ext/ext_remote.c
+    ext/ext_reply.c
+    ext/ext_send.c
     ams.c
     bootcfg.c
     bootcfg_flash.c
     usbmode.c
     ipod_usb.c
     usb_descriptors.c
-    pl2303.c
+    pl2303/pl2303.c
+    pl2303/pl2303_desc.c
+    pl2303/pl2303_usb.c
+    pl2303/pl2303_vendor.c
     gain.c
     anomaly.c
     logline.c
@@ -54,7 +66,7 @@ set(PROBE_SOURCES
 # The defaults at launch (the USB mode, replies) can be changed with console commands and the launch script in flash.
 function(probe_target NAME MODE RESPOND POKE)
     add_executable(${NAME} ${PROBE_SOURCES})
-    target_include_directories(${NAME} PRIVATE ${CMAKE_CURRENT_LIST_DIR})
+    target_include_directories(${NAME} PRIVATE ${CMAKE_CURRENT_LIST_DIR} ${CMAKE_CURRENT_LIST_DIR}/iap ${CMAKE_CURRENT_LIST_DIR}/console ${CMAKE_CURRENT_LIST_DIR}/ext ${CMAKE_CURRENT_LIST_DIR}/pl2303)
     target_compile_definitions(${NAME} PRIVATE PROBE_MODE=${MODE} PROBE_RESPOND=${RESPOND} PROBE_POKE=${POKE}
         PROBE_NAME="${NAME}" PROBE_UART_BAUD=115200)
     target_compile_options(${NAME} PRIVATE -Wall -Wextra)
@@ -90,8 +102,9 @@ target_link_libraries(ffaac PRIVATE pico_stdlib)
 # Bluetooth in ipico: LE (Apple Media Service + a log over the Nordic UART service) and Classic (A2DP → I2S audio only).
 # The name over the air and in GATT is set by BT_NAME: it is "MINI iPod" everywhere, so that the iPhone does not get confused.
 function(probe_bt NAME BT_NAME)
-    target_sources(${NAME} PRIVATE bt/bt.c bt/bt_link.c bt/bt_ams.c bt/bt_order.c bt/bt_vr.c bt/bt_nus.c a2dp.c audio_ring.c audio_out.c)
-    target_include_directories(${NAME} PRIVATE ${CMAKE_CURRENT_LIST_DIR}/bt)
+    target_sources(${NAME} PRIVATE bt/bt.c bt/bt_link.c bt/bt_ams.c bt/bt_order.c bt/bt_vr.c bt/bt_nus.c a2dp/a2dp.c a2dp/a2dp_codec.c a2dp/a2dp_media.c a2dp/a2dp_trace.c a2dp/a2dp_avrcp.c
+        audio_ring.c audio_out.c)
+    target_include_directories(${NAME} PRIVATE ${CMAKE_CURRENT_LIST_DIR}/a2dp ${CMAKE_CURRENT_LIST_DIR}/bt)
     target_compile_definitions(${NAME} PRIVATE PROBE_BT=1 CYW43_LWIP=0 PROBE_BT_NAME="${BT_NAME}")  # polling from the main loop, without lwIP
     target_link_libraries(${NAME} PRIVATE pico_cyw43_arch_poll pico_btstack_ble pico_btstack_classic pico_btstack_sbc_decoder
         pico_btstack_cyw43 hardware_pio hardware_dma ffaac)

@@ -1,6 +1,6 @@
-// Tests of rules.c, bootcfg.c and rule combinations with iap.c on Mac:
+// Tests of rules.c, bootcfg.c and rule combinations with iap/ on Mac:
 // cc -std=c11 -Wall -Wextra -Wpedantic -I firmware firmware/rules.c firmware/bootcfg.c
-//    firmware/iap.c firmware/tests/test_rules.c -o /tmp/test_rules && /tmp/test_rules
+//    -I firmware/iap firmware/iap/*.c firmware/tests/test_rules.c -o /tmp/test_rules && /tmp/test_rules
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -134,7 +134,7 @@ static void test_match_and_send(void) {
     rules_task(NULL);  // no sender — nothing
 }
 
-// Rules attached to iap.c (as in firmware): serial transport.
+// Rules attached to iap/iap.c (as in firmware): serial transport.
 static void test_iap_hook(void) {
     rules_init(fake_clock);
     static iap_ctx_t c;

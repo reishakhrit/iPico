@@ -3,7 +3,7 @@
 // Pico as GATT client subscribes to AMS:
 // Player (state, position), Queue (track number, count), Track (artist, album, title, etc.)
 // duration) → ext_player and notifications to the car; car buttons → AMS Remote Command.
-// Modeled on ancs_client.c from BTstack. Classic Bluetooth carries only the sound (A2DP sink, a2dp.c); no hands-free.
+// Modeled on ancs_client.c from BTstack. Classic Bluetooth carries only the sound (A2DP sink, a2dp/); no hands-free.
 #include "bt_internal.h"
 
 #include <string.h>

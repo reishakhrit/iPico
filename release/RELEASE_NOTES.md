@@ -1,3 +1,25 @@
+# iPico 1.3
+
+Release 1.3 reorganizes the code of the firmware; the behaviour does not change. The features are those of [release 1.0](https://github.com/reishakhrit/iPico/releases/tag/v1.0).
+
+## What is in this release
+
+- `ipico-1.3.uf2`: the firmware for the Raspberry Pi Pico 2 W (the `ipico.uf2` build of the tag `v1.3`, renamed).
+- `README.md`: how to put the firmware on the board and connect it. Start here.
+- `LICENSE` and `THIRD_PARTY_NOTICES.md`: the license of the project and the licenses of the components inside the firmware.
+
+SHA-256: see `ipico-1.3.uf2.sha256` attached to the release.
+
+## Changes since 1.2
+
+- Five large files are split into modules, each in its own directory. The behaviour does not change:
+  - `firmware/a2dp.c` into `firmware/a2dp/` (`a2dp.c`, `a2dp_avrcp.c`, `a2dp_codec.c`, `a2dp_media.c`, `a2dp_trace.c`) (IPICO-230).
+  - `firmware/iap.c` into `firmware/iap/` (`iap.c`, `iap_general.c`, `iap_packet.c`, `iap_send.c`) (IPICO-231).
+  - `firmware/console.c` into `firmware/console/` (`console.c`, `console_boot.c`, `console_cmds.c`, `console_info.c`) (IPICO-232).
+  - `firmware/ext.c` into `firmware/ext/` (`ext.c`, `ext_remote.c`, `ext_reply.c`, `ext_send.c`) (IPICO-233).
+  - `firmware/pl2303.c` into `firmware/pl2303/` (`pl2303.c`, `pl2303_desc.c`, `pl2303_usb.c`, `pl2303_vendor.c`) (IPICO-234).
+- The firmware reports version 1.3 (IPICO-240).
+
 # iPico 1.2
 
 Release 1.2 reorganizes the Bluetooth code of the firmware; the behaviour does not change. The features are those of [release 1.0](https://github.com/reishakhrit/iPico/releases/tag/v1.0).
