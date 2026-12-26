@@ -40,9 +40,6 @@ bd_addr_t phone_addr;
 bool phone_addr_ok;
 bool con_is_phone;  // AMS was found on `con` (IPICO-203): until then `con` is only the first secured link, maybe the Mac
 
-// New connections: whose they are — phone or Mac — is not clear yet (up to two: phone and Mac can connect almost simultaneously;
-// One variable lost the first connection, and the phone was not recognized (bug B4).
-#define CAND_MAX 2
 hci_con_handle_t cands[CAND_MAX] = {HCI_CON_HANDLE_INVALID, HCI_CON_HANDLE_INVALID};
 uint32_t cand_deadline[CAND_MAX];
 

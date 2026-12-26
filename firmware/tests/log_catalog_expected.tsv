@@ -73,7 +73,7 @@ firmware/audio_out.c	292	log_line	%s	x	dynamic	vararg text from the caller: the 
 firmware/audio_out.c	296	log_line	%s	x	dynamic	vararg text from the caller: the level depends on the value
 firmware/audio_out.c	297	log_line	SCAN total: pins with external connection: %d (asterisk *); on a correctly fitted board it is only GP22	SCAN total: pins with external connection: 0 (asterisk *); on a correctly fitted board it is only GP22	0	
 firmware/audio_out.c	310	log_line	STAT ring: level=[%ld..%ld] adjustment=%+.3f%% underruns=%lu overruns=%lu frames-lost=%lu peak=%lu frequency=%lu	STAT ring: level=[0..0] adjustment=0.0% underruns=0 overruns=0 frames-lost=0 peak=0 frequency=0	2	
-firmware/bt/bt_link.c	70	log_line	MARK BT 0x%04X connection: log (phone already found)	MARK BT 0x0 connection: log (phone already found)	1	
+firmware/bt/bt_link.c	67	log_line	MARK BT 0x%04X connection: log (phone already found)	MARK BT 0x0 connection: log (phone already found)	1	
 firmware/bt/bt_ams.c	58	log_line	STAT ams playback state=%d (%s) position=%lu ms, board=%lu ms%s	STAT ams playback state=0 (x) position=0 ms, board=0 msx	2	IPICO-190 PlaybackInfo log: new call site; level by the rules
 firmware/bt/bt_vr.c	32	log_line	MARK VOL ramp start value=%ld target=%ld	MARK VOL ramp start value=0 target=0	1	
 firmware/bt/bt_vr.c	34	log_line	MARK VOL baseline value=%ld fallback=%d	MARK VOL baseline value=500 fallback=0	1	measured baseline
@@ -93,11 +93,11 @@ firmware/bt/bt_ams.c	128	log_line	MARK BT AMS %u/%u%s "%s"	MARK BT AMS 0/0x "x"	
 firmware/bt/bt_ams.c	190	log_line	MARK BT ANCS subscription failed: GATT query error 0x%02X (%s)	MARK BT ANCS subscription failed: GATT query error 0x0 (x)	0	IPICO-196 ANCS line
 firmware/bt/bt_ams.c	193	log_line	MARK BT GATT query error 0x%02X (%s) in step %d	MARK BT GATT query error 0x0 (x) in step 0	0	
 firmware/bt/bt_ams.c	197	log_line	MARK BT GATT query error %u times in a row: phone link closed	MARK BT GATT query error 0 times in a row: phone link closed	0	IPICO-203
-firmware/bt/bt_link.c	109	log_line	MARK BT 0x%04X has no AMS: it is the log link, waiting for the phone	MARK BT 0x0 has no AMS: it is the log link, waiting for the phone	1	IPICO-203
-firmware/bt/bt_link.c	111	log_line	MARK BT 0x%04X has no AMS and the log link is taken: disconnected	MARK BT 0x0 has no AMS and the log link is taken: disconnected	1	IPICO-203
-firmware/bt/bt_link.c	126	log_line	MARK BT 0x%04X paired without the passkey: its pairing erased, link closed	MARK BT 0x0 paired without the passkey: its pairing erased, link closed	1	IPICO-203
-firmware/bt/bt_link.c	136	log_line	MARK BT phone has no pairing record: A2DP waits	MARK BT phone has no pairing record: A2DP waits	1	IPICO-203
-firmware/bt/bt_link.c	142	log_line	MARK BT phone identified by AMS: %s	MARK BT phone identified by AMS: x	1	IPICO-203
+firmware/bt/bt_link.c	106	log_line	MARK BT 0x%04X has no AMS: it is the log link, waiting for the phone	MARK BT 0x0 has no AMS: it is the log link, waiting for the phone	1	IPICO-203
+firmware/bt/bt_link.c	108	log_line	MARK BT 0x%04X has no AMS and the log link is taken: disconnected	MARK BT 0x0 has no AMS and the log link is taken: disconnected	1	IPICO-203
+firmware/bt/bt_link.c	123	log_line	MARK BT 0x%04X paired without the passkey: its pairing erased, link closed	MARK BT 0x0 paired without the passkey: its pairing erased, link closed	1	IPICO-203
+firmware/bt/bt_link.c	133	log_line	MARK BT phone has no pairing record: A2DP waits	MARK BT phone has no pairing record: A2DP waits	1	IPICO-203
+firmware/bt/bt_link.c	139	log_line	MARK BT phone identified by AMS: %s	MARK BT phone identified by AMS: x	1	IPICO-203
 firmware/bt/bt_ams.c	245	log_line	STAT ANCS %s flags=0x%02X category=%u (%s) uid=%lu	STAT ANCS x flags=0x0 category=0 (x) uid=0	2	IPICO-196 ANCS line
 firmware/bt/bt_ams.c	256	log_line	MARK BT AMS Available commands (%u): %s	MARK BT AMS Available commands (0): x	1	
 firmware/bt/bt_ams.c	286	log_line	MARK BT ANCS subscription failed: no ANCS service on iPhone	MARK BT ANCS subscription failed: no ANCS service on iPhone	0	IPICO-196 ANCS line
@@ -110,18 +110,18 @@ firmware/bt/bt_ams.c	335	log_line	MARK BT AMS response to %d (%s): ATT status 0x
 firmware/bt/bt_ams.c	345	log_line	MARK BT ATT status 0x%02X (%s)	MARK BT ATT status 0x00 (OK)	1	0x00 is an accepted write
 firmware/bt/bt_ams.c	345	log_line	MARK BT ATT status 0x%02X (%s)	MARK BT ATT status 0x0E (Unlikely)	0	any other ATT status is a refusal
 firmware/bt/bt_ams.c	345	log_line	MARK BT ATT status 0x%02X (%s)	MARK BT ATT status 0x0 (x)	0	
-firmware/bt/bt_link.c	154	log_line	MARK BT on, address %s, advertised as "%s"	MARK BT on, address x, advertised as "x"	1	
-firmware/bt/bt_link.c	165	log_line	MARK BT 0x%04X connection: log (phone is already connected)	MARK BT 0x0 connection: log (phone is already connected)	1	
-firmware/bt/bt_link.c	170	log_line	MARK BT 0x%04X connection: waiting for encryption or log subscription	MARK BT 0x0 connection: waiting for encryption or log subscription	1	
-firmware/bt/bt_link.c	191	log_line	MARK BT encryption enabled, looking for AMS	MARK BT encryption enabled, looking for AMS	1	
-firmware/bt/bt_link.c	200	log_line	MARK BT phone disconnected (cause 0x%02X %s)	MARK BT phone disconnected (cause 0x0 x)	1	
-firmware/bt/bt_link.c	203	log_line	MARK BT Mac disconnected (cause 0x%02X %s)	MARK BT Mac disconnected (cause 0x0 x)	1	
-firmware/bt/bt_link.c	209	log_line	MARK BT 0x%04X communication closed pending investigation (cause 0x%02X %s)	MARK BT 0x0 communication closed pending investigation (cause 0x0 x)	1	
-firmware/bt/bt_link.c	216	log_line	MARK BT connection parameters 0x%04X: interval %u (×1,25 ms), latency %u, status 0x%02X (%s)	MARK BT connection parameters 0x0: interval 0 (×1,25 ms), latency 0, status 0x0 (x)	1	
-firmware/bt/bt_link.c	226	log_line	MARK BT pairing without the passkey declined	MARK BT pairing without the passkey declined	1	IPICO-203
-firmware/bt/bt_link.c	229	log_line	MARK BT pairing 0x%04X: the device asks for the passkey	MARK BT pairing 0x0: the device asks for the passkey	1	IPICO-203
-firmware/bt/bt_link.c	232	log_line	MARK BT pairing: status 0x%02X (%s)	MARK BT pairing: status 0x0 (x)	1	
-firmware/bt/bt_link.c	236	log_line	MARK BT re-encryption: status 0x%02X (%s)	MARK BT re-encryption: status 0x0 (x)	1	
+firmware/bt/bt_link.c	151	log_line	MARK BT on, address %s, advertised as "%s"	MARK BT on, address x, advertised as "x"	1	
+firmware/bt/bt_link.c	162	log_line	MARK BT 0x%04X connection: log (phone is already connected)	MARK BT 0x0 connection: log (phone is already connected)	1	
+firmware/bt/bt_link.c	167	log_line	MARK BT 0x%04X connection: waiting for encryption or log subscription	MARK BT 0x0 connection: waiting for encryption or log subscription	1	
+firmware/bt/bt_link.c	188	log_line	MARK BT encryption enabled, looking for AMS	MARK BT encryption enabled, looking for AMS	1	
+firmware/bt/bt_link.c	197	log_line	MARK BT phone disconnected (cause 0x%02X %s)	MARK BT phone disconnected (cause 0x0 x)	1	
+firmware/bt/bt_link.c	200	log_line	MARK BT Mac disconnected (cause 0x%02X %s)	MARK BT Mac disconnected (cause 0x0 x)	1	
+firmware/bt/bt_link.c	206	log_line	MARK BT 0x%04X communication closed pending investigation (cause 0x%02X %s)	MARK BT 0x0 communication closed pending investigation (cause 0x0 x)	1	
+firmware/bt/bt_link.c	213	log_line	MARK BT connection parameters 0x%04X: interval %u (×1,25 ms), latency %u, status 0x%02X (%s)	MARK BT connection parameters 0x0: interval 0 (×1,25 ms), latency 0, status 0x0 (x)	1	
+firmware/bt/bt_link.c	223	log_line	MARK BT pairing without the passkey declined	MARK BT pairing without the passkey declined	1	IPICO-203
+firmware/bt/bt_link.c	226	log_line	MARK BT pairing 0x%04X: the device asks for the passkey	MARK BT pairing 0x0: the device asks for the passkey	1	IPICO-203
+firmware/bt/bt_link.c	229	log_line	MARK BT pairing: status 0x%02X (%s)	MARK BT pairing: status 0x0 (x)	1	
+firmware/bt/bt_link.c	233	log_line	MARK BT re-encryption: status 0x%02X (%s)	MARK BT re-encryption: status 0x0 (x)	1	
 firmware/bt/bt_nus.c	28	log_line	MARK BT Bluetooth log: Mac subscribed (connection 0x%04X)	MARK BT Bluetooth log: Mac subscribed (connection 0x0)	1	
 firmware/bt/bt.c	51	log_line	MARK BT error: cyw43_arch_init	MARK BT error: cyw43_arch_init	0	
 firmware/bt/bt.c	97	log_line	MARK BT advertising %s (%u ms)	MARK BT advertising x (0 ms)	1	

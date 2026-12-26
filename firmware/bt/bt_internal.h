@@ -16,7 +16,6 @@
 #include "radio_wait.h"
 #include "vol_ramp.h"
 
-
 // LE connection interval we request (units of 1,25 ms): 100–150 ms. Short phone and log intervals take up air time,
 // and A2DP audio packets are lost (see STAT metrics: packet loss and pauses).
 #define LE_INTERVAL_MIN 80
@@ -38,6 +37,8 @@ typedef enum {
     ST_READY,
 } bt_state_t;
 
+// New connections: whose they are — phone or Mac — is not clear yet (up to two: phone and Mac can connect almost simultaneously;
+// One variable lost the first connection, and the phone was not recognized (bug B4).
 #define CAND_MAX 2
 
 // bt_link.c
