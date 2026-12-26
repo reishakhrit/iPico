@@ -1,3 +1,20 @@
+# iPico 1.2
+
+Release 1.2 reorganizes the Bluetooth code of the firmware; the behaviour does not change. The features are those of [release 1.0](https://github.com/reishakhrit/iPico/releases/tag/v1.0).
+
+## What is in this release
+
+- `ipico-1.2.uf2`: the firmware for the Raspberry Pi Pico 2 W (the `ipico.uf2` build of the tag `v1.2`, renamed).
+- `README.md`: how to put the firmware on the board and connect it. Start here.
+- `LICENSE` and `THIRD_PARTY_NOTICES.md`: the license of the project and the licenses of the components inside the firmware.
+
+SHA-256: see `ipico-1.2.uf2.sha256` attached to the release.
+
+## Changes since 1.1
+
+- The Bluetooth code `firmware/bt.c` is split into modules in `firmware/bt/` (`bt.c`, `bt_link.c`, `bt_ams.c`, `bt_order.c`, `bt_vr.c`, `bt_nus.c`). The behaviour does not change (IPICO-215).
+- The firmware reports version 1.2 (IPICO-223).
+
 # iPico 1.1
 
 Release 1.1 fixes findings of the code audit of 17.12.2026 and removes a console command. The features are those of [release 1.0](https://github.com/reishakhrit/iPico/releases/tag/v1.0).
