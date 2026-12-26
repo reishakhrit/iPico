@@ -1,7 +1,7 @@
 // Commands help and status.
 #include "console_internal.h"
 
-#include <unistd.h>
+#include <unistd.h>  // sbrk: the heap break for the status line
 
 #include "bt.h"
 #include "ext.h"
